@@ -9,7 +9,7 @@ It ships as one native executable. The image is Alpine, runs as UID 10001, and
 adds only `/usr/local/bin/seekwright`, the libraries it needs and a CA trust
 store — no interpreter, no opam or dune, and no compiler at run time. The
 provider and fetch-fallback inventory is in
-[`ocaml-docs/egress.md`](ocaml-docs/egress.md), and the frozen manifest is in
+[`docs/egress.md`](docs/egress.md), and the frozen manifest is in
 `ocaml-tools/surface.expected`.
 
 ## Quick start (Docker)
@@ -28,7 +28,7 @@ answers `{"status":"ok","providers":[...],"uptime_s":...}`.
 
 `--host 0.0.0.0` is needed inside the container: the default bind is loopback,
 and a published port cannot reach the container's own loopback. See
-[`ocaml-docs/container.md`](ocaml-docs/container.md) for mounts, secrets,
+[`docs/container.md`](docs/container.md) for mounts, secrets,
 scanning and read-only operation.
 
 ## The three tools
@@ -63,7 +63,7 @@ enabled = true
 Enabling nothing resolves to the same three keyless names. Set
 `SEEKWRIGHT_API_KEY` to require `Authorization: Bearer <token>` on every HTTP
 route except `GET /healthz`. The full key list, flag combinations and exit codes
-are in [`ocaml-docs/configuration.md`](ocaml-docs/configuration.md).
+are in [`docs/configuration.md`](docs/configuration.md).
 
 ## Everyday commands
 
@@ -105,7 +105,7 @@ _build/install/default/bin/seekwright --check
 - **No PDF text.** `fetch` reads HTML, plain text, JSON and CSV; PDFs are a
   named refusal.
 - **No outbound proxy inside the process.** Egress is the operator's network
-  boundary; see [`ocaml-docs/egress.md`](ocaml-docs/egress.md).
+  boundary; see [`docs/egress.md`](docs/egress.md).
 
 ## Privacy
 
@@ -114,21 +114,21 @@ By default the process writes nothing to disk. Three opt-in keys write:
 (page cache) and `[fetch] capture_dir` (extraction corpus). Query text is sent
 only to the provider that answers, and to stderr only when
 `[logging] log_queries` is set. Provider keys go only to their own endpoint.
-Details are in [`ocaml-docs/privacy.md`](ocaml-docs/privacy.md).
+Details are in [`docs/privacy.md`](docs/privacy.md).
 
 ## Where to read more
 
 | Page | Covers |
 | --- | --- |
-| [`VISION.md`](VISION.md) | Product scope, precedence and non-goals |
-| [`ocaml-docs/divergences.md`](ocaml-docs/divergences.md) | What this build does differently, and its known exclusions |
-| [`ocaml-docs/configuration.md`](ocaml-docs/configuration.md) | Config sections and keys, environment variables, flags, exit codes |
-| [`ocaml-docs/container.md`](ocaml-docs/container.md) | Building and running the image, mounts, user, healthcheck, scanning |
-| [`ocaml-docs/egress.md`](ocaml-docs/egress.md) | Outbound endpoints, provider by provider, and the no-proxy stance |
-| [`ocaml-docs/privacy.md`](ocaml-docs/privacy.md) | Stored data, backups, wiping, dashboard and metrics routes |
-| [`ocaml-docs/deploying.md`](ocaml-docs/deploying.md) | The two-role deployment and its secrets checklist |
-| [`ocaml-docs/live-tests.md`](ocaml-docs/live-tests.md) | Running the live harness and what it has covered |
-| [`ocaml-docs/testing.md`](ocaml-docs/testing.md) | The hermetic suite, goldens and property tests |
+| [`docs/vision.md`](docs/vision.md) | Product scope, precedence and non-goals |
+| [`docs/divergences.md`](docs/divergences.md) | What this build does differently, and its known exclusions |
+| [`docs/configuration.md`](docs/configuration.md) | Config sections and keys, environment variables, flags, exit codes |
+| [`docs/container.md`](docs/container.md) | Building and running the image, mounts, user, healthcheck, scanning |
+| [`docs/egress.md`](docs/egress.md) | Outbound endpoints, provider by provider, and the no-proxy stance |
+| [`docs/privacy.md`](docs/privacy.md) | Stored data, backups, wiping, dashboard and metrics routes |
+| [`docs/deploying.md`](docs/deploying.md) | The two-role deployment and its secrets checklist |
+| [`docs/live-tests.md`](docs/live-tests.md) | Running the live harness and what it has covered |
+| [`docs/testing.md`](docs/testing.md) | The hermetic suite, goldens and property tests |
 
 Contributions and the local gate are described in
 [`CONTRIBUTING.md`](CONTRIBUTING.md). The project is Apache-2.0 licensed

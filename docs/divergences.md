@@ -98,7 +98,7 @@ an integer for a float, or a float with no fractional part for an integer, becau
 TOML spells one number two ways. So a config that started there can fail to start
 here, and it fails by naming the key: `policy.max_snippet_chars: expected an
 integer, found '400'`. The rule is stated for operators in
-`ocaml-docs/configuration.md`; `test/differential/corpus/config/` keeps the loose
+`docs/configuration.md`; `test/differential/corpus/config/` keeps the loose
 spellings as cases, the goldens pin this port's refusal, and
 `test/differential/divergences.tsv` carries the reason for each.
 

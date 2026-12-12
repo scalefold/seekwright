@@ -4,7 +4,7 @@ seekwright is an MCP server that fronts web-search providers behind one
 normalised `search`/`fetch` surface, with `answer` as its third, opt-in tool.
 Those three surfaces are the contract; the provider set and the config keys are
 not, and may change between 0.x releases. There is no changelog: each change
-lands in the `ocaml-docs/` page that owns the fact, beside the reasoning it
+lands in the `docs/` page that owns the fact, beside the reasoning it
 rests on.
 
 Bug reports, provider adapters, documentation corrections and small behaviour
@@ -119,7 +119,7 @@ names get the bare provider selector, and `--list` prints what each case will an
 will not dial. And a provider's free tier is an account quota, not an exemption —
 `tavily`, `tinyfish` and `algolia` need a key like any other provider. The
 harness's own contract (`live/test_live_cases.ml`) runs under `dune runtest` and
-dials nothing; `ocaml-docs/live-tests.md` is the operator's page.
+dials nothing; `docs/live-tests.md` is the operator's page.
 
 Where a test belongs:
 
@@ -144,8 +144,8 @@ comments) are
 [`.agents/skills/comment-discipline/SKILL.md`](.agents/skills/comment-discipline/SKILL.md),
 the toolchain facts are
 [`.agents/skills/ocaml/SKILL.md`](.agents/skills/ocaml/SKILL.md), library
-direction is in [`ocaml-docs/architecture.md`](ocaml-docs/architecture.md), and
-the gate pins are in [`ocaml-docs/testing.md`](ocaml-docs/testing.md).
+direction is in [`docs/architecture.md`](docs/architecture.md), and
+the gate pins are in [`docs/testing.md`](docs/testing.md).
 
 - **Commit messages** are one lowercase line, area first (`engine: …`,
   `docs: …`, `test: …`), with a body only when the subject line would drop a
@@ -183,13 +183,13 @@ The selection below covers the conventions that most often catch people:
 ## Documentation
 
 Docs live with the reason for a thing, not next to it, and
-[`ocaml-docs/`](ocaml-docs/) is the whole tree. A docs change gets the same
+[`docs/`](docs/) is the whole tree. A docs change gets the same
 review as a code change: `test/test_config.ml` loads
-`ocaml-docs/reference-config.md`'s TOML example and Secrets block, and the role
-tables of `ocaml-docs/deploying.md`, through the real loader — so a page cannot
+`docs/reference-config.md`'s TOML example and Secrets block, and the role
+tables of `docs/deploying.md`, through the real loader — so a page cannot
 offer a key or a table the parser refuses. The frozen counts live in
-`ocaml-tools/surface.expected`, not in prose; `ocaml-docs/configuration.md`
-names the keys and `ocaml-docs/testing.md` names the pins. A decision that is
+`ocaml-tools/surface.expected`, not in prose; `docs/configuration.md`
+names the keys and `docs/testing.md` names the pins. A decision that is
 not in code yet is a draft pull request; once it is in code, the page that owns
 the fact states it.
 
@@ -200,7 +200,7 @@ exists once every one of these moves together, and the gate refuses a partial
 wiring.
 
 1. Write the inventory entry first — endpoint, request and response shapes,
-   billing model, env var, gotchas — in `ocaml-docs/` and the matrix row, so
+   billing model, env var, gotchas — in `docs/` and the matrix row, so
    review checks the code against the doc rather than the other way round.
 2. Add the `Registry.rows` row: the name (`backend` or `backend:flavour`), its
    endpoint shape (`Fixed_uri`, `Url_override`, `Url_required`, `Algolia_index`),
@@ -211,7 +211,7 @@ wiring.
    that pins its parsing and request shape, and write that suite with a sample
    payload copied from the documented response — including the case where an
    error body carries the API key and must not reach the message.
-5. Add its live case to `live/cases.ml`, and say on `ocaml-docs/live-tests.md`
+5. Add its live case to `live/cases.ml`, and say on `docs/live-tests.md`
    whether it has run.
 6. Run `dune runtest`: the surface manifest gains the name, the egress lists gain
    its host, and the frozen-vocabulary cases notice the widened sets. Promote the

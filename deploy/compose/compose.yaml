@@ -1,4 +1,4 @@
-# The two-role deployment as a unit set. Role configs and reasoning: ocaml-docs/deploying.md.
+# The two-role deployment as a unit set. Role configs and reasoning: docs/deploying.md.
 #
 # No proxy sits between these containers and the internet: the binary dials each
 # endpoint directly and reads no HTTP_PROXY/HTTPS_PROXY/NO_PROXY. This bundle

@@ -17,7 +17,7 @@ Nothing here reaches the network, a provider endpoint, an API key, or a Python
 interpreter. The answers in `golden/` are pinned baseline data: they were taken from
 the Python implementation's answers once, the tooling that took them is deleted, and
 nothing on this branch re-derives them. That is why the gate can be green without ever
-claiming a vendor answers this way — see `ocaml-docs/testing.md`. The accepted
+claiming a vendor answers this way — see `docs/testing.md`. The accepted
 divergences are the record in `divergences.tsv`, read by
 `test_differential_matrix.ml`.
 
@@ -196,7 +196,7 @@ per area, and a golden generator over both — read the Python implementation's
 the dependency set it pinned. This branch carries none of that and the files are
 gone. Re-deriving the baseline would need a checkout of the implementation the
 baseline was taken from, and what it produced would be a new baseline rather
-than a correction — see `ocaml-docs/testing.md`, "The differential harness".
+than a correction — see `docs/testing.md`, "The differential harness".
 
 The gate is the whole of it:
 

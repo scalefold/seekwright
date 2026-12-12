@@ -6,13 +6,13 @@ description: Load this skill for any OCaml work on the ocaml-port branch — the
 # OCaml on the ocaml-port branch
 
 Verified toolchain and API facts for this branch. This file records only what a
-build already proved: what the server is built to do is `VISION.md`, the module
-map is `ocaml-docs/architecture.md`, and the capability layer's own contract is
+build already proved: what the server is built to do is `docs/vision.md`, the module
+map is `docs/architecture.md`, and the capability layer's own contract is
 `lib/caps/README.md`. See "How to append" at the end.
 
 One implementation lives here: the dune workspace (`lib/`, `bin/`, `test/`,
 `live/`, `ocaml-tools/`, `examples/`). Dune ignores the directories without
-`dune` files — `ocaml-docs/`, `deploy/` — which is why a rule that reads one of
+`dune` files — `docs/`, `deploy/` — which is why a rule that reads one of
 them has to name it in `(deps …)`.
 
 ## Environment (verified 2026-11-10, Debian 13, vps-01)
@@ -535,7 +535,7 @@ Each entry cost a build; one or two lines, dated. Group by the tool that bit.
   find its declaration reports `unknown tool:`/`unknown prompt:` even when the
   behaviour is fine. An ordinary three-tool server therefore scores **8/37**
   without doing anything; the port's scores live in
-  `test/conformance/README.md` and `ocaml-docs/testing.md`. (2026-11-11, 2026-11-13)
+  `test/conformance/README.md` and `docs/testing.md`. (2026-11-11, 2026-11-13)
 - `Compare_common.exact` treats a repeated ID as a duplicate even when both sides
   repeat it; runner check IDs repeat, so compare counters — `multiset_diff` is the
   arm that tolerates a repeat. (2026-11-13, retargeted 2026-11-21)
@@ -570,7 +570,7 @@ Each entry cost a build; one or two lines, dated. Group by the tool that bit.
   State the constraint, not the story.
 - If a fact is **milestone-sized** — a phase landed, a suite count moved, a
   conformance number changed — it goes to the page that owns the fact:
-  `ocaml-docs/testing.md` for the gate and the suites, `test/conformance/README.md`
+  `docs/testing.md` for the gate and the suites, `test/conformance/README.md`
   for a runner number, `lib/caps/README.md` for the capability layer. This file
   gets at most a pointer.
 - If a line no longer changes a decision, delete it. A reference that only grows

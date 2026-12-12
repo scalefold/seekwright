@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Bootstrap only. `VISION.md` owns product scope, precedence and non-goals; the
+Bootstrap only. `docs/vision.md` owns product scope, precedence and non-goals; the
 pages named below own their facts. If this file disagrees with an owner, the
 owner wins and this file is the defect to fix.
 
@@ -22,7 +22,7 @@ dune runtest --force
 dune build @doc
 ```
 
-`ocaml-docs/testing.md` owns what the gate pins and how to re-pin a golden you
+`docs/testing.md` owns what the gate pins and how to re-pin a golden you
 meant to move. `CONTRIBUTING.md` owns the contribution workflow and review
 rules.
 
@@ -30,21 +30,21 @@ rules.
 
 |Task|Owner|
 |---|---|
-|Product scope, precedence, non-goals|`VISION.md`|
+|Product scope, precedence, non-goals|`docs/vision.md`|
 |What the thing is, how to run it, user-facing summary|`README.md`|
 |Contribution workflow, PR rules, test placement, review checklist|`CONTRIBUTING.md`|
 |Toolchain, dune, mcp-kit and build traps|`.agents/skills/ocaml/SKILL.md`|
 |Comment rules|`.agents/skills/comment-discipline/SKILL.md`|
 |Capability boundary and grants|`lib/caps/README.md`|
-|Module map and library direction|`ocaml-docs/architecture.md`|
-|Gate pins and differential evidence|`ocaml-docs/testing.md`|
-|Live evidence and recorded runs|`ocaml-docs/live-tests.md`, `live/README.md`|
-|Configuration, flags and `--check` exit codes|`ocaml-docs/configuration.md`|
-|Image, version labels and container contract|`ocaml-docs/container.md`|
-|Deployment roles and secrets|`ocaml-docs/deploying.md`|
-|Outbound endpoints|`ocaml-docs/egress.md`|
-|Disk, logs and privacy|`ocaml-docs/privacy.md`|
-|Exclusions, divergences and status labels|`ocaml-docs/divergences.md`|
+|Module map and library direction|`docs/architecture.md`|
+|Gate pins and differential evidence|`docs/testing.md`|
+|Live evidence and recorded runs|`docs/live-tests.md`, `live/README.md`|
+|Configuration, flags and `--check` exit codes|`docs/configuration.md`|
+|Image, version labels and container contract|`docs/container.md`|
+|Deployment roles and secrets|`docs/deploying.md`|
+|Outbound endpoints|`docs/egress.md`|
+|Disk, logs and privacy|`docs/privacy.md`|
+|Exclusions, divergences and status labels|`docs/divergences.md`|
 |Frozen counts and names|`ocaml-tools/surface.expected`|
 |Release and disclosure caveats|`SECURITY.md`|
 

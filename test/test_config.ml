@@ -698,8 +698,8 @@ let test_the_removed_knowledge_section_is_rejected () =
 (* Both pages are this port's own: the example and the role blocks are the text
    an operator reads and the text this suite loads, so a page that falls behind
    the loader fails here rather than being quoted into this file. *)
-let configuration_doc = "../ocaml-docs/reference-config.md"
-let deploying_doc = "../ocaml-docs/deploying.md"
+let configuration_doc = "../docs/reference-config.md"
+let deploying_doc = "../docs/deploying.md"
 
 (* The first TOML block of the port's configuration page: the example an
    operator copies, so it is parsed and loaded here rather than quoted. *)

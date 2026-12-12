@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         There is no roadmap document in this tree: what a request has to argue
-        against lives in `ocaml-docs/`, where `privacy.md` states that the
+        against lives in `docs/`, where `privacy.md` states that the
         absent search cache is a decision rather than a gap, and in the comment
         at each site that refuses something. A request that reverses one of
         those is welcome, but it has to argue against the stated reason, so
