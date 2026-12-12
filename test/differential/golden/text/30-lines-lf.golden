@@ -1,9 +1,0 @@
-area: text
-case: 30-lines-lf
-verification: differential-golden
-oracle: python
-projection: text
---- oracle
-lines= 2
-line= 61
-line= 62

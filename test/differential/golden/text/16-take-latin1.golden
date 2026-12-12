@@ -1,7 +1,0 @@
-area: text
-case: 16-take-latin1
-verification: differential-golden
-oracle: python
-projection: text
---- oracle
-take= 636166

@@ -1324,3 +1324,17 @@
   yojson
   alcotest
   test_support))
+
+; Deterministic QCheck property tests over the core pure surfaces (text,
+; sanitize, jsondoc, tabledoc, config, model, router).
+
+(test
+ (name test_properties)
+ (modules test_properties)
+ (libraries
+  seekwright
+  seekwright.fetch
+  seekwright.text
+  qcheck-core
+  qcheck-alcotest
+  alcotest))

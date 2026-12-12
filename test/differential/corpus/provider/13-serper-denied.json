@@ -1,7 +1,0 @@
-{
-  "provider": "serper",
-  "query": {
-    "query": "connection refused"
-  },
-  "refuse": "denied"
-}

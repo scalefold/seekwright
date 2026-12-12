@@ -153,11 +153,10 @@
    (>= 1.5))
   (alcotest
    :with-test)
-  ; F3.3: the property runs under [test/differential/]. Test-only, so a bare
+  ; Property tests in [test/test_properties.ml]. Test-only, so a bare
   ; [opam install seekwright] does not pull a generator engine; the two packages
   ; cost about 5 MB installed and add no transitive dependency this tree does not
-  ; already carry (dune, alcotest, base-unix). The decision and its measurement
-  ; are in test/conformance/README.md and test/differential/README.md.
+  ; already carry (dune, alcotest, base-unix).
   (qcheck-core
    :with-test)
   (qcheck-alcotest

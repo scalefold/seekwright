@@ -1,8 +1,0 @@
-area: fetch
-case: 43-window-offset-negative
-verification: differential-golden
-oracle: python
-projection: fetch
---- oracle
-window= d
-more=false

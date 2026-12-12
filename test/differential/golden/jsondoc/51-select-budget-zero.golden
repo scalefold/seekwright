@@ -1,8 +1,0 @@
-area: jsondoc
-case: 51-select-budget-zero
-verification: differential-golden
-oracle: python
-projection: jsondoc
---- oracle
-select= 
-dropped=3

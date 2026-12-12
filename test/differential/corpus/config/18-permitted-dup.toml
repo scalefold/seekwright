@@ -1,3 +1,0 @@
-permitted_providers = ["serper", "serper"]
-[providers.serper]
-enabled = true

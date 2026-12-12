@@ -1,7 +1,0 @@
-area: text
-case: 43-repr-nbsp
-verification: differential-golden
-oracle: python
-projection: text
---- oracle
-repr= 'a\\xa0b'

@@ -1,7 +1,0 @@
-area: text
-case: 44-repr-zwsp
-verification: differential-golden
-oracle: python
-projection: text
---- oracle
-repr= 'a\\u200bb'

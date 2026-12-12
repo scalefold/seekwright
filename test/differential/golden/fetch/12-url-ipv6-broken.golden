@@ -1,7 +1,0 @@
-area: fetch
-case: 12-url-ipv6-broken
-verification: differential-golden
-oracle: python
-projection: fetch
---- oracle
-url-refused= unparseable URL: Invalid IPv6 URL

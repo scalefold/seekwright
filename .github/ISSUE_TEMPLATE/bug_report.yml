@@ -15,8 +15,7 @@ body:
         than a bug: there is no search cache, the HTTP listener has no
         authentication, `robots.txt` is not consulted, and fetched text is
         untrusted by design. `docs/privacy.md` records what lands on disk
-        and when, and `docs/divergences.md` records what a caller can see
-        this binary do differently — no `--help` flag, no `--version` flag.
+        and when.
   - type: textarea
     id: what-happened
     attributes:

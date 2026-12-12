@@ -128,8 +128,8 @@ revision negotiation — the source pin is in `*.opam.template`),
   `lib/`; it would close the cycle.
 - `lib/caps/` holds `Mcp_caps`; `lib/providers/`, `lib/fetch/` mirror it.
   `bin/main.ml` is the executable, `test/` mirrors `lib/`, `ocaml-tools/` holds
-  tree-reading instruments, `test/differential/` and `test/conformance/` are
-  their own suites, `examples/` the demo servers.
+  tree-reading instruments, `test/conformance/` is its own suite, `examples/`
+  the demo servers.
 - Every module gets an `.mli`. An abstract type with no constructors is how
   `lib/caps/authority.mli` keeps grants unforgeable — do not expose constructors.
 - `lib/caps/dune` keeps `policy_fs` and `controls_raw` in `private_modules`, and

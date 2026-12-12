@@ -1,7 +1,0 @@
-area: text
-case: 47-roundtrip-invalid
-verification: differential-golden
-oracle: python
-projection: text
---- oracle
-roundtrip= efbfbd616263
