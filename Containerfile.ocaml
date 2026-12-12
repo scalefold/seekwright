@@ -125,7 +125,7 @@ ARG SEEKWRIGHT_VERSION
 LABEL org.opencontainers.image.title="seekwright (ocaml-port)" \
       org.opencontainers.image.description="MCP server fronting web-search providers: paid, free-tiered and keyless (OCaml port)" \
       org.opencontainers.image.version="${SEEKWRIGHT_VERSION}" \
-      org.opencontainers.image.source="https://github.com/leoschwarz/seekwright" \
+      org.opencontainers.image.source="https://github.com/scalefold/seekwright" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.revision="${SEEKWRIGHT_REVISION}" \
       org.seekwright.compiler="ocaml-base-compiler ${SEEKWRIGHT_COMPILER}"

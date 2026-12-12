@@ -31,7 +31,7 @@ containers a route they allow, or nothing leaves.
 ```bash
 cd deploy/compose
 cp .env.example .env      # then set SEEKWRIGHT_PUBLISH to the address to publish on
-docker compose pull       # ghcr.io/leoschwarz/seekwright:$SEEKWRIGHT_TAG
+docker compose pull       # ghcr.io/scalefold/seekwright:$SEEKWRIGHT_TAG
 docker compose up -d
 ```
 
