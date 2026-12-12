@@ -44,7 +44,7 @@ The journal is content-free by design: 37 fields across the three line kinds —
 provider, run id, result counts, cost and error class, and no query text, no URL
 and no page content. `Usage` writes it and the dashboard reads it; both are the
 same in-memory aggregates. The field list is pinned in
-`ocaml-tools/surface.expected` ("Usage-journal fields") and in `journal_fields` in
+`tools/surface.expected` ("Usage-journal fields") and in `journal_fields` in
 `lib/server.ml`, so a new field is a deliberate change to the manifest.
 
 A line appears for a call this server **executed**, a provider failure included —

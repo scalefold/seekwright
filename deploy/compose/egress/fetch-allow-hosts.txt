@@ -6,7 +6,7 @@
 #
 # Three things belong in a strict list before it is switched on, or the fetch tool stops working
 # rather than narrowing: the hosts of the fallbacks `lib/config.ml` names by constant -- every row of
-# `Config.known_fetch_fallbacks` that names one, which `ocaml-tools/egress_lists.ml` refuses to
+# `Config.known_fetch_fallbacks` that names one, which `tools/egress_lists.ml` refuses to
 # render a list without; the answer for a fallback the operator configures by URL, which that
 # instrument reads here but cannot derive, being a host this deployment writes in its own config;
 # and every host this deployment actually reads, which only the operator can name.
@@ -24,8 +24,8 @@ scrappa.co
 
 # A fallback whose host is config rather than constant answers for itself here: `fallback=<name> <host>` names the
 # host the ladder dials for it, `fallback=<name>` alone says this deployment runs no such service, and either
-# way `dune runtest ocaml-tools` refuses a strict list that leaves such a fallback unanswered. After an
-# edit, `dune runtest ocaml-tools --auto-promote` reprints deploy/compose/generated/fetch-allow.txt.
+# way `dune runtest tools` refuses a strict list that leaves such a fallback unanswered. After an
+# edit, `dune runtest tools --auto-promote` reprints deploy/compose/generated/fetch-allow.txt.
 fallback=crawl4ai
 
 # Operator territory below this line: the sites this deployment reads. Nothing here is a default --

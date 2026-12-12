@@ -78,7 +78,7 @@ jobs:
         run: |
           set -eu
           DOCKER_BUILDKIT=1 docker build \
-            --file Containerfile.ocaml \
+            --file Containerfile \
             --build-arg SEEKWRIGHT_VERSION="${{ steps.version.outputs.version }}" \
             --build-arg SEEKWRIGHT_REVISION="$GITHUB_SHA" \
             --tag "${{ steps.version.outputs.image }}" \

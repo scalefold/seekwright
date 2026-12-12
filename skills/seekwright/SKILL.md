@@ -130,6 +130,6 @@ Setup, keys and provider configuration belong to the `seekwright-deploy` skill.
 The contract behind these calls is `docs/deploying.md` — the two role
 configs and the listener each one serves — with the key and default semantics in
 `docs/configuration.md`, and the frozen list itself, route for route and
-body key for body key, in `ocaml-tools/surface.expected`. Those are prose paths,
+body key for body key, in `tools/surface.expected`. Those are prose paths,
 not links: this page is copied away from that checkout, and they resolve only in
 it.

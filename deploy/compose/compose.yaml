@@ -18,7 +18,7 @@ services:
     image: ghcr.io/scalefold/seekwright:${SEEKWRIGHT_TAG:-0.2.0-rc4}
     build:
       context: ../..
-      dockerfile: Containerfile.ocaml
+      dockerfile: Containerfile
       # The build stage refuses a version that is not dune-project's (version), so
       # a SEEKWRIGHT_TAG override has to name a release, not `latest`.
       args:

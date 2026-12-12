@@ -8,8 +8,8 @@ name: CI (OCaml)
 # bundle's shipped search role configures the keyless pair only.
 #
 # The frozen facts are dune's, and `dune runtest` below is where they are checked:
-# ocaml-tools/surface.expected diffs the rendered surface manifest,
-# ocaml-tools/egress_lists re-renders the deployment's host lists from the provider
+# tools/surface.expected diffs the rendered surface manifest,
+# tools/egress_lists re-renders the deployment's host lists from the provider
 # and fallback rows and diffs them against deploy/compose/generated, and test_config's
 # frozen-vocabulary case beside the provider registry and routing suites pins the six
 # value sets.
@@ -104,7 +104,7 @@ jobs:
         run: opam exec -- dune build @install
 
       # This is also the golden-diff lane: test/should_not_compile diffs each
-      # must-not-compile program, ocaml-tools/ diffs the rendered surface manifest
+      # must-not-compile program, tools/ diffs the rendered surface manifest
       # and the embedded prompt copy against their goldens, and the egress lists
       # Squid reads are diffed against a fresh rendering of the registry rows.
       - name: run tests

@@ -11,7 +11,7 @@ map is `docs/architecture.md`, and the capability layer's own contract is
 `lib/caps/README.md`. See "How to append" at the end.
 
 One implementation lives here: the dune workspace (`lib/`, `bin/`, `test/`,
-`live/`, `ocaml-tools/`, `examples/`). Dune ignores the directories without
+`live/`, `tools/`, `examples/`). Dune ignores the directories without
 `dune` files — `docs/`, `deploy/` — which is why a rule that reads one of
 them has to name it in `(deps …)`.
 
@@ -35,7 +35,7 @@ them has to name it in `(deps …)`.
   — wrong names pass small builds and fail linking a zarith target. A local
   `~/.local/lib` holding a `libgmp.so` symlink is an alternative `LIBRARY_PATH`
   for linking. CI installs `libgmp-dev` and needs none of this.
-- The CI lane's own steps are the full setup: `.github/workflows/ci-ocaml.yml`,
+- The CI lane's own steps are the full setup: `.github/workflows/ci.yml`,
   and `test/conformance/README.md` for the Node 22 runner.
 
 ## Installed opam packages
@@ -127,7 +127,7 @@ revision negotiation — the source pin is in `*.opam.template`),
   dependencies would be its own library. A factory that builds adapters cannot live in
   `lib/`; it would close the cycle.
 - `lib/caps/` holds `Mcp_caps`; `lib/providers/`, `lib/fetch/` mirror it.
-  `bin/main.ml` is the executable, `test/` mirrors `lib/`, `ocaml-tools/` holds
+  `bin/main.ml` is the executable, `test/` mirrors `lib/`, `tools/` holds
   tree-reading instruments, `test/conformance/` is its own suite, `examples/`
   the demo servers.
 - Every module gets an `.mli`. An abstract type with no constructors is how

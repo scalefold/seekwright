@@ -1,6 +1,6 @@
-# Ignore rules for Containerfile.ocaml. BuildKit picks this file up by name for
-# `docker build -f Containerfile.ocaml .`; for podman pass it explicitly:
-# `--ignorefile=Containerfile.ocaml.dockerignore`, whose own default is not this
+# Ignore rules for Containerfile. BuildKit picks this file up by name for
+# `docker build -f Containerfile .`; for podman pass it explicitly:
+# `--ignorefile=Containerfile.dockerignore`, whose own default is not this
 # file. The context this build needs is lib/ and bin/ plus the two opam manifests
 # with their locks and the dune files.
 .git/
@@ -32,7 +32,7 @@ CODE_OF_CONDUCT.md
 # test-only material.
 test/
 live/
-ocaml-tools/
+tools/
 examples/
 
 .agents/

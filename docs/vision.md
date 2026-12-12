@@ -6,8 +6,8 @@ reconciliation is a change to this page in the same pull request: either the tas
 refused, or this page states which goal yields and why. The mechanism is the
 module map in [`docs/architecture.md`](architecture.md), the
 open work is the draft pull requests, and every name a caller may depend on is
-printed by `ocaml-tools/surface.ml` and pinned in
-[`ocaml-tools/surface.expected`](../ocaml-tools/surface.expected).
+printed by `tools/surface.ml` and pinned in
+[`tools/surface.expected`](../tools/surface.expected).
 
 ## Possibilities
 

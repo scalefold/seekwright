@@ -42,7 +42,7 @@ enabled = true
 
 `deploy/compose/` is those two roles as a unit set: both run
 `ghcr.io/scalefold/seekwright:${SEEKWRIGHT_TAG:-0.2.0-rc4}`, the same image built
-from `Containerfile.ocaml`. Each sits on its own ordinary bridge network with
+from `Containerfile`. Each sits on its own ordinary bridge network with
 outbound NAT and no route to the other, publishing
 `${SEEKWRIGHT_PUBLISH:-127.0.0.1}:8000` for search and `:8001` for fetch, both
 onto the container's 8000. Egress is direct: no proxy sits in the bundle, the

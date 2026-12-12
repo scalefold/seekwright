@@ -1,6 +1,6 @@
 (* P8: the server module — the three tools through the capability registry, the
    HTTP custom routes behind the Host allowlist, and the frozen-surface data
-   [ocaml-tools/surface.ml] prints. The app is built directly from stub
+   [tools/surface.ml] prints. The app is built directly from stub
    providers (the [Provider.S] packaged modules, as in [test_engine.ml]); no
    transport and no network is involved. *)
 

@@ -28,7 +28,7 @@
 ; [../deploy/compose/generated/] feed an operator's firewall ruleset, so the diffs
 ; below are the pin that makes a provider or fallback row which moves without the
 ; deployment fail [dune runtest]. Re-render a moved row with
-; [dune runtest ocaml-tools --auto-promote].
+; [dune runtest tools --auto-promote].
 
 (executable
  (name egress_lists)
