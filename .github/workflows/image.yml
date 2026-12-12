@@ -216,15 +216,15 @@ jobs:
           docker volume rm f92-state > /dev/null
 
       # The scan gate only covers this layer, so the layer's own contents are an
-      # assertion: the runtime names what the build stage's ldd printed, and nothing
-      # that could compile or fetch a dependency rides along.
-      - name: the runtime layer is the binary plus its two libraries
+      # assertion: the binary is statically linked (no shared libraries needed),
+      # and nothing that could compile or fetch a dependency rides along.
+      - name: the runtime layer is the static binary plus the trust store
         if: always()
         run: |
-          ldd=$(docker run --rm --entrypoint /bin/sh "$IMAGE" -c 'ldd /usr/local/bin/seekwright')
+          ldd=$(docker run --rm --entrypoint /bin/sh "$IMAGE" -c 'ldd /usr/local/bin/seekwright 2>&1 || true')
           echo "$ldd"
-          echo "$ldd" | grep -q 'libgmp.so'
-          ! echo "$ldd" | grep -q 'not found'
+          ! echo "$ldd" | grep -q '=>'
+          echo "$ldd" | grep -qiE 'not a valid dynamic program|not a dynamic executable|statically linked'
           test -z "$(docker run --rm --entrypoint /bin/sh "$IMAGE" \
             -c 'for t in ocaml ocamlfind opam dune gcc as; do command -v "$t"; done')"
           docker run --rm --entrypoint /bin/sh "$IMAGE" -c \

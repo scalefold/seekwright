@@ -1,7 +1,8 @@
 name: publish
 
 # A release is a tag push: that tag becomes the ghcr.io image for its version and
-# :latest. The image is the artifact; this file writes no release asset.
+# :latest, plus the GitHub Release carrying the Linux x86_64 static binary,
+# macOS arm64 binary, and SHA256SUMS (see ocaml-docs/distribution.md).
 
 on:
   push:
@@ -160,6 +161,30 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "PUSHED IMAGE OK: $IMAGE"
 
+      - name: extract and smoke the static Linux binary
+        run: |
+          set -eu
+          stage=$(mktemp -d)
+          trap 'rm -rf "$stage"' EXIT
+          cid=$(docker create "${{ steps.version.outputs.image }}")
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true; rm -rf "$stage"' EXIT
+          docker cp "$cid:/usr/local/bin/seekwright" "$stage/seekwright"
+          chmod 0755 "$stage/seekwright"
+          ldd_out=$(ldd "$stage/seekwright" 2>&1 || true)
+          echo "$ldd_out"
+          ! echo "$ldd_out" | grep -q '=>'
+          SEEKWRIGHT_CONFIG="$stage/absent.toml" "$stage/seekwright" --check
+          out=$(printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"release","version":"0"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+            | SEEKWRIGHT_CONFIG="$stage/absent.toml" "$stage/seekwright" | tr -d '\r')
+          echo "$out" | grep -q '"serverInfo"'
+          for tool in search fetch answer; do
+            echo "$out" | grep -q "\"name\":\"$tool\"" || { echo "missing tool $tool"; exit 1; }
+          done
+          tar -czf seekwright-linux-x86_64.tar.gz -C "$stage" seekwright
+
       - name: create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -167,6 +192,7 @@ jobs:
           set -eu
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             echo "RELEASE ALREADY EXISTS: ${GITHUB_REF_NAME}"
+            gh release upload "${GITHUB_REF_NAME}" seekwright-linux-x86_64.tar.gz --clobber
             exit 0
           fi
           generated=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
@@ -182,6 +208,7 @@ jobs:
           } > "$notes_file"
           args=(
             "${GITHUB_REF_NAME}"
+            seekwright-linux-x86_64.tar.gz
             --verify-tag
             --title "${GITHUB_REF_NAME}"
             --notes-file "$notes_file"
@@ -190,3 +217,71 @@ jobs:
             *-*) args+=(--prerelease) ;;
           esac
           gh release create "${args[@]}"
+
+  publish-macos:
+    needs: [publish]
+    runs-on: macos-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    env:
+      OCAML_COMPILER: "5.3.0"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: install gmp
+        run: |
+          brew install gmp
+          GMP_PREFIX="$(brew --prefix gmp)"
+          {
+            echo "CPATH=${GMP_PREFIX}/include"
+            echo "LIBRARY_PATH=${GMP_PREFIX}/lib"
+            echo "PKG_CONFIG_PATH=${GMP_PREFIX}/lib/pkgconfig"
+          } >> "$GITHUB_ENV"
+
+      - name: restore the local switch
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, tag verified 2026-11-12
+        with:
+          path: _opam
+          key: opam-v2-${{ runner.os }}-${{ env.OCAML_COMPILER }}-${{ hashFiles('dune-project', '*.opam') }}
+          restore-keys: |
+            opam-v2-${{ runner.os }}-${{ env.OCAML_COMPILER }}-
+
+      - uses: ocaml/setup-ocaml@ff66428f72b64472e749b22e0ad4dded4b2ddca6
+        with:
+          ocaml-compiler: ${{ env.OCAML_COMPILER }}
+          cache: false
+
+      # *.opam.locked files are Linux-resolved (including eio_linux/uring), so
+      # macOS resolves from the .opam manifests without --locked.
+      - name: build and smoke the macOS binary
+        run: |
+          set -eu
+          opam install . --deps-only -y
+          opam exec -- dune build --release @install
+          stage=$(mktemp -d)
+          trap 'rm -rf "$stage"' EXIT
+          cp _build/install/default/bin/seekwright "$stage/seekwright"
+          strip "$stage/seekwright"
+          chmod 0755 "$stage/seekwright"
+          otool -L "$stage/seekwright"
+          SEEKWRIGHT_CONFIG="$stage/absent.toml" "$stage/seekwright" --check
+          out=$(printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"release","version":"0"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+            | SEEKWRIGHT_CONFIG="$stage/absent.toml" "$stage/seekwright" | tr -d '\r')
+          echo "$out" | grep -q '"serverInfo"'
+          for tool in search fetch answer; do
+            echo "$out" | grep -q "\"name\":\"$tool\"" || { echo "missing tool $tool"; exit 1; }
+          done
+          tar -czf seekwright-macos-arm64.tar.gz -C "$stage" seekwright
+
+      - name: upload macOS binary and SHA256SUMS
+        run: |
+          set -eu
+          gh release download "${GITHUB_REF_NAME}" -p 'seekwright-linux-x86_64.tar.gz'
+          shasum -a 256 seekwright-linux-x86_64.tar.gz seekwright-macos-arm64.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "${GITHUB_REF_NAME}" seekwright-macos-arm64.tar.gz SHA256SUMS --clobber

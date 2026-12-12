@@ -36,18 +36,19 @@ ARG SEEKWRIGHT_COMPILER=5.3.0
 ARG SEEKWRIGHT_OPAM_REPOSITORY=https://opam.ocaml.org#a5eaafdc34c654a11462c864b3a55621e68e9ae3
 ARG SEEKWRIGHT_VERSION
 
-# This stage takes the toolchain the manifests' depexts name: gmp-dev for zarith
-# (reached through tls -> mirage-crypto-pk), liburing-dev and linux-headers for
-# the `uring` binding (its vendored liburing headers include `linux/swab.h`, which
-# musl does not provide — the apk `linux-headers` package does, and without it
-# uring.2.15.1 dies at include/liburing.h). Nothing here reaches the runtime
-# layer. opam's build sandbox is off rather than present: an unprivileged user
-# namespace is not available inside a build container on a default Docker/podman
-# setup, so the sandbox would fail the build rather than isolating a package.
+# This stage takes the toolchain the manifests' depexts name: gmp-dev and
+# gmp-static for zarith (reached through tls -> mirage-crypto-pk; static linking
+# needs libgmp.a), liburing-dev and linux-headers for the `uring` binding (its
+# vendored liburing headers include `linux/swab.h`, which musl does not provide
+# — the apk `linux-headers` package does, and without it uring.2.15.1 dies at
+# include/liburing.h). Nothing here reaches the runtime layer. opam's build
+# sandbox is off rather than present: an unprivileged user namespace is not
+# available inside a build container on a default Docker/podman setup, so the
+# sandbox would fail the build rather than isolating a package.
 RUN apk add --no-cache \
       opam git curl ca-certificates \
       build-base bash diffutils patch m4 unzip \
-      gmp-dev pkgconfig liburing-dev linux-headers \
+      gmp-dev gmp-static pkgconfig liburing-dev linux-headers \
     && opam --version
 
 ENV OPAMROOT=/opam \
@@ -107,11 +108,11 @@ RUN test -n "${SEEKWRIGHT_VERSION}" \
       || { echo "pass --build-arg SEEKWRIGHT_VERSION=<the version in dune-project>"; exit 1; }; \
     test "$(sed -n 's/^(version \(.*\))/\1/p' dune-project)" = "${SEEKWRIGHT_VERSION}" \
       || { echo "SEEKWRIGHT_VERSION=${SEEKWRIGHT_VERSION} is not dune-project's version"; exit 1; }; \
-    opam exec -- dune build @install \
-    && opam exec -- dune install --prefix=/opt/seekwright --bindir=/opt/seekwright/bin seekwright \
+    opam exec -- dune build --profile=static @install \
+    && opam exec -- dune install --profile=static --prefix=/opt/seekwright --bindir=/opt/seekwright/bin seekwright \
     && cp /opt/seekwright/bin/seekwright /seekwright \
     && strip /seekwright \
-    && ldd /seekwright
+    && ! readelf -d /seekwright 2>&1 | grep -q '(NEEDED)'
 
 FROM alpine:3.22
 
@@ -130,15 +131,11 @@ LABEL org.opencontainers.image.title="seekwright (ocaml-port)" \
       org.opencontainers.image.revision="${SEEKWRIGHT_REVISION}" \
       org.seekwright.compiler="ocaml-base-compiler ${SEEKWRIGHT_COMPILER}"
 
-# The runtime layer names, and only names, what `ldd` printed in the build stage:
-# `gmp` for zarith's C stub (Alpine spells the shared-library package `gmp`, not
-# `libgmp` — the first build of this file learned that the hard way), and the
-# trust store the `ca-certs` library reads to
-# verify provider TLS. No compiler, no opam, no package-manager state, no source
-# tree; musl itself comes from the base. `liburing` is absent on purpose — the
-# `uring` binding is linked statically, so the build stage's ldd names gmp, m and
-# libc only, and Eio's io_uring path falls back to the posix backend when the
-# kernel or seccomp refuses io_uring_setup.
+# The runtime layer carries only the trust store `ca-certs` reads to verify
+# provider TLS: `/seekwright` is statically linked against musl and libgmp.a, so
+# no runtime shared libraries (`gmp`, `liburing`) are needed. Eio's io_uring
+# path falls back to the posix backend when the kernel or seccomp refuses
+# io_uring_setup.
 # busybox adduser on Alpine puts a system user in `nogroup` (gid 65533) rather
 # than a group of its own, so the group is made first and named — that is what
 # makes the `--chown=seekwright:seekwright` below resolve, and what lets an
@@ -151,7 +148,7 @@ LABEL org.opencontainers.image.title="seekwright (ocaml-port)" \
 # tree's dependencies rather than about the date the base was built — so take the
 # repository's patch versions instead of the image's.
 RUN apk upgrade --no-cache \
-    && apk add --no-cache gmp ca-certificates \
+    && apk add --no-cache ca-certificates \
     && addgroup -S -g 10001 seekwright \
     && adduser -S -D -u 10001 -G seekwright seekwright \
     && install -d -m 0755 -o seekwright -g seekwright /var/lib/seekwright

@@ -41,6 +41,7 @@ rules.
 |Live evidence and recorded runs|`docs/live-tests.md`, `live/README.md`|
 |Configuration, flags and `--check` exit codes|`docs/configuration.md`|
 |Image, version labels and container contract|`docs/container.md`|
+|Release artifacts, binaries and channels|`docs/distribution.md`|
 |Deployment roles and secrets|`docs/deploying.md`|
 |Outbound endpoints|`docs/egress.md`|
 |Disk, logs and privacy|`docs/privacy.md`|

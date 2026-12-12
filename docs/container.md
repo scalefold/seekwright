@@ -64,10 +64,11 @@ rewritten, and the rewrite is guarded:
   the C libraries the `conf-*` packages probe, and those packages then check for
   themselves, which is the stronger test.
 
-**The apk line is the toolchain the manifests need**: `gmp-dev` (zarith),
-`pkgconfig`, `liburing-dev` and `linux-headers` — `uring`'s vendored liburing
-headers include `linux/swab.h`, which musl does not ship, so that one missing
-package fails the dependency build. None of it reaches the runtime layer.
+**The apk line is the toolchain the manifests need**: `gmp-dev` and `gmp-static`
+(zarith, linked statically via `dune build --profile=static`), `pkgconfig`,
+`liburing-dev` and `linux-headers` — `uring`'s vendored liburing headers include
+`linux/swab.h`, which musl does not ship, so that one missing package fails the
+dependency build. None of it reaches the runtime layer.
 
 **Version labels are checked, not trusted.** `dune-project`'s `(version …)` is
 the one version owner: `lib/version.ml` is generated from it, and
@@ -83,9 +84,9 @@ the number anywhere else; a bump lands on `dune-project` plus the regenerated
 
 | Layer content | Value |
 | --- | --- |
-| Runtime packages | `gmp` (zarith's C stub) and `ca-certificates` (the trust store `ca-certs` reads) — the names `ldd` printed in the build stage, and nothing else: `libgmp.so.10` plus musl, no `liburing` (the `uring` binding links statically) |
+| Runtime packages | `ca-certificates` (the trust store `ca-certs` reads) and nothing else: the binary is statically linked against musl and `libgmp.a`, so neither `gmp` nor `liburing` is needed at runtime |
 | Binaries | `/usr/local/bin/seekwright` only. No `seekwright-live`, no sources, no tests, no compiler, no opam, no dune |
-| Binary size | **16,539,864 bytes** (15.8 MiB) after `strip`, from 28,705,688 bytes before it; `file` reports a stripped PIE, dynamically linked against `/lib/ld-musl-x86_64.so.1` and `libgmp.so.10` |
+| Binary linking | Stripped static musl ELF (`dune build --profile=static`); `readelf -d` reports no `NEEDED` shared libraries |
 | Image size | **37,293,789 bytes unpacked** at 0.1.1 (8.97 MB base + 1.7 MB apk + 16.6 MB binary layer), **9,961,989 bytes** as `docker save \| gzip -1`; 0.2.0's runtime stage adds the `apk upgrade` the scan gate needs, so re-measure with `docker image inspect -f '{{.Size}}'` rather than quoting these |
 | User | `seekwright`, uid and gid **10001**, group made explicitly: busybox `adduser -S` alone puts a system user in `nogroup` |
 | Working directory | `/var/lib/seekwright`, `0755`, owned `10001:10001` — the mount point for the two opt-in writers |
