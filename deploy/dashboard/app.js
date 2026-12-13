@@ -21,14 +21,14 @@ function fmtNum(value) {
   return String(value);
 }
 
-function renderCards(totals) {
+function renderCards(totals, answers) {
   const container = document.getElementById("summary-cards");
   const items = [
     ["Searches", fmtNum(totals.searches)],
     ["Fetches", fmtNum(totals.fetches)],
-    ["Answers", fmtNum(totals.answers)],
+    ["Answers", fmtNum(answers.calls)],
     ["Errors", fmtNum(totals.errors)],
-    ["Search Spend", fmtUsd(totals.cost_usd)],
+    ["Search Spend", fmtUsd(totals.search_cost_usd)],
   ];
   const nodes = items.map(([label, val]) => {
     const card = el("div", null, "card");
@@ -55,7 +55,7 @@ function renderProviders(providers) {
     tr.appendChild(el("td", fmtNum(p.calls)));
     tr.appendChild(el("td", fmtNum(p.errors)));
     tr.appendChild(el("td", fmtUsd(p.cost_usd)));
-    tr.appendChild(el("td", fmtNum(p.mean_ms)));
+    tr.appendChild(el("td", fmtNum(p.avg_ms)));
     return tr;
   });
   tbody.replaceChildren(...rows);
@@ -115,7 +115,7 @@ async function refresh() {
       status.textContent = "Upstream error: " + (data.error || res.status);
       return;
     }
-    renderCards(data.totals || {});
+    renderCards(data.totals || {}, data.answers || {});
     renderProviders(data.providers || []);
     renderDays(data.days || []);
     renderRecent(data.recent || []);

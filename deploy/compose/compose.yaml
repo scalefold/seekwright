@@ -61,11 +61,19 @@ services:
     security_opt: ["no-new-privileges:true"]
 
   # Optional Prometheus + Grafana monitoring stack (disabled by default).
-  # Enable with: docker compose --profile monitoring up
+  # Set SEEKWRIGHT_API_KEY in the shell or deploy/compose/.env so search, fetch,
+  # and prometheus share the same bearer token, then run:
+  #   docker compose --profile monitoring up
   prometheus:
     image: prom/prometheus:v3.2.1
     profiles: ["monitoring"]
     restart: unless-stopped
+    environment:
+      SEEKWRIGHT_API_KEY: "${SEEKWRIGHT_API_KEY:-}"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'printf "%s" "$$SEEKWRIGHT_API_KEY" > /tmp/seekwright_api_key && exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus'
     volumes:
       - ../grafana/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
@@ -91,6 +99,9 @@ services:
     security_opt: ["no-new-privileges:true"]
 
   # Optional lightweight standalone web UI (disabled by default, no Prometheus needed).
+  # Set SEEKWRIGHT_API_KEY in the shell or deploy/compose/.env so search and dashboard
+  # share the same bearer token. The UI has no auth of its own: keep SEEKWRIGHT_PUBLISH
+  # on 127.0.0.1 or place an authenticating reverse proxy in front of it.
   # Enable with: docker compose --profile ui up --build
   dashboard:
     build:
