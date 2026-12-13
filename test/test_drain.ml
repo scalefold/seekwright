@@ -243,7 +243,7 @@ let a_stopping_server_refuses_fresh_work () =
       A.(check string)
         (path ^ " carries the stopping sentinel")
         {|{"status":"stopping"}|} (body response))
-    [ "/healthz"; "/dashboard/data"; "/dashboard/metrics" ];
+    [ "/healthz"; "/metrics"; "/dashboard/data"; "/dashboard/metrics" ];
   (* The three projections refuse in the REST surface's error shape, and they
      refuse before any route examines its engine (fetch and agent are off). *)
   List.iter

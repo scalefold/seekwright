@@ -267,6 +267,8 @@ type t = {
   mutable provider_days : (string * (string * provider_day) list) list;
   mutable searches : int;
   mutable fetches : int;
+  mutable fetch_errors : int;
+  mutable fetch_ms_sum : int;
   mutable errors : int;
   mutable fallbacks : int;
   mutable search_cost_usd : float;
@@ -609,9 +611,11 @@ let apply_answer (t : t) (entry : Yojson.Safe.t) (bucket : day_totals) (ms : int
       | _ -> ())
   | _ -> ()
 
-let apply_fetch (t : t) (entry : Yojson.Safe.t) (bucket : day_totals) (error : string option) : unit
-    =
+let apply_fetch (t : t) (entry : Yojson.Safe.t) (bucket : day_totals) (ms : int)
+    (error : string option) : unit =
   t.fetches <- t.fetches + 1;
+  t.fetch_ms_sum <- t.fetch_ms_sum + ms;
+  if error <> None then t.fetch_errors <- t.fetch_errors + 1;
   bucket.fetches <- bucket.fetches + 1;
   (* Pages a fallback served, not fallback {i attempts}: only a success carries a
      name, and only a named success is the counted figure. *)
@@ -680,7 +684,7 @@ let fold_entry (t : t) (entry : Yojson.Safe.t) : bool =
             end;
             (match tool_name with
             | "search" -> apply_search t entry bucket day ts moment ms error_str
-            | "fetch" -> apply_fetch t entry bucket error_str
+            | "fetch" -> apply_fetch t entry bucket ms error_str
             | _ -> apply_answer t entry bucket ms error_str);
             (* A bounded deque, newest kept: stored newest-first so growth is a
            cons, and the snapshot shows it in that same newest-first order. *)
@@ -764,6 +768,8 @@ let create ~now ?log ?history_path ?(recent = recent_default) ?(keep_days = keep
       provider_days = [];
       searches = 0;
       fetches = 0;
+      fetch_errors = 0;
+      fetch_ms_sum = 0;
       errors = 0;
       fallbacks = 0;
       search_cost_usd = 0.;
@@ -1079,3 +1085,85 @@ let snapshot_unlocked (t : t) : Yojson.Safe.t =
    a dashboard read that arrives while a record is being appended waits for
    the fold and the line to finish rather than judging a half-applied call. *)
 let snapshot (t : t) : Yojson.Safe.t = Eio.Mutex.use_ro t.lock (fun () -> snapshot_unlocked t)
+
+let prom_escape_label (value : string) : string =
+  let buf = Buffer.create (String.length value) in
+  String.iter
+    (function
+      | '\\' -> Buffer.add_string buf "\\\\"
+      | '"' -> Buffer.add_string buf "\\\""
+      | '\n' -> Buffer.add_string buf "\\n"
+      | c -> Buffer.add_char buf c)
+    value;
+  Buffer.contents buf
+
+let to_prometheus_unlocked ?uptime_s (t : t) : string =
+  let buf = Buffer.create 512 in
+  let add fmt = Printf.bprintf buf fmt in
+  let providers = List.sort (fun (a, _) (b, _) -> String.compare a b) t.providers in
+  (* Label values stay bounded to tool, provider, and ok/error status; never raw errors or URLs. *)
+  add "# HELP seekwright_requests_total Total terminal tool requests.\n";
+  add "# TYPE seekwright_requests_total counter\n";
+  List.iter
+    (fun (provider, (totals : provider_totals)) ->
+      let p = prom_escape_label provider in
+      let ok = max 0 (totals.calls - totals.errors) in
+      add "seekwright_requests_total{tool=\"search\",provider=\"%s\",status=\"ok\"} %d\n" p ok;
+      add "seekwright_requests_total{tool=\"search\",provider=\"%s\",status=\"error\"} %d\n" p
+        totals.errors)
+    providers;
+  if t.fetches > 0 then begin
+    let ok = max 0 (t.fetches - t.fetch_errors) in
+    add "seekwright_requests_total{tool=\"fetch\",provider=\"fetch\",status=\"ok\"} %d\n" ok;
+    add "seekwright_requests_total{tool=\"fetch\",provider=\"fetch\",status=\"error\"} %d\n"
+      t.fetch_errors
+  end;
+  if t.answers.calls > 0 then begin
+    let ok = max 0 (t.answers.calls - t.answers.errors) in
+    add "seekwright_requests_total{tool=\"answer\",provider=\"agent\",status=\"ok\"} %d\n" ok;
+    add "seekwright_requests_total{tool=\"answer\",provider=\"agent\",status=\"error\"} %d\n"
+      t.answers.errors
+  end;
+  add "# HELP seekwright_cost_usd_total Total recorded spend in USD.\n";
+  add "# TYPE seekwright_cost_usd_total counter\n";
+  List.iter
+    (fun (provider, (totals : provider_totals)) ->
+      let p = prom_escape_label provider in
+      add "seekwright_cost_usd_total{tool=\"search\",provider=\"%s\"} %.6f\n" p totals.cost_usd)
+    providers;
+  if t.fetch.priced > 0 then
+    add "seekwright_cost_usd_total{tool=\"fetch\",provider=\"fetch\"} %.6f\n" t.fetch.total;
+  if t.answers.model.priced > 0 then
+    add "seekwright_cost_usd_total{tool=\"answer\",provider=\"agent\"} %.6f\n" t.answers.model.total;
+  add "# HELP seekwright_duration_ms_sum Cumulative request duration in milliseconds.\n";
+  add "# TYPE seekwright_duration_ms_sum counter\n";
+  List.iter
+    (fun (provider, (totals : provider_totals)) ->
+      let p = prom_escape_label provider in
+      add "seekwright_duration_ms_sum{tool=\"search\",provider=\"%s\"} %d\n" p totals.ms_sum)
+    providers;
+  if t.fetches > 0 then
+    add "seekwright_duration_ms_sum{tool=\"fetch\",provider=\"fetch\"} %d\n" t.fetch_ms_sum;
+  if t.answers.calls > 0 then
+    add "seekwright_duration_ms_sum{tool=\"answer\",provider=\"agent\"} %d\n" t.answers.ms_sum;
+  add "# HELP seekwright_duration_ms_count Count of timed requests.\n";
+  add "# TYPE seekwright_duration_ms_count counter\n";
+  List.iter
+    (fun (provider, (totals : provider_totals)) ->
+      let p = prom_escape_label provider in
+      add "seekwright_duration_ms_count{tool=\"search\",provider=\"%s\"} %d\n" p totals.calls)
+    providers;
+  if t.fetches > 0 then
+    add "seekwright_duration_ms_count{tool=\"fetch\",provider=\"fetch\"} %d\n" t.fetches;
+  if t.answers.calls > 0 then
+    add "seekwright_duration_ms_count{tool=\"answer\",provider=\"agent\"} %d\n" t.answers.calls;
+  (match uptime_s with
+  | Some u ->
+      add "# HELP seekwright_process_uptime_seconds Process uptime in seconds.\n";
+      add "# TYPE seekwright_process_uptime_seconds gauge\n";
+      add "seekwright_process_uptime_seconds %.3f\n" (Float.max 0. u)
+  | None -> ());
+  Buffer.contents buf
+
+let to_prometheus ?uptime_s (t : t) : string =
+  Eio.Mutex.use_ro t.lock (fun () -> to_prometheus_unlocked ?uptime_s t)

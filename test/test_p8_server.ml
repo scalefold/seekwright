@@ -268,7 +268,12 @@ let the_surface_data_matches_the_freeze _ =
     (List.map route Server.rest_routes);
   A.(check (list (pair string string)))
     "operational routes"
-    [ ("GET", "/dashboard/data"); ("GET", "/dashboard/metrics"); ("GET", "/healthz") ]
+    [
+      ("GET", "/dashboard/data");
+      ("GET", "/dashboard/metrics");
+      ("GET", "/healthz");
+      ("GET", "/metrics");
+    ]
     Server.operational_routes;
   A.(check (list string)) "client verbs" [ "answer"; "fetch"; "search" ] Server.cli_verbs;
   A.(check (list string))
@@ -411,6 +416,7 @@ let bearer_auth_gates_every_route_but_healthz _ =
       ("POST", "/api/v1/search", {|{"query":"ocaml effects"}|});
       ("GET", "/dashboard/data", "");
       ("GET", "/dashboard/metrics", "");
+      ("GET", "/metrics", "");
       ("POST", "/mcp", "");
     ];
   let malformed =
@@ -436,6 +442,8 @@ let bearer_auth_gates_every_route_but_healthz _ =
       ~origin:None ~authorization:"Bearer secret" ~body:""
   in
   check_int "the dashboard data accepts it" 200 dashboard.Server.status;
+  let prom = call ~authorization:"Bearer secret" ~meth:"GET" ~path:"/metrics" ~body:"" () in
+  check_int "the prometheus endpoint accepts it" 200 prom.Server.status;
   let mcp = call ~authorization:"Bearer secret" ~meth:"POST" ~path:"/mcp" ~body:"" () in
   check_int "an authenticated /mcp reaches the custom router's 404, not the auth gate" 404
     mcp.Server.status
@@ -634,6 +642,17 @@ let dashboard_routes _ =
       ~origin:None ~body:""
   in
   check_int "wrong method is 405" 405 wrong_method.Server.status;
+  let prom = get off "/metrics" in
+  check_int "prometheus /metrics stays enabled even when dashboard is off" 200 prom.Server.status;
+  check_string "prometheus content type" "text/plain; version=0.0.4; charset=utf-8"
+    (List.assoc "content-type" prom.Server.headers);
+  includes "prometheus body has metric type" "# TYPE seekwright_requests_total counter"
+    prom.Server.body;
+  let prom_wrong_method =
+    Server.handle_custom off ~meth:"POST" ~path:"/metrics" ~host:(Some "localhost") ~origin:None
+      ~body:""
+  in
+  check_int "POST /metrics is 405" 405 prom_wrong_method.Server.status;
   check_int "unknown path is 404" 404 (get enabled "/nope").Server.status
 
 let slice_between text start_marker end_marker =

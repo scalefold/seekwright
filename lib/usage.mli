@@ -109,6 +109,11 @@ val snapshot : t -> Yojson.Safe.t
     [endpoints] is the windowed per-provider series and [answers] is agent mode's ranking data (see
     [citation_rows]). Every money figure is null rather than 0.0 when nothing was priced. *)
 
+val to_prometheus : ?uptime_s:float -> t -> string
+(** Current usage aggregates formatted in Prometheus text exposition format 0.0.4. Labels are
+    bounded to [tool], [provider] and [status]; raw error text, queries and URLs are never emitted.
+*)
+
 val iso_utc_full : float -> string
 (** [iso_utc_full secs] produces ISO 8601 UTC timestamp: [YYYY-MM-DDThh:mm:ss.uuuuuu+00:00]. *)
 
