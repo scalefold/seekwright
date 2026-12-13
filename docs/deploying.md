@@ -68,3 +68,15 @@ The workflow's own smoke passes because it pulls with the token it pushed with,
 while an unauthenticated `docker compose pull` fails. Either `docker login
 ghcr.io` first and pull with that credential, or flip the package to public in
 the repository's package settings.
+
+## Optional observability profiles
+
+Both browser-facing observability stacks are separate from the `seekwright` binary
+and disabled by default in `deploy/compose/compose.yaml`:
+
+- **Prometheus + Grafana (`--profile monitoring`)**: scrapes `GET /metrics` using
+  `deploy/grafana/prometheus.yml` and provisions `deploy/grafana/seekwright-dashboard.json`
+  on `127.0.0.1:3000` (Grafana) and `127.0.0.1:9090` (Prometheus).
+- **Standalone companion UI (`--profile ui`)**: runs `deploy/dashboard/` on
+  `127.0.0.1:8080`, proxying `GET /dashboard/data` server-side with
+  `SEEKWRIGHT_API_KEY` and strict CSP/security headers (no Prometheus required).

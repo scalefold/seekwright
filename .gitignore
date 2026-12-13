@@ -24,6 +24,9 @@ deploy/*
 # The private rule stays whole everywhere else under `deploy/`, so an operator snapshot cannot
 # become a stray unignored file the way five sub-path exceptions would let it.
 !deploy/compose/
+!deploy/dashboard/
+!deploy/grafana/
+__pycache__/
 # The operator's own values in the shipped bundle; the `.example` files stay tracked.
 deploy/compose/.env
 deploy/compose/search.env
