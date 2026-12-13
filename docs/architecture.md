@@ -34,7 +34,7 @@ owner of the behaviour, not a complete inventory of its files.
 |`bin/main.ml`|flag parsing, the CLI dial grant opened for `--server`, the `Factory.build_app` call, `Server.mcp_server`, transport dispatch, and exit status; its `dune` also carries the stdio smoke and the `--check` report pins|
 |`test/`|the suites, one per module it exercises; `support/` (`Test_support`, `Binary_harness` — the one copy of each helper), `test_properties.ml` (QCheck properties), `should_not_compile/`, `log_guard/`, `conformance/`, `corpus_html/`, `fetch_support/`|
 |`live/`|`seekwright-live`: the explicit live runner, its case inventory (`Cases`), its per-case assertions (`Checks`) and its own hermetic suite|
-|`ocaml-tools/`|tree-reading instruments: `surface.ml` (the frozen manifest), `resources.ml` (the prose and dashboard pins), `egress_lists.ml` (the deployment's host lists), `extract_bench/` (the extraction corpus bench and its digests)|
+|`tools/`|tree-reading instruments: `surface.ml` (the frozen manifest), `resources.ml` (the prose and dashboard pins), `egress_lists.ml` (the deployment's host lists), `extract_bench/` (the extraction corpus bench and its digests)|
 |`docs/`|the operator's pages; every page describes this tree only|
 |`deploy/compose/`|the two-role unit set: `compose.yaml`, one config per role, the egress inputs under `egress/`, the rendered lists under `generated/`, reference Squid ACLs under `squid/`|
 |`examples/`|four runnable servers, the layer's own audit surface: `echo.ml` (mcp-kit with no capability code, the plan's fallback path), `caps_echo.ml` (the same tool registered through `mcp-caps`, no power), `read_source.ml` (a filesystem grant), `gated_search.ml` (a network grant)|

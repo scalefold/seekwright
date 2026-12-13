@@ -31,7 +31,7 @@ evidence.
 
 ## Set up
 
-OCaml 5.3.0 and dune ≥ 3.11, from the pin in `.github/workflows/ci-ocaml.yml`.
+OCaml 5.3.0 and dune ≥ 3.11, from the pin in `.github/workflows/ci.yml`.
 The dependency inventory is the two `.opam` manifests; the toolchain and the API
 facts a build already proved are in [`.agents/skills/ocaml/SKILL.md`](.agents/skills/ocaml/SKILL.md).
 
@@ -52,7 +52,7 @@ and not a package dependency, so it is its own install step:
 ## The gate a change has to pass
 
 These are the commands CI runs, in order
-(`.github/workflows/ci-ocaml.yml`), and the ones to run before opening a pull
+(`.github/workflows/ci.yml`), and the ones to run before opening a pull
 request:
 
 ```bash
@@ -68,16 +68,16 @@ formatter would rewrite, so a formatter bump lands as one reformat commit and a 
 never carries style churn beside itself.
 
 `dune runtest` is where the frozen facts live, not beside them. It re-renders
-the surface manifest and diffs it against `ocaml-tools/surface.expected`; it
+the surface manifest and diffs it against `tools/surface.expected`; it
 re-renders the five model-facing prompts and the dashboard page and diffs them
-against their `.expected` files in `ocaml-tools/`; it re-renders the Squid egress
+against their `.expected` files in `tools/`; it re-renders the Squid egress
 host lists from the provider and fetch-fallback rows and diffs them against
 `deploy/compose/generated/`; and it compiles the refusal cases in
 `test/should_not_compile/`, which are expected to fail. A frozen name moves by
 changing the code, promoting the pin and saying why in the PR body:
 
 ```bash
-dune runtest ocaml-tools --auto-promote   # refresh a pin you meant to move
+dune runtest tools --auto-promote   # refresh a pin you meant to move
 ```
 
 CI also builds the container image and smokes it. Reproduce that locally before a
@@ -85,12 +85,12 @@ packaging change:
 
 ```bash
 VERSION="$(dune build version.txt >/dev/null; cat _build/default/version.txt)"
-docker build -f Containerfile.ocaml --build-arg SEEKWRIGHT_VERSION="$VERSION" \
+docker build -f Containerfile --build-arg SEEKWRIGHT_VERSION="$VERSION" \
   -t seekwright:dev .
 ```
 
 The build stage refuses a version label that does not equal `dune-project`'s;
-`Containerfile.ocaml`, `dune-project` and the `seekwright.opam` version are one
+`Containerfile`, `dune-project` and the `seekwright.opam` version are one
 agreement, and a disagreement fails `test/test_metadata.ml`.
 
 ## Tests
@@ -184,7 +184,7 @@ review as a code change: `test/test_config.ml` loads
 `docs/reference-config.md`'s TOML example and Secrets block, and the role
 tables of `docs/deploying.md`, through the real loader — so a page cannot
 offer a key or a table the parser refuses. The frozen counts live in
-`ocaml-tools/surface.expected`, not in prose; `docs/configuration.md`
+`tools/surface.expected`, not in prose; `docs/configuration.md`
 names the keys and `docs/testing.md` names the pins. A decision that is
 not in code yet is a draft pull request; once it is in code, the page that owns
 the fact states it.

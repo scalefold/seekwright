@@ -6,13 +6,13 @@ port's own: every endpoint here is a value in `lib/providers/`,
 what `--check --live` probes and what `seekwright-live --list` prints. If you
 change an endpoint, change this page in the same commit. The generated lists
 under `deploy/compose/generated/` are not maintained by hand:
-`ocaml-tools/egress_lists.ml` renders `search-allow.txt` from the
+`tools/egress_lists.ml` renders `search-allow.txt` from the
 `Registry.rows` endpoints and `fetch-allow.txt`/`fetch-deny.txt` from
 `Config.known_fetch_fallbacks` plus the operator files in
-`deploy/compose/egress/`. The `dune runtest` rules in `ocaml-tools/dune` diff
+`deploy/compose/egress/`. The `dune runtest` rules in `tools/dune` diff
 each committed file against a fresh render, so a provider or fallback row that
 moves without the deployment fails the suite; refresh them with
-`dune runtest ocaml-tools --auto-promote`. This page is the inventory an
+`dune runtest tools --auto-promote`. This page is the inventory an
 operator reads; the generated files are the input to the host firewall or
 nftables ruleset.
 

@@ -44,7 +44,7 @@ rules.
 |Deployment roles and secrets|`docs/deploying.md`|
 |Outbound endpoints|`docs/egress.md`|
 |Disk, logs and privacy|`docs/privacy.md`|
-|Frozen counts and names|`ocaml-tools/surface.expected`|
+|Frozen counts and names|`tools/surface.expected`|
 |Release and disclosure caveats|`SECURITY.md`|
 
 ## Invariants that are easy to miss

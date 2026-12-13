@@ -1,7 +1,7 @@
 name: CI (OCaml image)
 
 # The OCaml OCI image, built and scanned; docs/container.md is the page.
-# A separate workflow from ci-ocaml.yml on purpose: this one builds and scans the
+# A separate workflow from ci.yml on purpose: this one builds and scans the
 # image on every pull request, while that one's bundle job starts the services and
 # runs where artifact minutes are free. Nothing here contacts a provider — the
 # runtime assertions use the keyless default config and one hermetic REST refusal,
@@ -43,7 +43,7 @@ jobs:
       - name: build the image
         run: |
           DOCKER_BUILDKIT=1 docker build \
-            --file Containerfile.ocaml \
+            --file Containerfile \
             --build-arg SEEKWRIGHT_VERSION="$SEEKWRIGHT_VERSION" \
             --tag "$IMAGE" .
 

@@ -1,6 +1,6 @@
 # The OCaml image
 
-One `Containerfile.ocaml`, one image, one binary. The operational conventions
+One `Containerfile`, one image, one binary. The operational conventions
 are unchanged — UID 10001, `SEEKWRIGHT_CONFIG`, a busybox `HEALTHCHECK` on
 `/healthz` — so a bind mount and probe config written for an earlier deployment
 still fit.
@@ -10,17 +10,17 @@ still fit.
 ```bash
 VERSION="$(dune build version.txt >/dev/null; cat _build/default/version.txt)"
 DOCKER_BUILDKIT=1 docker build \
-  -f Containerfile.ocaml \
+  -f Containerfile \
   --build-arg SEEKWRIGHT_VERSION="$VERSION" \
   --build-arg SEEKWRIGHT_REVISION="$(git rev-parse HEAD)" \
   -t seekwright-ocaml:dev .
 ```
 
-BuildKit selects **`Containerfile.ocaml.dockerignore`** automatically, because it
+BuildKit selects **`Containerfile.dockerignore`** automatically, because it
 looks for `<dockerfile>.dockerignore` before `.dockerignore`. That matters here
 more than usual: the context this build needs is `lib/`, `bin/`, the two `.opam`
 manifests with their locks, and the dune files; everything else stays out of it.
-The suites (`test/`, `live/`), the repo instruments (`ocaml-tools/`) and every
+The suites (`test/`, `live/`), the repo instruments (`tools/`) and every
 prose tree are excluded, so nothing test-only can reach a published image.
 The context this build sends is **18 kB** (measured:
 `transferring context: 18.39kB`), against the checkout's full size.
@@ -30,8 +30,8 @@ which this repository does not carry, so nothing else would keep the test trees
 out of the context:
 
 ```bash
-podman build --format docker -f Containerfile.ocaml \
-  --ignorefile Containerfile.ocaml.dockerignore \
+podman build --format docker -f Containerfile \
+  --ignorefile Containerfile.dockerignore \
   --build-arg SEEKWRIGHT_VERSION="$VERSION" -t seekwright-ocaml:dev .
 ```
 
@@ -208,7 +208,7 @@ Add a writable mount only where you configured a path to write.
 
 ## Scanning it
 
-The gate is what CI enforces (`.github/workflows/ocaml-image.yml`):
+The gate is what CI enforces (`.github/workflows/image.yml`):
 
 ```bash
 trivy image --severity CRITICAL,HIGH --ignore-unfixed=false seekwright-ocaml:dev
@@ -242,7 +242,7 @@ newer branch once it scans clean), the runtime apk line re-checked against
 
 ## What the image job asserts
 
-`.github/workflows/ocaml-image.yml` builds the image, scans it, and then runs the
+`.github/workflows/image.yml` builds the image, scans it, and then runs the
 container as shipped — the point being that a green `dune runtest` says nothing
 about a musl-linked binary inside a layer with two libraries. Each step is a
 contract about the running image:

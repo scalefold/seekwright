@@ -1,6 +1,6 @@
 ---
 name: seekwright-deploy
-description: Install, start, verify or debug a seekwright deployment: the two-role container unit set, one container from Containerfile.ocaml, or a source checkout. Use when no seekwright listener answers, when the user asks to install, run, deploy, configure providers, add keys, publish a port, or register the server with an MCP client, or when a deployment misbehaves with 421 Invalid Host header, TCP_DENIED, a not-permitted provider or a provider that stops at startup.
+description: Install, start, verify or debug a seekwright deployment: the two-role container unit set, one container from Containerfile, or a source checkout. Use when no seekwright listener answers, when the user asks to install, run, deploy, configure providers, add keys, publish a port, or register the server with an MCP client, or when a deployment misbehaves with 421 Invalid Host header, TCP_DENIED, a not-permitted provider or a provider that stops at startup.
 ---
 
 # Deploying a seekwright
@@ -13,7 +13,7 @@ serves the three tools and three REST routes the `seekwright` skill calls.
 | Shape | What it is |
 |---|---|
 | the Compose unit set, `deploy/compose/` | the default: one image, two role containers — `search` searches and reads no page, `fetch` reads any caller-named page and holds no key — a listener each, on 8000 and 8001 |
-| one container from `Containerfile.ocaml` | everything in one process, egress to the open internet, no egress list |
+| one container from `Containerfile` | everything in one process, egress to the open internet, no egress list |
 | a source checkout | development, stdio MCP, and the `--check --live` rehearsal |
 
 Prose: `docs/deploying.md` (both role configs), `docs/container.md`
@@ -38,13 +38,13 @@ docker compose up -d
 No `-f`, no `-p`: `compose.yaml` is discovered from its own directory and carries
 the project name. `.env` and `search.env` are optional — with neither, the bundle
 runs the keyless pair bound to `127.0.0.1` — and `up -d --build` builds the image
-from this checkout through `Containerfile.ocaml`. **Never create a
+from this checkout through `Containerfile`. **Never create a
 `docker-compose.yml` at the repository root**: the bundle's own file is the unit
 set, and a second copy is unguarded.
 
 ## The image
 
-`Containerfile.ocaml` builds `seekwright` and ships nothing else: Alpine in both
+`Containerfile` builds `seekwright` and ships nothing else: Alpine in both
 stages, the committed `*.opam.locked` locks, `strip`, `gmp` and `ca-certificates`.
 `SEEKWRIGHT_VERSION` is checked, not trusted: the build stage compares it with
 `dune-project`'s `(version …)` and fails when they disagree, so pass what this
@@ -52,14 +52,14 @@ prints.
 
 ```bash
 VERSION="$(dune build version.txt >/dev/null; cat _build/default/version.txt)"
-docker build -f Containerfile.ocaml \
+docker build -f Containerfile \
   --build-arg SEEKWRIGHT_VERSION="$VERSION" \
   --build-arg SEEKWRIGHT_REVISION="$(git rev-parse HEAD)" \
   -t seekwright-ocaml:dev .
 ```
 
-BuildKit finds `Containerfile.ocaml.dockerignore` by itself; podman needs
-`--ignorefile Containerfile.ocaml.dockerignore --format docker`. No config is
+BuildKit finds `Containerfile.dockerignore` by itself; podman needs
+`--ignorefile Containerfile.dockerignore --format docker`. No config is
 baked in — `SEEKWRIGHT_CONFIG` is `/etc/seekwright/config.toml`, a directory the
 layer does not carry — so bind-mount one and pass keys as environment. `--http
 --host 0.0.0.0` is what makes a published port reachable; the default bind is the
@@ -145,7 +145,7 @@ curl -s localhost:8001/healthz   # same shape, the keyless three, no default —
 
 ## The egress lists are rendered, not written
 
-`ocaml-tools/dune` prints them from the code: `egress_lists.exe search-allow` is
+`tools/dune` prints them from the code: `egress_lists.exe search-allow` is
 the union of the destinations on `Registry.rows`, `fetch-allow` filters
 `deploy/compose/egress/fetch-allow-hosts.txt` against
 `Config.known_fetch_fallbacks`, `fetch-deny` unions
@@ -155,7 +155,7 @@ carries. Each output is committed under `deploy/compose/generated/` and diffed o
 fails the suite instead of shipping a stale list. After an intended move:
 
 ```bash
-dune runtest ocaml-tools --auto-promote   # or: dune runtest, then dune promote
+dune runtest tools --auto-promote   # or: dune runtest, then dune promote
 docker compose restart search-proxy       # fetch-proxy after a fetch list moved
 ```
 

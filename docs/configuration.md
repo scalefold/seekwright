@@ -5,7 +5,7 @@ environment variables. There is no other configuration channel: no command-line
 config, no runtime reload, no per-call credential.
 
 The frozen list of every key, in its table, is printed by
-`ocaml-tools/surface.ml` and pinned by `ocaml-tools/surface.expected`: **51
+`tools/surface.ml` and pinned by `tools/surface.expected`: **51
 section keys over 6 tables, 12 per-provider keys**. That golden is this port's
 own: a `runtest` rule re-renders it from the library and diffs the result
 against that file, so a key that moves in the code without moving the manifest

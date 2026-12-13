@@ -10,13 +10,13 @@ adds only `/usr/local/bin/seekwright`, the libraries it needs and a CA trust
 store — no interpreter, no opam or dune, and no compiler at run time. The
 provider and fetch-fallback inventory is in
 [`docs/egress.md`](docs/egress.md), and the frozen manifest is in
-`ocaml-tools/surface.expected`.
+`tools/surface.expected`.
 
 ## Quick start (Docker)
 
 ```bash
 VERSION="$(dune build version.txt >/dev/null; cat _build/default/version.txt)"
-docker build -f Containerfile.ocaml --build-arg SEEKWRIGHT_VERSION="$VERSION" \
+docker build -f Containerfile --build-arg SEEKWRIGHT_VERSION="$VERSION" \
   -t seekwright:dev .
 docker run --rm -p 127.0.0.1:8000:8000 seekwright:dev --http --host 0.0.0.0
 curl -s http://127.0.0.1:8000/healthz

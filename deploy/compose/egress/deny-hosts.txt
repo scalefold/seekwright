@@ -2,8 +2,8 @@
 # One host per line, in the spelling Squid's dstdomain reads: a leading dot matches that domain and every
 # host under it, and a bare host matches that one host only. Blank lines and `#` lines are for the
 # reader -- deploy/compose/generated/fetch-deny.txt is the comment-free rendering of this file
-# (ocaml-tools/egress_lists.ml) and the inventory the host firewall enforces.
-# Add the host you want refused here, re-run `dune runtest ocaml-tools --auto-promote`.
+# (tools/egress_lists.ml) and the inventory the host firewall enforces.
+# Add the host you want refused here, re-run `dune runtest tools --auto-promote`.
 #
 # A deny-list is a policy, not a defence: any host not named here stays reachable, and a caller that
 # controls a name outside this list can carry bytes out through it. What it does stop, cheaply and at the
@@ -43,7 +43,7 @@
 
 # Cloud metadata service names. The app's SSRF guard covers 169.254.169.254 and the rest of
 # link-local at the address level; these are the names some clouds resolve, listed so the egress
-# inventory names them too. Both names are pinned in ocaml-tools/egress_lists.ml as well, so
+# inventory names them too. Both names are pinned in tools/egress_lists.ml as well, so
 # deleting them here does not drop them from the rendering.
 metadata.google.internal
 metadata.goog

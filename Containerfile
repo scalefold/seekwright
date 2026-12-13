@@ -8,17 +8,17 @@
 # manifests — and nothing else:
 #
 #   VERSION="$(dune build version.txt >/dev/null; cat _build/default/version.txt)"
-#   docker build -f Containerfile.ocaml \
+#   docker build -f Containerfile \
 #     --build-arg SEEKWRIGHT_VERSION="$VERSION" \
 #     --build-arg SEEKWRIGHT_REVISION="$(git rev-parse HEAD)" \
 #     -t seekwright-ocaml:dev .
 #
-# BuildKit picks this file's own ignore rules — `Containerfile.ocaml.dockerignore`
+# BuildKit picks this file's own ignore rules — `Containerfile.dockerignore`
 # — because it looks for `<dockerfile>.dockerignore` before `.dockerignore`. podman
 # does not: with no default ignore file in the tree it sends the whole checkout, so
 # there the flag is not optional:
-# `podman build --format docker -f Containerfile.ocaml \
-#    --ignorefile Containerfile.ocaml.dockerignore …`.
+# `podman build --format docker -f Containerfile \
+#    --ignorefile Containerfile.dockerignore …`.
 
 # Alpine because the scan gate fails the image at CRITICAL/HIGH and the Debian
 # trixie base ships util-linux/zlib/perl builds carrying HIGH CVEs with no fix
