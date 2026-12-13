@@ -123,6 +123,7 @@ Details are in [`docs/privacy.md`](docs/privacy.md).
 | [`docs/vision.md`](docs/vision.md) | Product scope, precedence and non-goals |
 | [`docs/configuration.md`](docs/configuration.md) | Config sections and keys, environment variables, flags, exit codes |
 | [`docs/container.md`](docs/container.md) | Building and running the image, mounts, user, healthcheck, scanning |
+| [`docs/distribution.md`](docs/distribution.md) | Release artifacts, native binaries, channels and how releases are cut |
 | [`docs/egress.md`](docs/egress.md) | Outbound endpoints, provider by provider, and the no-proxy stance |
 | [`docs/privacy.md`](docs/privacy.md) | Stored data, backups, wiping, dashboard and metrics routes |
 | [`docs/deploying.md`](docs/deploying.md) | The two-role deployment and its secrets checklist |

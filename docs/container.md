@@ -64,10 +64,11 @@ rewritten, and the rewrite is guarded:
   the C libraries the `conf-*` packages probe, and those packages then check for
   themselves, which is the stronger test.
 
-**The apk line is the toolchain the manifests need**: `gmp-dev` (zarith),
-`pkgconfig`, `liburing-dev` and `linux-headers` — `uring`'s vendored liburing
-headers include `linux/swab.h`, which musl does not ship, so that one missing
-package fails the dependency build. None of it reaches the runtime layer.
+**The apk line is the toolchain the manifests need**: `gmp-dev` and `gmp-static`
+(zarith, linked statically via `dune build --profile=static`), `pkgconfig`,
+`liburing-dev` and `linux-headers` — `uring`'s vendored liburing headers include
+`linux/swab.h`, which musl does not ship, so that one missing package fails the
+dependency build. None of it reaches the runtime layer.
 
 **Version labels are checked, not trusted.** `dune-project`'s `(version …)` is
 the one version owner: `lib/version.ml` is generated from it, and
@@ -83,9 +84,9 @@ the number anywhere else; a bump lands on `dune-project` plus the regenerated
 
 | Layer content | Value |
 | --- | --- |
-| Runtime packages | `gmp` (zarith's C stub) and `ca-certificates` (the trust store `ca-certs` reads) — the names `ldd` printed in the build stage, and nothing else: `libgmp.so.10` plus musl, no `liburing` (the `uring` binding links statically) |
+| Runtime packages | `ca-certificates` (the trust store `ca-certs` reads) and nothing else: the binary is statically linked against musl and `libgmp.a`, so neither `gmp` nor `liburing` is needed at runtime |
 | Binaries | `/usr/local/bin/seekwright` only. No `seekwright-live`, no sources, no tests, no compiler, no opam, no dune |
-| Binary size | **16,539,864 bytes** (15.8 MiB) after `strip`, from 28,705,688 bytes before it; `file` reports a stripped PIE, dynamically linked against `/lib/ld-musl-x86_64.so.1` and `libgmp.so.10` |
+| Binary linking | Stripped static musl ELF (`dune build --profile=static`); `readelf -d` reports no `NEEDED` shared libraries |
 | Image size | **37,293,789 bytes unpacked** at 0.1.1 (8.97 MB base + 1.7 MB apk + 16.6 MB binary layer), **9,961,989 bytes** as `docker save \| gzip -1`; 0.2.0's runtime stage adds the `apk upgrade` the scan gate needs, so re-measure with `docker image inspect -f '{{.Size}}'` rather than quoting these |
 | User | `seekwright`, uid and gid **10001**, group made explicitly: busybox `adduser -S` alone puts a system user in `nogroup` |
 | Working directory | `/var/lib/seekwright`, `0755`, owned `10001:10001` — the mount point for the two opt-in writers |
@@ -226,8 +227,8 @@ you are shipping, and the fix is a base-pin bump in the same change.
 
 Two limits of that scan are worth knowing before you rely on it:
 
-- It covers the **18-package Alpine layer** — the alpine base, `musl`,
-  `apk-tools`, openssl's `libcrypto3`/`libssl3`, `zlib`, `gmp`, `ca-certificates`
+- It covers the **Alpine runtime layer** — the alpine base, `musl`,
+  `apk-tools`, openssl's `libcrypto3`/`libssl3`, `zlib`, `ca-certificates`
   and the busybox utilities — which is where CVE findings live in an image like
   this one, and where the whole report came from.
 - It does **not** cover the OCaml dependency graph. trivy has no parser for opam
@@ -244,7 +245,7 @@ newer branch once it scans clean), the runtime apk line re-checked against
 
 `.github/workflows/image.yml` builds the image, scans it, and then runs the
 container as shipped — the point being that a green `dune runtest` says nothing
-about a musl-linked binary inside a layer with two libraries. Each step is a
+about a static musl binary inside the minimal Alpine layer. Each step is a
 contract about the running image:
 
 | Assertion | Why it is there |
@@ -257,7 +258,7 @@ contract about the running image:
 | `docker stop` exits 0 after `INFO http.stopping` | SIGTERM drains rather than cutting |
 | `--read-only --tmpfs /tmp` serves `/healthz` | the no-writes default holds in a hardened container |
 | a mounted `/etc/seekwright` config plus a `/var/lib/seekwright` volume passes `--check`, then the journal file and cache directory exist | the documented first-run path is tested, not described |
-| `ldd` names only `libgmp.so.10` and musl, and no `ocaml`/`opam`/`dune`/`gcc`/`as`, no `/src`, `/opam`, `/app` | the runtime layer is the artifact plus the libraries it needs |
+| `ldd` reports no shared library dependencies, and no `ocaml`/`opam`/`dune`/`gcc`/`as`, no `/src`, `/opam`, `/app` | the runtime layer is the static binary plus the trust store |
 
 Every one of these ran against the image built on this branch and passed; the CI
 job is the same sequence.
