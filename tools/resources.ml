@@ -6,7 +6,6 @@ let source name =
   | "fetch_description" -> Ok Seekwright.Prompts.fetch_description
   | "answer_description" -> Ok Seekwright.Prompts.answer_description
   | "answer_system" -> Ok Seekwright.Agent.answer_system_prompt
-  | "dashboard" -> Ok Seekwright.Dashboard_html.dashboard_html
   | other -> Error ("unknown resource " ^ other)
 
 let () =

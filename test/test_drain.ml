@@ -17,8 +17,7 @@
    - a call that never finishes is cancelled at the grace ceiling and
      [serve_http] answers [Grace_expired] promptly instead of hanging;
    - while stopping, the operational GETs answer 503 [{"status": "stopping"}]
-     and the three REST projections answer the oracle's 503 sentence, while
-     [/dashboard] itself stays the static 200 it is.
+     and the three REST projections answer the oracle's 503 sentence.
 
    No provider endpoint is reached: the "provider" is an [Provider.S] module
    closing over two promises, so the request that would have gone out is a
@@ -255,9 +254,6 @@ let a_stopping_server_refuses_fresh_work () =
         (path ^ " carries the retry sentence")
         {|{"error":"The server is stopping; retry shortly."}|} (body response))
     [ "/api/v1/search"; "/api/v1/fetch"; "/api/v1/answer" ];
-  (* The static dashboard is still served: it accepts no work. *)
-  let dashboard = call ~stopping app ~meth:"GET" ~path:"/dashboard" ~body:"" in
-  A.(check int) "/dashboard stays 200" 200 (status dashboard);
   (* And the default is "not stopping", so the sentinel is not a route-wide
      change. *)
   let healthz = call app ~meth:"GET" ~path:"/healthz" ~body:"" in

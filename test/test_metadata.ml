@@ -5,16 +5,15 @@
    This suite reads the source files from the build sandbox, so a hand-edit of a
    generated manifest or a stale literal fails here rather than at install time.
 
-   The installed artifact has no resource directory to lose: the prompts and the
-   dashboard are embedded, so "installed resource availability" is the check
-   that those values are present and the dashboard is the page the route serves. *)
+   The installed artifact has no resource directory to lose: the prompts are
+   embedded, so "installed resource availability" is the check that those values
+   are present. *)
 
 module Fetcher = Seekwright_fetch.Fetcher
 module Version = Seekwright.Version
 module Config = Seekwright.Config
 module Prompts = Seekwright.Prompts
 module Agent = Seekwright.Agent
-module Dashboard_html = Seekwright.Dashboard_html
 
 let read = Test_support.read_file
 
@@ -165,11 +164,8 @@ let test_the_embedded_resources_are_present () =
   nonempty "fetch description" Prompts.fetch_description;
   nonempty "answer description" Prompts.answer_description;
   nonempty "answer system prompt" Prompts.answer_system_prompt;
-  nonempty "dashboard page" Dashboard_html.dashboard_html;
   Alcotest.(check string)
-    "the answer prompt has one owner" Agent.answer_system_prompt Prompts.answer_system_prompt;
-  Test_support.includes "the dashboard is the served page" "data-testid=\"dashboard\""
-    Dashboard_html.dashboard_html
+    "the answer prompt has one owner" Agent.answer_system_prompt Prompts.answer_system_prompt
 
 let () =
   Alcotest.run "metadata"
