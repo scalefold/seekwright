@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Seekwright Companion Dashboard</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Seekwright Usage</h1>
+        <p id="status" class="muted">Loading…</p>
+      </div>
+      <div class="controls">
+        <label class="toggle">
+          <input id="auto-refresh" type="checkbox" checked />
+          Auto-refresh (10s)
+        </label>
+        <button id="refresh-btn" type="button">Refresh</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="cards" id="summary-cards"></section>
+
+      <section class="panel">
+        <h2>Providers</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Provider</th>
+              <th>Calls</th>
+              <th>Errors</th>
+              <th>Spend (USD)</th>
+              <th>Mean (ms)</th>
+            </tr>
+          </thead>
+          <tbody id="providers-body"></tbody>
+        </table>
+      </section>
+
+      <section class="panel">
+        <h2>Daily History (14d)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Date (UTC)</th>
+              <th>Searches</th>
+              <th>Fetches</th>
+              <th>Answers</th>
+              <th>Errors</th>
+              <th>Search Spend (USD)</th>
+            </tr>
+          </thead>
+          <tbody id="days-body"></tbody>
+        </table>
+      </section>
+
+      <section class="panel">
+        <h2>Recent Calls</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Tool</th>
+              <th>Provider / Fallback</th>
+              <th>Duration (ms)</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="recent-body"></tbody>
+        </table>
+      </section>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

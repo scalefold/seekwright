@@ -23,7 +23,7 @@ services:
       # a SEEKWRIGHT_TAG override has to name a release, not `latest`.
       args:
         SEEKWRIGHT_VERSION: "${SEEKWRIGHT_TAG:-0.2.0-rc4}"
-    command: ["--http", "--host", "0.0.0.0", "--allowed-host", "${SEEKWRIGHT_PUBLISH:-127.0.0.1}:8000"]
+    command: ["--http", "--host", "0.0.0.0", "--allowed-host", "${SEEKWRIGHT_PUBLISH:-127.0.0.1}:8000", "--allowed-host", "search:8000"]
     restart: unless-stopped
     volumes:
       - ./search.toml:/etc/seekwright/config.toml:ro
@@ -50,13 +50,61 @@ services:
     image: ghcr.io/scalefold/seekwright:${SEEKWRIGHT_TAG:-0.2.0-rc4}
     environment:
       SEEKWRIGHT_API_KEY: "${SEEKWRIGHT_API_KEY:-}"
-    command: ["--http", "--host", "0.0.0.0", "--allowed-host", "${SEEKWRIGHT_PUBLISH:-127.0.0.1}:8001"]
+    command: ["--http", "--host", "0.0.0.0", "--allowed-host", "${SEEKWRIGHT_PUBLISH:-127.0.0.1}:8001", "--allowed-host", "fetch:8000"]
     restart: unless-stopped
     volumes:
       - ./fetch.toml:/etc/seekwright/config.toml:ro
     ports:
       - "${SEEKWRIGHT_PUBLISH:-127.0.0.1}:8001:8000"
     networks: [fetch-net]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Optional Prometheus + Grafana monitoring stack (disabled by default).
+  # Enable with: docker compose --profile monitoring up
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    volumes:
+      - ../grafana/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "${SEEKWRIGHT_PUBLISH:-127.0.0.1}:9090:9090"
+    networks: [search-net, fetch-net]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  grafana:
+    image: grafana/grafana-oss:11.5.2
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    volumes:
+      - ../grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../grafana/seekwright-dashboard.json:/var/lib/grafana/dashboards/seekwright.json:ro
+    ports:
+      - "${SEEKWRIGHT_PUBLISH:-127.0.0.1}:3000:3000"
+    networks: [search-net]
+    depends_on: [prometheus]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Optional lightweight standalone web UI (disabled by default, no Prometheus needed).
+  # Enable with: docker compose --profile ui up --build
+  dashboard:
+    build:
+      context: ../dashboard
+      dockerfile: Containerfile
+    profiles: ["ui"]
+    restart: unless-stopped
+    environment:
+      SEEKWRIGHT_URL: "http://search:8000"
+      SEEKWRIGHT_API_KEY: "${SEEKWRIGHT_API_KEY:-}"
+    ports:
+      - "${SEEKWRIGHT_PUBLISH:-127.0.0.1}:8080:8080"
+    networks: [search-net]
+    depends_on: [search]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
