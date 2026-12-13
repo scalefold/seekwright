@@ -7,11 +7,11 @@
     {1 The HTTP custom routes}
 
     One listener serves [/mcp] plus the custom routes, routed by path in {!serve_http}:
-    [GET /healthz], dashboard routes ([GET /dashboard], [GET /dashboard/data],
-    [GET /dashboard/metrics]) and the REST projection ([POST /api/v1/search], [POST /api/v1/fetch],
-    [POST /api/v1/answer]). Everything but [/healthz] sits behind the same Host allowlist as [/mcp]
-    ({!is_host_allowed}). When the process was built with an API key, every route but [GET /healthz]
-    also requires [Authorization: Bearer <token>].
+    [GET /healthz], dashboard JSON routes ([GET /dashboard/data], [GET /dashboard/metrics]) and the
+    REST projection ([POST /api/v1/search], [POST /api/v1/fetch], [POST /api/v1/answer]). Everything
+    but [/healthz] sits behind the same Host allowlist as [/mcp] ({!is_host_allowed}). When the
+    process was built with an API key, every route but [GET /healthz] also requires
+    [Authorization: Bearer <token>].
 
     {1 Concurrent sessions}
 

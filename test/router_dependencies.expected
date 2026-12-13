@@ -32,11 +32,6 @@
     ../lib/version.cmx \
     ../lib/config.cmi
 ../lib/config.cmi :
-../lib/dashboard_html.cmo : \
-    ../lib/dashboard_html.cmi
-../lib/dashboard_html.cmx : \
-    ../lib/dashboard_html.cmi
-../lib/dashboard_html.cmi :
 ../lib/engine.cmo : \
     ../lib/usage.cmi \
     ../lib/sanitize.cmi \
@@ -133,7 +128,6 @@
     ../lib/http_head.cmi \
     ../lib/health.cmi \
     ../lib/engine.cmi \
-    ../lib/dashboard_html.cmi \
     ../lib/config.cmi \
     ../lib/auth.cmi \
     ../lib/agent.cmi \
@@ -149,7 +143,6 @@
     ../lib/http_head.cmx \
     ../lib/health.cmx \
     ../lib/engine.cmx \
-    ../lib/dashboard_html.cmx \
     ../lib/config.cmx \
     ../lib/auth.cmx \
     ../lib/agent.cmx \

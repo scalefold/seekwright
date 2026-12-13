@@ -268,12 +268,7 @@ let the_surface_data_matches_the_freeze _ =
     (List.map route Server.rest_routes);
   A.(check (list (pair string string)))
     "operational routes"
-    [
-      ("GET", "/dashboard");
-      ("GET", "/dashboard/data");
-      ("GET", "/dashboard/metrics");
-      ("GET", "/healthz");
-    ]
+    [ ("GET", "/dashboard/data"); ("GET", "/dashboard/metrics"); ("GET", "/healthz") ]
     Server.operational_routes;
   A.(check (list string)) "client verbs" [ "answer"; "fetch"; "search" ] Server.cli_verbs;
   A.(check (list string))
@@ -414,7 +409,6 @@ let bearer_auth_gates_every_route_but_healthz _ =
       check_string "and says so in the body" "Unauthorized" response.Server.body)
     [
       ("POST", "/api/v1/search", {|{"query":"ocaml effects"}|});
-      ("GET", "/dashboard", "");
       ("GET", "/dashboard/data", "");
       ("GET", "/dashboard/metrics", "");
       ("POST", "/mcp", "");
@@ -438,10 +432,10 @@ let bearer_auth_gates_every_route_but_healthz _ =
     { (make_app ~dashboard:true [ "serper" ]) with Server.api_key = Some "secret" }
   in
   let dashboard =
-    Server.handle_custom dashboard_app ~meth:"GET" ~path:"/dashboard" ~host:(Some "localhost")
+    Server.handle_custom dashboard_app ~meth:"GET" ~path:"/dashboard/data" ~host:(Some "localhost")
       ~origin:None ~authorization:"Bearer secret" ~body:""
   in
-  check_int "the dashboard accepts it" 200 dashboard.Server.status;
+  check_int "the dashboard data accepts it" 200 dashboard.Server.status;
   let mcp = call ~authorization:"Bearer secret" ~meth:"POST" ~path:"/mcp" ~body:"" () in
   check_int "an authenticated /mcp reaches the custom router's 404, not the auth gate" 404
     mcp.Server.status
@@ -460,10 +454,10 @@ let guarded_routes_refuse_a_foreign_host _ =
   in
   check_int "a missing Host is refused too" 421 no_host.Server.status;
   let denied_dash =
-    Server.handle_custom app ~meth:"GET" ~path:"/dashboard" ~host:(Some "evil.example.com")
+    Server.handle_custom app ~meth:"GET" ~path:"/dashboard/data" ~host:(Some "evil.example.com")
       ~origin:None ~body:""
   in
-  check_int "the dashboard is guarded too" 421 denied_dash.Server.status;
+  check_int "the dashboard data is guarded too" 421 denied_dash.Server.status;
   let mcp_is_guarded_at_the_same_layer =
     Server.handle_custom app ~meth:"POST" ~path:"/mcp" ~host:(Some "evil.example.com") ~origin:None
       ~body:""
@@ -624,13 +618,9 @@ let dashboard_routes _ =
   let get app path =
     Server.handle_custom app ~meth:"GET" ~path ~host:(Some "localhost") ~origin:None ~body:""
   in
-  check_int "a disabled dashboard 404s" 404 (get off "/dashboard").Server.status;
+  check_int "a disabled dashboard 404s" 404 (get off "/dashboard/data").Server.status;
   let enabled = make_app ~dashboard:true [ "serper" ] in
-  let page = get enabled "/dashboard" in
-  check_int "the page" 200 page.Server.status;
-  check_string "html content type" "text/html; charset=utf-8"
-    (List.assoc "content-type" page.Server.headers);
-  check_bool "it is the embedded document" true (String.length page.Server.body > 1000);
+  check_int "removed HTML dashboard 404s" 404 (get enabled "/dashboard").Server.status;
   let data = get enabled "/dashboard/data" in
   check_int "data" 200 data.Server.status;
   check_bool "the snapshot carries endpoints" true
@@ -640,7 +630,7 @@ let dashboard_routes _ =
   let metrics = get enabled "/dashboard/metrics" in
   check_int "metrics" 200 metrics.Server.status;
   let wrong_method =
-    Server.handle_custom enabled ~meth:"POST" ~path:"/dashboard" ~host:(Some "localhost")
+    Server.handle_custom enabled ~meth:"POST" ~path:"/dashboard/data" ~host:(Some "localhost")
       ~origin:None ~body:""
   in
   check_int "wrong method is 405" 405 wrong_method.Server.status;

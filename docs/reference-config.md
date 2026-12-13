@@ -153,7 +153,7 @@ log_queries = false      # opt in to full query text and fetched URLs
 log_content = false      # opt in to what the provider returned; verbose
 
 [dashboard]
-enabled = true           # serve GET /dashboard + /dashboard/data under --http
+enabled = true           # serve GET /dashboard/data + /dashboard/metrics under --http
 # Opt-in append-only usage journal (JSONL): full history across restarts.
 # Volume-mount it; nothing on the serving path ever reads it.
 # history_path = "/var/lib/seekwright/usage.jsonl"

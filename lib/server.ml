@@ -471,7 +471,6 @@ type response = { status : int; headers : (string * string) list; body : string 
 
 let json_content = [ ("content-type", "application/json") ]
 let text_content = [ ("content-type", "text/plain; charset=utf-8") ]
-let html_content = [ ("content-type", "text/html; charset=utf-8") ]
 
 let json_response status json =
   { status; headers = json_content; body = Yojson.Safe.to_string json }
@@ -596,7 +595,7 @@ let dashboard_metrics app =
 
 let custom_paths app =
   [ "/healthz"; "/api/v1/search"; "/api/v1/fetch"; "/api/v1/answer" ]
-  @ if dashboard_enabled app then [ "/dashboard"; "/dashboard/data"; "/dashboard/metrics" ] else []
+  @ if dashboard_enabled app then [ "/dashboard/data"; "/dashboard/metrics" ] else []
 
 (* Every custom-route answer crosses this boundary before the transport frames
    it. A head wider than [Http_head.response_head_limit] is replaced by a bounded
@@ -630,8 +629,6 @@ let route_custom ?(stopping = fun () -> false) ?authorization app ~meth ~path ~h
           | "POST", "/api/v1/search" -> api_search app ~stopping:is_stopping body
           | "POST", "/api/v1/fetch" -> api_fetch app ~stopping:is_stopping body
           | "POST", "/api/v1/answer" -> api_answer app ~stopping:is_stopping body
-          | "GET", "/dashboard" when dashboard_enabled app ->
-              { status = 200; headers = html_content; body = Dashboard_html.dashboard_html }
           | "GET", "/dashboard/data" when dashboard_enabled app ->
               if is_stopping then stopping_response () else dashboard_data app
           | "GET", "/dashboard/metrics" when dashboard_enabled app ->
@@ -1244,12 +1241,7 @@ let rest_routes =
   ]
 
 let operational_routes =
-  [
-    ("GET", "/dashboard");
-    ("GET", "/dashboard/data");
-    ("GET", "/dashboard/metrics");
-    ("GET", "/healthz");
-  ]
+  [ ("GET", "/dashboard/data"); ("GET", "/dashboard/metrics"); ("GET", "/healthz") ]
 
 let cli_verbs = [ "answer"; "fetch"; "search" ]
 

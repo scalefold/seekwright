@@ -80,7 +80,7 @@
  (action
   (diff ../deploy/compose/generated/fetch-deny.txt fetch-deny.actual)))
 
-; Every string embedded in [lib/prompts.ml] and [lib/dashboard_html.ml] has a
+; Every string embedded in [lib/prompts.ml] has a
 ; committed [.expected] golden beside this file. Each rule prints the embedded
 ; literal and diffs it against its golden, so a reworded or reformatted
 ; deployed string fails [dune runtest] instead of shipping unnoticed.
@@ -140,16 +140,3 @@
  (alias runtest)
  (action
   (diff answer_system.expected answer_system.out)))
-
-(rule
- (targets dashboard.out)
- (deps resources.exe)
- (action
-  (with-outputs-to
-   dashboard.out
-   (run ./resources.exe dashboard))))
-
-(rule
- (alias runtest)
- (action
-  (diff dashboard_html.expected dashboard.out)))

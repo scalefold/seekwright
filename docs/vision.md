@@ -23,7 +23,8 @@ printed by `tools/surface.ml` and pinned in
 - **Answers that can be checked.** `answer` writes prose over pages the server retrieved
   and publishes only the citations it validated.
 - **One person can run it.** A single process, no database, no cache, no account system,
-  observable from logs and a dashboard.
+  observable from logs, CLI metrics, and HTTP metrics endpoints; any web UI runs as a
+  separate optional process.
 
 ## Main goals
 
@@ -111,3 +112,8 @@ Highest first. When two collide, the earlier line wins.
   (`SEEKWRIGHT_API_KEY`). The non-goal still forbids accounts, per-caller identity and
   quotas; a single operator-wide credential is not an account system, and `GET /healthz`
   remains unauthenticated for probes.
+- **2026-12-13** — removed the embedded HTML dashboard (`GET /dashboard`) from the
+  `seekwright` binary to eliminate browser-facing HTML/JS attack surface in the core
+  server. JSON metrics (`GET /dashboard/data`, `GET /dashboard/metrics`), `[dashboard]
+  history_path`, and `seekwright --metrics` remain; any web UI runs as a separate
+  optional process.

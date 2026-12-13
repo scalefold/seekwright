@@ -97,10 +97,9 @@ answer — searches are never served from a cache.
 ## Metrics endpoints
 
 With `[dashboard] enabled = true` (the default) the HTTP server also serves
-`GET /dashboard` (one self-contained HTML page), `GET /dashboard/data` and
-`GET /dashboard/metrics` as JSON. Those three routes sit behind the same host and
-origin guards as the rest of the API, and they answer 503 while the server is
-draining.
+`GET /dashboard/data` and `GET /dashboard/metrics` as JSON. Those two routes sit
+behind the same host, origin, and bearer auth guards as the rest of the API, and
+they answer 503 while the server is draining.
 
 `--metrics` is a separate mode, not a serving option: it prints the report and
 exits, and is refused beside `--check`, `--live`, `--http`, `--host`, `--port` or

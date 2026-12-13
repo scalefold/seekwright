@@ -14,7 +14,6 @@ module Version = Seekwright.Version
 module Config = Seekwright.Config
 module Prompts = Seekwright.Prompts
 module Agent = Seekwright.Agent
-module Dashboard_html = Seekwright.Dashboard_html
 
 let read = Test_support.read_file
 
@@ -165,11 +164,8 @@ let test_the_embedded_resources_are_present () =
   nonempty "fetch description" Prompts.fetch_description;
   nonempty "answer description" Prompts.answer_description;
   nonempty "answer system prompt" Prompts.answer_system_prompt;
-  nonempty "dashboard page" Dashboard_html.dashboard_html;
   Alcotest.(check string)
-    "the answer prompt has one owner" Agent.answer_system_prompt Prompts.answer_system_prompt;
-  Test_support.includes "the dashboard is the served page" "data-testid=\"dashboard\""
-    Dashboard_html.dashboard_html
+    "the answer prompt has one owner" Agent.answer_system_prompt Prompts.answer_system_prompt
 
 let () =
   Alcotest.run "metadata"
