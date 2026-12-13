@@ -144,7 +144,7 @@ TOML
 port=$(pick_port)
 server_url="http://127.0.0.1:$port/mcp"
 printf '%s\n' "$server_url" > "$output_dir/server-url.txt"
-setsid env SEEKWRIGHT_CONFIG="$config_dir/config.toml" "$app_bin" --http --port "$port" \
+setsid env -u SEEKWRIGHT_API_KEY SEEKWRIGHT_CONFIG="$config_dir/config.toml" "$app_bin" --http --no-auth --port "$port" \
   > "$output_dir/server.stdout" 2> "$output_dir/server.stderr" &
 server_pid=$!
 for ((attempt = 0; attempt < 300; attempt++)); do

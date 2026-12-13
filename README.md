@@ -60,10 +60,12 @@ enabled = true
 enabled = true
 ```
 
-Enabling nothing resolves to the same three keyless names. Set
-`SEEKWRIGHT_API_KEY` to require `Authorization: Bearer <token>` on every HTTP
-route except `GET /healthz`. The full key list, flag combinations and exit codes
-are in [`docs/configuration.md`](docs/configuration.md).
+Enabling nothing resolves to the same three keyless names. In HTTP mode, every
+route except `GET /healthz` requires `Authorization: Bearer <token>` by default:
+set `SEEKWRIGHT_API_KEY` to pin the token, let `--http` generate an ephemeral
+token (printed once to stderr), or pass `--no-auth` behind a trusted proxy. The
+full key list, flag combinations and exit codes are in
+[`docs/configuration.md`](docs/configuration.md).
 
 ## Everyday commands
 

@@ -31,8 +31,9 @@ up is the `seekwright-deploy` skill. Do not install anything here.
 ## The three calls
 
 All three are `POST`, `application/json` in and out, on the same listener as
-`/mcp`. When the operator set `SEEKWRIGHT_API_KEY`, add
-`-H "Authorization: Bearer $SEEKWRIGHT_API_KEY"` to every call below; `/healthz`
+`/mcp`. Unless the listener was started with `--no-auth`, add
+`-H "Authorization: Bearer $SEEKWRIGHT_API_KEY"` (using the pinned key or the
+ephemeral token printed to stderr at startup) to every call below; `/healthz`
 stays open. A `401` with `WWW-Authenticate: Bearer` means the header is missing,
 malformed or wrong.
 

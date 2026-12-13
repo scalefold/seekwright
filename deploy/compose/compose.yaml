@@ -28,11 +28,13 @@ services:
     volumes:
       - ./search.toml:/etc/seekwright/config.toml:ro
     # The search role's keys; absent means the keyless pair. Never on the fetch role.
-    # Set SEEKWRIGHT_API_KEY in search.env (or environment) to pin the HTTP bearer token;
-    # if unset, --http generates an ephemeral key printed once to stderr (or pass --no-auth).
+    # Set SEEKWRIGHT_API_KEY in search.env or the compose environment to pin the HTTP bearer
+    # token; if unset, --http generates an ephemeral key printed once to stderr (or pass --no-auth).
     env_file:
       - path: ./search.env
         required: false
+    environment:
+      - SEEKWRIGHT_API_KEY
     ports:
       - "${SEEKWRIGHT_PUBLISH:-127.0.0.1}:8000:8000"
     networks: [search-net]
