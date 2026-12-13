@@ -69,7 +69,7 @@ never carries style churn beside itself.
 
 `dune runtest` is where the frozen facts live, not beside them. It re-renders
 the surface manifest and diffs it against `tools/surface.expected`; it
-re-renders the five model-facing prompts and the dashboard page and diffs them
+re-renders the five model-facing prompts and diffs them
 against their `.expected` files in `tools/`; it re-renders the Squid egress
 host lists from the provider and fetch-fallback rows and diffs them against
 `deploy/compose/generated/`; and it compiles the refusal cases in

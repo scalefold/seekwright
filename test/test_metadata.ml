@@ -5,9 +5,9 @@
    This suite reads the source files from the build sandbox, so a hand-edit of a
    generated manifest or a stale literal fails here rather than at install time.
 
-   The installed artifact has no resource directory to lose: the prompts and the
-   dashboard are embedded, so "installed resource availability" is the check
-   that those values are present and the dashboard is the page the route serves. *)
+   The installed artifact has no resource directory to lose: the prompts are
+   embedded, so "installed resource availability" is the check that those values
+   are present. *)
 
 module Fetcher = Seekwright_fetch.Fetcher
 module Version = Seekwright.Version
