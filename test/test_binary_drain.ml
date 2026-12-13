@@ -27,7 +27,7 @@ let drain_config = "drain.toml"
 
 let start_server port =
   spawn ~config:drain_config
-    ~argv:[ "--http"; "--host"; "127.0.0.1"; "--port"; string_of_int port ]
+    ~argv:[ "--http"; "--no-auth"; "--host"; "127.0.0.1"; "--port"; string_of_int port ]
     ()
 
 let sigterm_drains_and_exits_zero () =

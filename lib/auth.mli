@@ -14,3 +14,6 @@ val bearer_token : string -> string option
 val authorized : api_key:string option -> authorization:string option -> bool
 (** [true] when authentication is disabled ([api_key = None]), or when the header carries the
     configured token. A missing, malformed or different credential is [false]. *)
+
+val generate_ephemeral_key : unit -> string
+(** Generates a 256-bit (64 lowercase hex characters) ephemeral bearer token from [/dev/urandom]. *)

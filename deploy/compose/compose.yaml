@@ -28,9 +28,13 @@ services:
     volumes:
       - ./search.toml:/etc/seekwright/config.toml:ro
     # The search role's keys; absent means the keyless pair. Never on the fetch role.
+    # Set SEEKWRIGHT_API_KEY in search.env or the compose environment to pin the HTTP bearer
+    # token; if unset, --http generates an ephemeral key printed once to stderr (or pass --no-auth).
     env_file:
       - path: ./search.env
         required: false
+    environment:
+      - SEEKWRIGHT_API_KEY
     ports:
       - "${SEEKWRIGHT_PUBLISH:-127.0.0.1}:8000:8000"
     networks: [search-net]
@@ -40,8 +44,12 @@ services:
   fetch:
     # The same image name as `search`, no build block of its own: the build above
     # tags it, so `up --build` compiles once and both services start from it.
-    # No env_file here by design — the fetch role dispatches no provider.
+    # No provider env_file here by design — the fetch role dispatches no provider.
+    # Pass SEEKWRIGHT_API_KEY via environment to pin the HTTP bearer token, or --no-auth
+    # if a trusted reverse proxy terminates auth.
     image: ghcr.io/scalefold/seekwright:${SEEKWRIGHT_TAG:-0.2.0-rc4}
+    environment:
+      SEEKWRIGHT_API_KEY: "${SEEKWRIGHT_API_KEY:-}"
     command: ["--http", "--host", "0.0.0.0", "--allowed-host", "${SEEKWRIGHT_PUBLISH:-127.0.0.1}:8001"]
     restart: unless-stopped
     volumes:

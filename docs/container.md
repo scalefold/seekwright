@@ -117,10 +117,10 @@ docker run --rm -p 127.0.0.1:8000:8000 \
 is loopback, and inside a container that is the container's own loopback: without
 the flag the server starts, the image's `HEALTHCHECK` goes `healthy` (the probe
 runs in the container's network namespace, where it is reachable), and every
-request from the host through `-p` is refused. Bind address remains the default
-access control because `SEEKWRIGHT_API_KEY` is optional; setting it requires a
-bearer token on every route except `GET /healthz`, and a `--http` start without it
-logs `http.auth_disabled`. The image does not decide either for you.
+request from the host through `-p` is refused. `--http` enforces bearer-token
+authentication by default: set `SEEKWRIGHT_API_KEY` to pin the token across
+restarts, otherwise an ephemeral key is generated and printed once to stderr. Pass
+`--no-auth` only behind a trusted proxy or mesh (which logs `http.auth_disabled`).
 `--allowed-host` adds names to the Host allowlist when you publish the port under
 another name; a `421 Invalid Host header` means a name is missing there, not that
 the check should go away. Because `mcp-kit`'s adapter owns `Origin` but not

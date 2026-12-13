@@ -1268,6 +1268,7 @@ let server_flag_table =
     { name = "--metrics"; arity = Boolean; repeats = false; key = "metrics" };
     { name = "--json"; arity = Boolean; repeats = false; key = "json" };
     { name = "--http"; arity = Boolean; repeats = false; key = "http" };
+    { name = "--no-auth"; arity = Boolean; repeats = false; key = "no_auth" };
     { name = "--host"; arity = Value; repeats = false; key = "host" };
     { name = "--port"; arity = Value; repeats = false; key = "port" };
     { name = "--allowed-host"; arity = Value; repeats = true; key = "allowed_host" };

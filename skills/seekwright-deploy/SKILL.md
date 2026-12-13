@@ -78,18 +78,18 @@ config cannot state. An enabled provider with no key is startup-fatal; an empty
 
 ## Publish a listener — ask first
 
-A rule, not a value to pick: unless `SEEKWRIGHT_API_KEY` is set, nothing
-authenticates either listener, so the published address **is** the access
-control. `SEEKWRIGHT_PUBLISH` names **one interface address, never `0.0.0.0`**,
-and the Host allowlist answers `421 Invalid Host header` for every client that
-did not name itself. Serving a caller on another machine changes who can spend
-the operator's money: state that, and wait to be told the address. If the operator
-sets `SEEKWRIGHT_API_KEY`, every route except `GET /healthz` requires
-`Authorization: Bearer <token>` and a missing or wrong token is `401`; the token
-is one shared operator credential, not a per-caller account. `--allowed-host` adds
-a name — exact `host:port` or a `host:*` prefix — and the unit set passes the
-published one in already. `/healthz` stays outside both checks on purpose, and
-stays secret-free.
+A rule, not a value to pick: `SEEKWRIGHT_PUBLISH` names **one interface address,
+never `0.0.0.0`**, and the Host allowlist answers `421 Invalid Host header` for
+every client that did not name itself. Serving a caller on another machine
+changes who can spend the operator's money: state that, and wait to be told the
+address. By default, every route except `GET /healthz` requires
+`Authorization: Bearer <token>` and a missing or wrong token is `401`: set
+`SEEKWRIGHT_API_KEY` to pin the token (if unset, `--http` generates an ephemeral
+token printed once to stderr; `--no-auth` disables authentication explicitly
+behind a trusted reverse proxy). The token is one shared operator credential,
+not a per-caller account. `--allowed-host` adds a name — exact `host:port` or a
+`host:*` prefix — and the unit set passes the published one in already.
+`/healthz` stays outside both checks on purpose, and stays secret-free.
 
 ## Verify, in this order
 

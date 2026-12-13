@@ -73,19 +73,27 @@ Nothing else is read from the environment except three operational variables:
 bearer token below) and `SSL_CERT_FILE`, which the `ca-certs` library honours
 when locating a trust store (see `docs/egress.md`).
 
-## Optional HTTP bearer authentication
+## HTTP bearer authentication
 
-`SEEKWRIGHT_API_KEY` is one optional, operator-wide shared token for the HTTP
-listener. It has no config-file key because it is a secret, and an empty value
-reads as unset.
+The HTTP listener (`--http`) is authenticated by default using one operator-wide
+shared bearer token. `SEEKWRIGHT_API_KEY` has no config-file key because it is a
+secret, and an empty value reads as unset.
 
-- Unset: the listener behaves exactly as before, unauthenticated. A `--http`
-  process logs the startup warning `http.auth_disabled` so the state is visible.
-- Set: every HTTP route — `/mcp`, the REST projection, the dashboard and its data
-  routes — requires `Authorization: Bearer <token>`. A missing, malformed or
-  different credential answers `401 Unauthorized` with `WWW-Authenticate: Bearer`.
+- `SEEKWRIGHT_API_KEY` set: every HTTP route — `/mcp`, `/metrics`, the REST
+  projection, and the dashboard JSON routes — requires
+  `Authorization: Bearer <token>`. A missing, malformed or different credential
+  answers `401 Unauthorized` with `WWW-Authenticate: Bearer`.
+- `SEEKWRIGHT_API_KEY` unset (default): `--http` generates an ephemeral 256-bit
+  bearer token from `/dev/urandom`, enforces it on every guarded route, and prints
+  it once to `stderr` (never `stdout` or structured logs). Set `SEEKWRIGHT_API_KEY`
+  to pin the token across restarts.
+- `--no-auth` (only with `--http`, and refused when `SEEKWRIGHT_API_KEY` is set):
+  explicitly disables HTTP bearer authentication for trusted proxy or service-mesh
+  deployments, and logs the startup warning `http.auth_disabled`.
 - `GET /healthz` is never authenticated, so a Kubernetes liveness or readiness
   probe needs no token. It stays secret-free.
+- `stdio` mode (default, without `--http`) is unchanged and never generates or
+  requires an HTTP bearer token.
 
 The comparison is constant-time and the token never reaches a log line or an
 error message. This is authentication, not an account system: every client shares
@@ -169,11 +177,12 @@ make this process write anything. See [`privacy.md`](privacy.md).
 
 ## Flags, combination guards, exit codes
 
-Ten server flags, all of them in the golden: `--check --live --json --metrics
---http --host --port --allowed-host --log-level --log-format`. The guards:
+Eleven server flags, all of them in the golden: `--check --live --json --metrics
+--http --no-auth --host --port --allowed-host --log-level --log-format`. The guards:
 `--live` only with `--check`; `--json` only with `--metrics`;
-`--host`/`--port`/`--allowed-host` only with `--http`; and `--metrics` is its own
-mode, refused beside `--check`, `--live`, `--http`, `--host`, `--port` or
+`--no-auth`/`--host`/`--port`/`--allowed-host` only with `--http`; `--no-auth` is
+refused when `SEEKWRIGHT_API_KEY` is set; and `--metrics` is its own
+mode, refused beside `--check`, `--live`, `--http`, `--no-auth`, `--host`, `--port` or
 `--allowed-host` because it reports and exits. `--log-level` takes one of loguru's seven upper-case levels (`TRACE DEBUG INFO
 SUCCESS WARNING ERROR CRITICAL`); `--log-format` takes `text` or `json`. Signals (SIGTERM/SIGINT) are
 handled on the HTTP path only.

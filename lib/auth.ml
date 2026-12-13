@@ -29,3 +29,16 @@ let authorized ~api_key ~authorization =
           match bearer_token header with
           | None -> false
           | Some token -> constant_time_equal token expected))
+
+let hex_digits = "0123456789abcdef"
+
+let generate_ephemeral_key () =
+  let bytes = In_channel.with_open_bin "/dev/urandom" (fun ic -> really_input_string ic 32) in
+  let out = Bytes.create (String.length bytes * 2) in
+  String.iteri
+    (fun i c ->
+      let code = Char.code c in
+      Bytes.set out (i * 2) hex_digits.[code lsr 4];
+      Bytes.set out ((i * 2) + 1) hex_digits.[code land 0x0f])
+    bytes;
+  Bytes.unsafe_to_string out

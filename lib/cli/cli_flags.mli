@@ -7,6 +7,7 @@ type opts = {
   metrics : bool;
   json : bool;
   http : bool;
+  no_auth : bool;
   host : string option;
   port : int option;
   allowed_hosts : string list;

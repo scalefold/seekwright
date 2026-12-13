@@ -104,14 +104,16 @@ These are documented non-features, not oversights. Each is stated with its
 reason where it is enforced, and a report about one is answered by that
 statement rather than by a patch.
 
-- **The HTTP listener is unauthenticated unless `SEEKWRIGHT_API_KEY` is set.**
-  Every call it serves is billed, so the bind address is still the default access
-  control story — hence the `127.0.0.1` default, and startup warns when HTTP mode
-  runs without a token. Setting the variable adds one operator-wide bearer token,
-  not accounts, per-caller identity or per-caller quotas; every client shares it,
-  and `GET /healthz` stays open for probes. A spend ceiling is a separate question
-  and not the gate — [`docs/vision.md`](docs/vision.md)'s non-goals decline the
-  accounts-and-accounting service and say why.
+- **Single operator-wide bearer token, no accounts or per-caller quotas.**
+  The HTTP listener requires `Authorization: Bearer <token>` on every route
+  except `GET /healthz` by default: `SEEKWRIGHT_API_KEY` pins the token, and
+  when it is unset `--http` generates an ephemeral token printed once to stderr
+  (`--no-auth` disables authentication explicitly for trusted-proxy setups).
+  That is one shared operator credential, not accounts, per-caller identity or
+  per-caller quotas; every client shares it, and the bind address (`127.0.0.1`
+  by default) remains a second layer of defense. A spend ceiling is a separate
+  question and not the gate — [`docs/vision.md`](docs/vision.md)'s non-goals
+  decline the accounts-and-accounting service and say why.
 - **Prompt injection through fetched text.** Whoever controls a page controls
   what lands in your model's context. Nothing in this proxy can make fetched text
   safe to follow as instructions; the tool description says so.

@@ -143,11 +143,13 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       # --build builds this checkout instead of pulling the published tag, so the
-      # services run the image this tree describes. No API key is in the
-      # environment: the search role's shipped config enables the keyless pair.
+      # services run the image this tree describes. SEEKWRIGHT_API_KEY pins the
+      # HTTP bearer token for both roles; no provider API key is in the
+      # environment, so the search role's shipped config enables the keyless pair.
       - name: bring the bundle up from this checkout's image
         env:
           SEEKWRIGHT_TAG: ${{ steps.version.outputs.version }}
+          SEEKWRIGHT_API_KEY: ci-compose-test-token
         run: |
           set -eu
           DOCKER_BUILDKIT=1 docker compose up -d --build
@@ -188,10 +190,13 @@ jobs:
       # is not the conformance suite, whose harness boots its own binary and takes
       # no URL.
       - name: the search role's /mcp answers discovery and lists the three tools
+        env:
+          SEEKWRIGHT_API_KEY: ci-compose-test-token
         run: |
           set -eu
           meta='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
           code=$(curl -s -o /tmp/discover.json -w '%{http_code}' \
+            -H "Authorization: Bearer $SEEKWRIGHT_API_KEY" \
             -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
             -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: server/discover' \
             --data "{\"jsonrpc\":\"2.0\",\"id\":\"discover\",\"method\":\"server/discover\",\"params\":{$meta}}" \
@@ -200,6 +205,7 @@ jobs:
           test "$code" = 200
           grep -q '"name":"seekwright"' /tmp/discover.json
           code=$(curl -s -o /tmp/tools.json -w '%{http_code}' \
+            -H "Authorization: Bearer $SEEKWRIGHT_API_KEY" \
             -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
             -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: tools/list' \
             --data "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{$meta}}" \
@@ -216,9 +222,12 @@ jobs:
       # provider throttling the runner fails this step, which is the cost of
       # asserting that the role can reach a provider at all.
       - name: the search role dispatches a search to the keyless freeserp
+        env:
+          SEEKWRIGHT_API_KEY: ci-compose-test-token
         run: |
           set -eu
           code=$(curl -s -o /tmp/search.json -w '%{http_code}' \
+            -H "Authorization: Bearer $SEEKWRIGHT_API_KEY" \
             -H 'content-type: application/json' \
             -d '{"query":"example","provider":"freeserp","max_results":2}' \
             http://127.0.0.1:8000/api/v1/search)
@@ -232,9 +241,12 @@ jobs:
       # set; the search role's `[fetch] enabled = false` answers a URL with 404;
       # and the fetch role reads the one page it is there to read.
       - name: the fetch role refuses search and reads a page, and the search role refuses a fetch
+        env:
+          SEEKWRIGHT_API_KEY: ci-compose-test-token
         run: |
           set -eu
           code=$(curl -s -o /tmp/refuse-search.json -w '%{http_code}' \
+            -H "Authorization: Bearer $SEEKWRIGHT_API_KEY" \
             -H 'content-type: application/json' \
             -d '{"query":"example","provider":"freeserp"}' \
             http://127.0.0.1:8001/api/v1/search)
@@ -243,12 +255,14 @@ jobs:
           grep -q 'is not permitted on this server' /tmp/refuse-search.json
           grep -Fq 'Permitted: .' /tmp/refuse-search.json
           code=$(curl -s -o /tmp/refuse-fetch.json -w '%{http_code}' \
+            -H "Authorization: Bearer $SEEKWRIGHT_API_KEY" \
             -H 'content-type: application/json' -d '{"url":"https://example.com/"}' \
             http://127.0.0.1:8000/api/v1/fetch)
           cat /tmp/refuse-fetch.json
           test "$code" = 404
           grep -q 'fetch tool disabled' /tmp/refuse-fetch.json
           code=$(curl -s -o /tmp/fetch.json -w '%{http_code}' \
+            -H "Authorization: Bearer $SEEKWRIGHT_API_KEY" \
             -H 'content-type: application/json' -d '{"url":"https://example.com/"}' \
             http://127.0.0.1:8001/api/v1/fetch)
           cat /tmp/fetch.json

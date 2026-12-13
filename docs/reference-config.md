@@ -203,6 +203,8 @@ export SEEKWRIGHT_AGENT_API_KEY=...      # agent mode only: the `[agent]` model 
 # config. `anysearch` is explicit-only: it is enabled by name or not at all.
 ```
 
-The HTTP listener also reads optional `SEEKWRIGHT_API_KEY`; when set, every route
-except `GET /healthz` requires `Authorization: Bearer <token>`. It is not a
-provider credential and has no config-file key.
+The HTTP listener requires `Authorization: Bearer <token>` on every route except
+`GET /healthz` by default. Set `SEEKWRIGHT_API_KEY` to pin the token; when unset,
+`--http` generates an ephemeral token printed once to stderr (or pass `--no-auth`
+to disable authentication explicitly). It is not a provider credential and has no
+config-file key.

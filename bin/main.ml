@@ -157,8 +157,24 @@ let run_server ~env ~sw opts =
           exit 1
       | Ok (app, built) -> (
           startup_log log config built;
-          if opts.http && app.Server.api_key = None then
-            log Config.Log_warning "http.auth_disabled" [];
+          let app =
+            if opts.http && app.Server.api_key = None then
+              if opts.no_auth then begin
+                log Config.Log_warning "http.auth_disabled" [];
+                app
+              end
+              else begin
+                let key = Seekwright.Auth.generate_ephemeral_key () in
+                (* Printed once to stderr, never stdout (reserved for JSON-RPC) or structured logs. *)
+                Printf.eprintf
+                  "seekwright: generated ephemeral API key for --http (set SEEKWRIGHT_API_KEY to \
+                   pin across restarts): %s\n\
+                   %!"
+                  key;
+                { app with Server.api_key = Some key }
+              end
+            else app
+          in
           if built.Factory.unsupported <> [] then
             log Config.Log_warning "startup.providers_unsupported"
               [ ("unsupported", `String (String.concat "," built.Factory.unsupported)) ];

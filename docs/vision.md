@@ -69,7 +69,8 @@ Highest first. When two collide, the earlier line wins.
    quality or task is allowed only once it can state the price it picked.
 5. **One-operator operability beats multi-user features.** No accounts, per-caller
    identity or quotas, no tenancy, cache or stored corpus, even when that costs a shared
-   deployment. One optional shared bearer token may guard the listener; that is
+   deployment. One shared bearer token guards the HTTP listener by default (pinned via
+   `SEEKWRIGHT_API_KEY`, ephemeral otherwise, or disabled with `--no-auth`); that is
    authentication without becoming an account system.
 6. **Measurement beats judgement for a default — and a caller's explicit value beats both.**
    A default is the server's best reasoned answer, configurable by the operator and
@@ -79,8 +80,9 @@ Highest first. When two collide, the earlier line wins.
 
 - **No accounts on the listener.** Forbids sign-in, OAuth, per-caller identity and
   per-caller quotas; one deployment serves one operator's keys. One shared bearer token
-  (`SEEKWRIGHT_API_KEY`) may guard the listener as an operator-wide access check, and
-  `GET /healthz` stays outside it for probes.
+  (`SEEKWRIGHT_API_KEY`, or an ephemeral token when unset; `--no-auth` to opt out)
+  guards the listener as an operator-wide access check, and `GET /healthz` stays
+  outside it for probes.
 - **No cache and no stored corpus.** Forbids a result cache, a replayed index and a
   news/corpus operation; every search reaches a provider. The `fetch` page cache does
   not reverse this: it is opt-in (`fetch.cache_dir`), short-TTL storage of one fetched

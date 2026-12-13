@@ -284,6 +284,7 @@ let the_surface_data_matches_the_freeze _ =
       "--metrics";
       "--json";
       "--http";
+      "--no-auth";
       "--host";
       "--port";
       "--allowed-host";
@@ -686,13 +687,14 @@ let test_the_flag_table_is_the_scanners_only_vocabulary () =
     check int "no duplicate key" (List.length keys)
       (List.length (List.sort_uniq String.compare keys)));
   A.(
-    check (list string) "the ten keys the record has"
+    check (list string) "the eleven keys the record has"
       [
         "check";
         "live";
         "metrics";
         "json";
         "http";
+        "no_auth";
         "host";
         "port";
         "allowed_host";
