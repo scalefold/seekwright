@@ -96,8 +96,13 @@ answer — searches are never served from a cache.
 
 ## Metrics endpoints
 
+The HTTP server serves `GET /metrics` in Prometheus text exposition format
+(`text/plain; version=0.0.4; charset=utf-8`), exporting bounded-cardinality
+counters for requests (`tool`, `provider`, `status`), spend, duration, and
+process uptime. Raw error text, queries, and URLs are never emitted as labels.
+
 With `[dashboard] enabled = true` (the default) the HTTP server also serves
-`GET /dashboard/data` and `GET /dashboard/metrics` as JSON. Those two routes sit
+`GET /dashboard/data` and `GET /dashboard/metrics` as JSON. All three routes sit
 behind the same host, origin, and bearer auth guards as the rest of the API, and
 they answer 503 while the server is draining.
 

@@ -1481,6 +1481,56 @@ let the_spend_the_ceiling_reads_is_unrounded () =
   fetch ~ms:1 ~fallback:(Some "scrappa") ~cost_usd:0.0003 rec_;
   A.(check (float 1e-12) "search money plus the priced rung" 0.0003012 (Usage.spend rec_))
 
+let prometheus_formats_bounded_counters_and_escapes_labels () =
+  let rec_ = recorder () in
+  let empty = Usage.to_prometheus rec_ in
+  A.(check bool)
+    "empty state still emits HELP/TYPE" true
+    (contains ~haystack:empty ~needle:"# TYPE seekwright_requests_total counter");
+  A.(check bool)
+    "uptime omitted when not passed" false
+    (contains ~haystack:empty ~needle:"seekwright_process_uptime_seconds");
+  search ~provider:"exa:free" ~ms:12 ~cost:0.0 rec_;
+  search ~provider:"serper" ~ms:20 ~cost:0.002 rec_;
+  search ~provider:"serper" ~ms:5 ~cost:0.0 ~results:0 ?error:(Some "ProviderError: secret") rec_;
+  fetch ~ms:15 ~chars:100 ~cost_usd:0.001 rec_;
+  fetch ~ms:8 ~chars:0 ?error:(Some "FetchError") rec_;
+  let out = Usage.to_prometheus ~uptime_s:42.5 rec_ in
+  A.(check bool)
+    "serper ok count" true
+    (contains ~haystack:out
+       ~needle:{|seekwright_requests_total{tool="search",provider="serper",status="ok"} 1|});
+  A.(check bool)
+    "serper error count" true
+    (contains ~haystack:out
+       ~needle:{|seekwright_requests_total{tool="search",provider="serper",status="error"} 1|});
+  A.(check bool)
+    "fetch ok count" true
+    (contains ~haystack:out
+       ~needle:{|seekwright_requests_total{tool="fetch",provider="fetch",status="ok"} 1|});
+  A.(check bool)
+    "fetch error count" true
+    (contains ~haystack:out
+       ~needle:{|seekwright_requests_total{tool="fetch",provider="fetch",status="error"} 1|});
+  A.(check bool)
+    "serper cost" true
+    (contains ~haystack:out
+       ~needle:{|seekwright_cost_usd_total{tool="search",provider="serper"} 0.002000|});
+  A.(check bool)
+    "fetch cost" true
+    (contains ~haystack:out
+       ~needle:{|seekwright_cost_usd_total{tool="fetch",provider="fetch"} 0.001000|});
+  A.(check bool)
+    "duration sum" true
+    (contains ~haystack:out
+       ~needle:{|seekwright_duration_ms_sum{tool="search",provider="serper"} 25|});
+  A.(check bool)
+    "uptime gauge" true
+    (contains ~haystack:out ~needle:"seekwright_process_uptime_seconds 42.500");
+  A.(check bool)
+    "raw error string never leaks into labels" false
+    (contains ~haystack:out ~needle:"ProviderError: secret")
+
 let tests =
   [
     ( "clock",
@@ -1621,6 +1671,11 @@ let tests =
       [
         check "spend is unrounded, and it is the search money plus the fetch money"
           the_spend_the_ceiling_reads_is_unrounded;
+      ] );
+    ( "prometheus",
+      [
+        check "formats bounded counters and escapes labels"
+          prometheus_formats_bounded_counters_and_escapes_labels;
       ] );
   ]
 

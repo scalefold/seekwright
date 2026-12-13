@@ -5,7 +5,7 @@ The body below the marker prints the frozen manifest in the format the freeze is
 written in. The golden `surface.expected` fails the build on any drift, journal
 fields included.
 
-3 MCP tools, 3 REST routes, 3 CLI verbs, 10 server flags, 18 provider names, 51 section config keys over 6 tables, 12 per-provider config keys, 3 operational routes, 37 usage-journal fields.
+3 MCP tools, 3 REST routes, 3 CLI verbs, 10 server flags, 18 provider names, 51 section config keys over 6 tables, 12 per-provider config keys, 4 operational routes, 37 usage-journal fields.
 
 <!-- surface:body -->
 
@@ -79,13 +79,14 @@ fields included.
 - `recency`
 - `safe_search`
 
-## Routes outside the frozen projection (3)
+## Routes outside the frozen projection (4)
 
 Registered by the same `custom_route` calls, not under `/api/v1/`:
 
 - `GET /dashboard/data`
 - `GET /dashboard/metrics`
 - `GET /healthz`
+- `GET /metrics`
 
 ## CLI verbs (3)
 

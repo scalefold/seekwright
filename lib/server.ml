@@ -471,6 +471,7 @@ type response = { status : int; headers : (string * string) list; body : string 
 
 let json_content = [ ("content-type", "application/json") ]
 let text_content = [ ("content-type", "text/plain; charset=utf-8") ]
+let prom_content = [ ("content-type", "text/plain; version=0.0.4; charset=utf-8") ]
 
 let json_response status json =
   { status; headers = json_content; body = Yojson.Safe.to_string json }
@@ -593,8 +594,12 @@ let dashboard_metrics app =
       | None -> json_response 200 `Null)
   | _ -> json_response 200 `Null
 
+let prometheus_metrics app =
+  let uptime_s = app.mono_now () -. app.started_at in
+  { status = 200; headers = prom_content; body = Usage.to_prometheus ~uptime_s app.usage }
+
 let custom_paths app =
-  [ "/healthz"; "/api/v1/search"; "/api/v1/fetch"; "/api/v1/answer" ]
+  [ "/healthz"; "/metrics"; "/api/v1/search"; "/api/v1/fetch"; "/api/v1/answer" ]
   @ if dashboard_enabled app then [ "/dashboard/data"; "/dashboard/metrics" ] else []
 
 (* Every custom-route answer crosses this boundary before the transport frames
@@ -626,6 +631,8 @@ let route_custom ?(stopping = fun () -> false) ?authorization app ~meth ~path ~h
           let is_stopping = stopping () in
           match (meth, path) with
           | "GET", "/healthz" -> healthz app ~stopping:is_stopping
+          | "GET", "/metrics" ->
+              if is_stopping then stopping_response () else prometheus_metrics app
           | "POST", "/api/v1/search" -> api_search app ~stopping:is_stopping body
           | "POST", "/api/v1/fetch" -> api_fetch app ~stopping:is_stopping body
           | "POST", "/api/v1/answer" -> api_answer app ~stopping:is_stopping body
@@ -1241,7 +1248,12 @@ let rest_routes =
   ]
 
 let operational_routes =
-  [ ("GET", "/dashboard/data"); ("GET", "/dashboard/metrics"); ("GET", "/healthz") ]
+  [
+    ("GET", "/dashboard/data");
+    ("GET", "/dashboard/metrics");
+    ("GET", "/healthz");
+    ("GET", "/metrics");
+  ]
 
 let cli_verbs = [ "answer"; "fetch"; "search" ]
 
