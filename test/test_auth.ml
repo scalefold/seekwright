@@ -52,6 +52,15 @@ let test_server_api_key_reads_the_environment () =
   Unix.putenv "SEEKWRIGHT_API_KEY" "";
   A.(check (option string)) "an empty value is unset" None (Config.server_api_key ())
 
+let test_generate_ephemeral_key () =
+  let a = Auth.generate_ephemeral_key () in
+  let b = Auth.generate_ephemeral_key () in
+  A.(check int) "64 hex chars (256 bits)" 64 (String.length a);
+  A.(check bool)
+    "lowercase hex charset" true
+    (String.for_all (fun c -> (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) a);
+  A.(check bool) "two generated keys differ" true (not (String.equal a b))
+
 let () =
   A.run "auth"
     [
@@ -61,5 +70,6 @@ let () =
           A.test_case "the bearer shape" `Quick test_bearer_token;
           A.test_case "the enabled/disabled decision" `Quick test_authorized;
           A.test_case "the environment variable" `Quick test_server_api_key_reads_the_environment;
+          A.test_case "ephemeral key generation" `Quick test_generate_ephemeral_key;
         ] );
     ]

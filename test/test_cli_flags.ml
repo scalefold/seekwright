@@ -67,13 +67,14 @@ let test_metrics_combinations () =
     (fun argv ->
       Alcotest.(check string)
         (String.concat " " argv)
-        "--metrics reports and exits; it cannot be combined with --check, --live, --http, --host, \
-         --port or --allowed-host"
+        "--metrics reports and exits; it cannot be combined with --check, --live, --http, \
+         --no-auth, --host, --port or --allowed-host"
         (usage argv))
     [
       [ "--metrics"; "--check" ];
       [ "--metrics"; "--live"; "--check" ];
       [ "--metrics"; "--http" ];
+      [ "--metrics"; "--no-auth" ];
       [ "--metrics"; "--host"; "h" ];
       [ "--metrics"; "--port"; "1" ];
       [ "--metrics"; "--allowed-host"; "x" ];
@@ -86,6 +87,13 @@ let test_json_needs_metrics () =
 let test_live_needs_check () =
   Alcotest.(check string)
     "--live alone" "--live only makes sense together with --check" (usage [ "--live" ])
+
+let test_no_auth_needs_http () =
+  Alcotest.(check string)
+    "--no-auth alone" "--no-auth only makes sense together with --http" (usage [ "--no-auth" ]);
+  match parse [ "--http"; "--no-auth" ] with
+  | Ok opts -> Alcotest.(check bool) "no_auth set" true opts.Flags.no_auth
+  | Error m -> Alcotest.failf "--http --no-auth: %s" m
 
 let test_bind_flags_need_http () =
   List.iter
@@ -151,6 +159,7 @@ let opts =
       metrics = false;
       json = false;
       http = false;
+      no_auth = false;
       host = None;
       port = None;
       allowed_hosts = [];
@@ -209,6 +218,18 @@ enabled = true
              with Not_found -> false)
       | Ok () -> Alcotest.fail "startup was allowed with agent mode half-configured")
 
+let test_no_auth_conflicts_with_api_key () =
+  with_config "" (fun config ->
+      Unix.putenv "SEEKWRIGHT_API_KEY" "pinned";
+      let result = Cli_flags.startup_refusal config { opts with http = true; no_auth = true } in
+      Unix.putenv "SEEKWRIGHT_API_KEY" "";
+      match result with
+      | Error message ->
+          Alcotest.(check string)
+            "contradictory auth settings" "--no-auth cannot be combined with SEEKWRIGHT_API_KEY"
+            message
+      | Ok () -> Alcotest.fail "startup was allowed with both --no-auth and SEEKWRIGHT_API_KEY")
+
 let () =
   Alcotest.run "cli flags"
     [
@@ -228,6 +249,7 @@ let () =
           Alcotest.test_case "--metrics stands alone" `Quick test_metrics_combinations;
           Alcotest.test_case "--json needs --metrics" `Quick test_json_needs_metrics;
           Alcotest.test_case "--live needs --check" `Quick test_live_needs_check;
+          Alcotest.test_case "--no-auth needs --http" `Quick test_no_auth_needs_http;
           Alcotest.test_case "bind flags need --http" `Quick test_bind_flags_need_http;
         ] );
       ( "unknown and malformed",
@@ -245,5 +267,7 @@ let () =
           Alcotest.test_case "unbuildable fetch.primary" `Quick
             test_unbuildable_fetch_primary_refused;
           Alcotest.test_case "incomplete agent mode" `Quick test_incomplete_agent_refused;
+          Alcotest.test_case "--no-auth conflicts with SEEKWRIGHT_API_KEY" `Quick
+            test_no_auth_conflicts_with_api_key;
         ] );
     ]

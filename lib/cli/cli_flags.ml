@@ -9,6 +9,7 @@ type opts = {
   metrics : bool;
   json : bool;
   http : bool;
+  no_auth : bool;
   host : string option;
   port : int option;
   allowed_hosts : string list;
@@ -38,6 +39,7 @@ let apply_boolean opts ~key ~flag =
   | "metrics" -> Ok { opts with metrics = true }
   | "json" -> Ok { opts with json = true }
   | "http" -> Ok { opts with http = true }
+  | "no_auth" -> Ok { opts with no_auth = true }
   | _ -> Error ("unknown flag " ^ flag)
 
 let apply_value opts ~key ~flag value =
@@ -89,6 +91,7 @@ let parse argv =
         metrics = false;
         json = false;
         http = false;
+        no_auth = false;
         host = None;
         port = None;
         allowed_hosts = [];
@@ -99,37 +102,41 @@ let parse argv =
   in
   if
     opts.metrics
-    && (opts.check || opts.live || opts.http || opts.host <> None || opts.port <> None
-      || opts.allowed_hosts <> [])
+    && (opts.check || opts.live || opts.http || opts.no_auth || opts.host <> None
+      || opts.port <> None || opts.allowed_hosts <> [])
   then
     Error
-      "--metrics reports and exits; it cannot be combined with --check, --live, --http, --host, \
-       --port or --allowed-host"
+      "--metrics reports and exits; it cannot be combined with --check, --live, --http, --no-auth, \
+       --host, --port or --allowed-host"
   else if opts.json && not opts.metrics then Error "--json only makes sense together with --metrics"
   else if opts.live && not opts.check then Error "--live only makes sense together with --check"
+  else if opts.no_auth && not opts.http then Error "--no-auth only makes sense together with --http"
   else if (opts.host <> None || opts.port <> None || opts.allowed_hosts <> []) && not opts.http then
     Error "--host, --port and --allowed-host only make sense together with --http"
   else Ok opts
 
 (** The startup refusals: test_p8_server.ml pins this marker to slice the scanner. *)
-let startup_refusal config _opts =
-  match Config.missing_api_keys config with
-  | _ when config.Config.fetch.Config.enabled && config.Config.fetch.Config.primary <> "http" ->
-      (* An unbuildable primary must refuse before keys: prevents falling back to local IP. *)
-      Error
-        (Printf.sprintf
-           "fetch.primary names %S, which this deployment cannot build (see `seekwright --check` \
-            for why); refusing to start rather than read from this server's own IP unasked"
-           config.Config.fetch.Config.primary)
-  | missing when missing <> [] ->
-      Error
-        ("missing API key(s) for enabled provider(s): "
-        ^ String.concat ", "
-            (List.map (fun name -> name ^ " (" ^ Config.api_key_env_var name ^ ")") missing))
-  | _ -> (
-      match Seekwright_factory.Factory.build_extractor config with
-      | Ok _ -> (
-          match Config.missing_agent_settings config with
-          | [] -> Ok ()
-          | missing -> Error ("agent mode is enabled but missing " ^ String.concat ", " missing))
-      | Error message -> Error message)
+let startup_refusal config opts =
+  if opts.no_auth && Config.server_api_key () <> None then
+    Error "--no-auth cannot be combined with SEEKWRIGHT_API_KEY"
+  else
+    match Config.missing_api_keys config with
+    | _ when config.Config.fetch.Config.enabled && config.Config.fetch.Config.primary <> "http" ->
+        (* An unbuildable primary must refuse before keys: prevents falling back to local IP. *)
+        Error
+          (Printf.sprintf
+             "fetch.primary names %S, which this deployment cannot build (see `seekwright --check` \
+              for why); refusing to start rather than read from this server's own IP unasked"
+             config.Config.fetch.Config.primary)
+    | missing when missing <> [] ->
+        Error
+          ("missing API key(s) for enabled provider(s): "
+          ^ String.concat ", "
+              (List.map (fun name -> name ^ " (" ^ Config.api_key_env_var name ^ ")") missing))
+    | _ -> (
+        match Seekwright_factory.Factory.build_extractor config with
+        | Ok _ -> (
+            match Config.missing_agent_settings config with
+            | [] -> Ok ()
+            | missing -> Error ("agent mode is enabled but missing " ^ String.concat ", " missing))
+        | Error message -> Error message)
