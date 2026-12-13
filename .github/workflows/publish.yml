@@ -193,6 +193,13 @@ jobs:
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             echo "RELEASE ALREADY EXISTS: ${GITHUB_REF_NAME}"
             gh release upload "${GITHUB_REF_NAME}" seekwright-linux-x86_64.tar.gz --clobber
+            sums_tmp=$(mktemp)
+            trap 'rm -f "$sums_tmp"' EXIT
+            if gh release download "${GITHUB_REF_NAME}" -p 'SHA256SUMS' -O "$sums_tmp" 2>/dev/null; then
+              grep -v 'seekwright-linux-x86_64\.tar\.gz$' "$sums_tmp" > SHA256SUMS || true
+              sha256sum seekwright-linux-x86_64.tar.gz >> SHA256SUMS
+              gh release upload "${GITHUB_REF_NAME}" SHA256SUMS --clobber
+            fi
             exit 0
           fi
           generated=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
@@ -258,6 +265,7 @@ jobs:
       - name: build and smoke the macOS binary
         run: |
           set -eu
+          test "$(uname -m)" = "arm64"
           opam install . --deps-only -y
           opam exec -- dune build --release @install
           stage=$(mktemp -d)

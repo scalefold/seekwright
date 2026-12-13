@@ -227,8 +227,8 @@ you are shipping, and the fix is a base-pin bump in the same change.
 
 Two limits of that scan are worth knowing before you rely on it:
 
-- It covers the **18-package Alpine layer** — the alpine base, `musl`,
-  `apk-tools`, openssl's `libcrypto3`/`libssl3`, `zlib`, `gmp`, `ca-certificates`
+- It covers the **Alpine runtime layer** — the alpine base, `musl`,
+  `apk-tools`, openssl's `libcrypto3`/`libssl3`, `zlib`, `ca-certificates`
   and the busybox utilities — which is where CVE findings live in an image like
   this one, and where the whole report came from.
 - It does **not** cover the OCaml dependency graph. trivy has no parser for opam
@@ -245,7 +245,7 @@ newer branch once it scans clean), the runtime apk line re-checked against
 
 `.github/workflows/image.yml` builds the image, scans it, and then runs the
 container as shipped — the point being that a green `dune runtest` says nothing
-about a musl-linked binary inside a layer with two libraries. Each step is a
+about a static musl binary inside the minimal Alpine layer. Each step is a
 contract about the running image:
 
 | Assertion | Why it is there |
@@ -258,7 +258,7 @@ contract about the running image:
 | `docker stop` exits 0 after `INFO http.stopping` | SIGTERM drains rather than cutting |
 | `--read-only --tmpfs /tmp` serves `/healthz` | the no-writes default holds in a hardened container |
 | a mounted `/etc/seekwright` config plus a `/var/lib/seekwright` volume passes `--check`, then the journal file and cache directory exist | the documented first-run path is tested, not described |
-| `ldd` names only `libgmp.so.10` and musl, and no `ocaml`/`opam`/`dune`/`gcc`/`as`, no `/src`, `/opam`, `/app` | the runtime layer is the artifact plus the libraries it needs |
+| `ldd` reports no shared library dependencies, and no `ocaml`/`opam`/`dune`/`gcc`/`as`, no `/src`, `/opam`, `/app` | the runtime layer is the static binary plus the trust store |
 
 Every one of these ran against the image built on this branch and passed; the CI
 job is the same sequence.
