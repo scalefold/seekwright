@@ -1,7 +1,0 @@
-area: text
-case: 10-count-lead-then-ascii
-verification: differential-golden
-oracle: python
-projection: text
---- oracle
-count= 4

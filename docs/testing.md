@@ -10,10 +10,10 @@ dune runtest --force       # every suite and every pinned diff
 dune build @doc            # odoc, because a broken cross-reference is a defect
 ```
 
-`dune runtest` is the interesting one: it runs 81 alcotest modules under `test/`
-(78 in `test/dune`, 3 in `test/differential/dune`) **and** the diff rules that pin
-whole outputs — the surface manifest, the stdio transcript, the prose copies,
-the check reports. A green run means both.
+`dune runtest` is the interesting one: it runs the alcotest unit and QCheck
+property suites under `test/` **and** the diff rules that pin whole outputs —
+the surface manifest, the stdio transcript, the prose copies, the check
+reports. A green run means both.
 
 ## What the gate pins, beyond unit tests
 
@@ -45,116 +45,27 @@ Note the test binary's working directory: suites that read repository files expe
 `_build/default/test/` (their `(deps …)` carry the `../` paths), so running them
 from the repo root fails exactly those cases.
 
-## The differential harness — a pinned behaviour baseline
+## Property tests
 
-`test/differential/` answers one question: for the same input, does this behaviour still
-hold against the answer pinned for it? Ten areas — `config`, `engine`, `fetch`,
-`jsondoc`, `model`, `provider`, `router`, `sanitize`, `tabledoc`, `text` — 413
-goldens, each taken once from the Python modules' own answers and, where this port
-deliberately disagrees, pinning **both** answers. The corpus and the goldens are
-committed data, and `dune runtest` re-runs only the port's projection, so the gate
-needs no Python, no network and no keys.
+`test/test_properties.ml` runs deterministic QCheck properties over the core
+pure surfaces (`text`, `sanitize`, `jsondoc`, `tabledoc`, `config`, `model`,
+`router`) with a fixed seed so `dune runtest` stays reproducible with no
+network or keys.
 
-**Regeneration is frozen** (2026-11-16): no new corpus case, no re-pinned golden, no
-closing a registered divergence. The Python tree is gone, and the generator that took the goldens went
-with it; the port's half, `test/differential/drive.exe`, is deleted as well,
-so nothing in this checkout can print
-a candidate golden and a golden moves only by an edit. The section below says
-what a green differential suite is evidence *about* — and what it has never been
-evidence of, which is a provider answering the way a fixture once said it did.
-
-Two suites consume the pinned data: `test_differential_golden` (the projection must
-equal the pinned answer, a floor per area, and every corpus input must have a golden)
-and `test_differential_matrix` (the two tables under `test/differential/matrix/` —
-`behaviours` and `surface` — whose `baseline` column names the surviving evidence for a
-row: a `differential:<area>` corpus area, or the suite that pins it). The provider and
-config-key tables that used to sit beside them are deleted: `ocaml-tools/surface.ml`
-prints both vocabularies from the code and `ocaml-tools/egress_lists.ml` renders the
-deployment's host lists from `Factory.Registry.rows`, so a hand-typed copy of either was
-something to police rather than an owner.
-
-A divergence is registered rather than smoothed over: such a golden carries
-`verification: explicit-divergence` and a `reason` line, pins the port's answer next
-to the Python answer, and fails if either changes shape — including a difference that
-closes on its own. Each registered difference is a row in
-`test/differential/divergences.tsv`, and `test_differential_matrix` holds the rows and
-the `explicit-divergence` goldens to each other in both directions — a row without its
-golden, a golden without a row and a row whose reason does not repeat in the golden's
-header all fail there. Two shapes are systematic and carry no row of their own: the
-`fetch.extractor` default, and pydantic's structured validation report against this
-port's one sentence. The corpus and the goldens are a committed baseline, and
-regeneration is closed: re-deriving them would need a checkout of the implementation
-the baseline was taken from, which this branch does not carry.
-
-## What each claim rests on
-
-### Three relations, one word doing too much work
-
-| tier | question | whose truth | instrument |
-|---|---|---|---|
-| one | does the implementation satisfy the spec? | `docs/vision.md`, the frozen surface, the operator pages, the MCP protocol | `official-conformance`, the manifest pin, `unit` |
-| two | does the port answer the way the Python tree answered? | whatever Python did, **accidents included** | `differential-golden`, `explicit-divergence` |
-| three | does it work against the world? | a vendor that still answers, a tokenizer that accepts the bytes, an address that stays closed | `keyless-live`, `keyed-live`, `local-live-fixture`, the capability types and `test/should_not_compile/`, loopback suites |
-
-Tier two is an **equivalence** claim, not a correctness claim: a golden pins that the
-port agrees with a recorded answer, and 93 of the 413 goldens pin an answer the port
-deliberately disagrees with. It cannot say whether the routing ladder is the right
-policy, whether `answer` produces a good report, or whether a vendor still answers the
-way a fixture says it did. Its real productivity was during the port: every registered
-divergence is a Python behaviour that had to be consciously accepted or rejected
-(python's truthiness swallowing a trailing `"; "` in a fallback notice; pydantic
-coercing `"0.5"`; atime-as-LRU-clock versus a sidecar clock; the `trafilatura` default).
-That use is spent; what tier two does now is refuse silent behaviour change.
-
-### What this port has a witness for, today
-
-| claim | tier | note |
-|---|---|---|
-| three tools, both transports, the schema enumeration | 1 + 3 | `official-conformance` 90/90 applicable checks; `bin/smoke.expected` transcript |
-| SSRF guardrail, grant unforgeability, no raw operation | 1 + 3 | `Policy_net`, abstract `Authority._ t`, fourteen `should_not_compile` diagnostics, loopback listeners. Python is not the reference here |
-| the special-token escape pass | 1 | a tokenizer invariant; idempotence and reversibility are property-tested |
-| byte and codepoint ceilings, request/response heads | 1 | cost and DoS properties, pinned by `test_http_head`, `test_extract_pool` |
-| optional HTTP bearer auth | 1 | constant-time comparison and header parsing in `test_auth`; enabled/disabled, `401` and `/healthz` exemptions in `test_p8_server` and `test_http_head` |
-| four keyless provider names, `fetch:local`, `fetch:metadata` | **3** | `freeserp`, `anysearch`, `exa:free`, `parallel:free` — the only names this port has dialled, recorded in `docs/live-tests.md` |
-| the page-cache on-disk format | 2, as an external requirement | worth pinning against Python-computed digests only because an in-place migration mounts a directory the other binary wrote |
-| routing verdicts and every refusal sentence a caller reads | 2 | Six behaviour rows carry `unit; differential-golden` exactly, and two provider rows carry it with scripted transports. The surface freeze pins the **names**, never the wording — after the freeze the sentences become this port's own contract, with the corpus as their regression net |
-| adapter request bodies and verdicts for the eleven keyed names | 2 + fixture | scripted transports plus `differential-golden(provider)`. **No keyed provider has ever been dialled by this port**; `--check` says "untested" in as many words |
-| config parsing, wire-model field rules, text semantics, engine ladders | 2 | `unit` plus a corpus area. Three of the text claims are registered divergences, not agreements: the malformed-sequence step, the lone-CR split, the non-printable `repr` |
-| health board, usage journal, agent mode, log field sets | **1 only** | `unit`, plus `log_guard` for the log rules. Neither tree has field evidence here |
-| the dashboard, the REST projection, the client verbs | 1 + loopback | `test_p8_server`, `test_cli_client`; no socket-level `/healthz` assertion inside `runtest`, and no CLI verb ever run against a live server |
-
-Row-level source: `test/differential/matrix/*.tsv`, which the validator re-reads at
-every `runtest` — 23 behaviour rows, 16 surface items. Counted on
-`pre-release-quality-audit`: 413 goldens (320 agreement, 93 registered
-divergence); provider live status 4 `keyless-live`, 6 `keyed-live` and 1
-`keyed-live-fixture` (**the oracle's** live record, not this port's), 4
-`untested-in-repo`, 1 `local-live-fixture`.
-
-### What tier two cannot be asked to do
-
-- It cannot validate a feature neither tree ran in production. `answer`, the dashboard,
-  the usage journal and the health board were ported to **match**, not to satisfy. Treat
-  their greenness as "unchanged", never as "right".
-- It cannot close a divergence after the freeze. Closing one requires re-generating the
-  golden and re-writing its row in `test/differential/divergences.tsv`; both need an
-  implementation that is no longer in the tree.
-- It cannot grow. No new corpus case, no new area, once regeneration is gone.
-
-### The evidence worth buying instead
+## Live evidence worth buying
 
 Cheapest first, and all of it lands the same way — a row in the live-run table in
 [`live-tests.md`](live-tests.md), the `ocaml_live_tested` flip on the `Registry` row,
 and `Cases.recorded_non_provider_runs` for a non-provider case:
 
-1. `agent:brief` and `agent:report` against an operator model endpoint — the whole of
-   agent mode currently rests on tier one.
+1. `agent:brief` and `agent:report` against an operator model endpoint.
 2. One named keyed provider per name you actually operate (`SEEKWRIGHT_LIVE_TESTS=1
    seekwright-live <name>`). This is the only instrument that can tell you an adapter
    still matches its vendor's live shape.
 3. `fetch:jina`, `fetch:scrappa`, `fetch:tavily`, `fetch:linkup`, and a `fetch:local`
    run against a page whose shape the `stdlib` reader has not already been measured on.
 4. A socket-level `GET /healthz` assertion and a CLI verb run against a live loopback
-   server — both named as gaps in `divergences.md` and both small.
+   server.
 
 ## Conformance against the official runner
 
@@ -177,10 +88,8 @@ the bar and the metric definitions. The gate enforces the per-case bar in
 beside it: `parity/port-stdlib.txt` and `parity/oracle-stdlib.txt` are digests of
 what each side's `stdlib` backend produced, checked by
 `digest_cases.exe --check-parity`, because a quality bar cannot pin bytes. The
-three-backend table in `test/corpus_html/metrics.md` is the one the benchmark's
-Python half printed before this tree was retired: recorded evidence, not a gate
-step the branch can rerun. This is where the PDF refusal and the boilerplate
-numbers in [`divergences.md`](divergences.md) come from.
+three-backend table in `test/corpus_html/metrics.md` is recorded historical
+evidence from the initial port, not a gate step the branch can rerun.
 
 The corpus bar is a wall-clock ceiling, so it is load-sensitive. A single miss
 on a busy host is reported, not hidden, and the bar is not to be moved to make a

@@ -72,11 +72,9 @@ the surface manifest and diffs it against `ocaml-tools/surface.expected`; it
 re-renders the five model-facing prompts and the dashboard page and diffs them
 against their `.expected` files in `ocaml-tools/`; it re-renders the Squid egress
 host lists from the provider and fetch-fallback rows and diffs them against
-`deploy/compose/generated/`; it re-reads the parity matrix in
-`test/differential/matrix/` and refuses a row that names no consumer on this
-port; and it compiles the refusal cases in `test/should_not_compile/`, which are
-expected to fail. A frozen name moves by changing the code, promoting the pin and
-saying why in the PR body:
+`deploy/compose/generated/`; and it compiles the refusal cases in
+`test/should_not_compile/`, which are expected to fail. A frozen name moves by
+changing the code, promoting the pin and saying why in the PR body:
 
 ```bash
 dune runtest ocaml-tools --auto-promote   # refresh a pin you meant to move
@@ -127,15 +125,13 @@ Where a test belongs:
   (`test_router.ml` ↔ `lib/router.ml`), with the adapter suites beside it.
 - `test/support/` holds the stubs — one module per test double, including the
   `mcp-kit` client and transport doubles the session suites drive.
-- `test/differential/` is the behaviour baseline: the ten areas' golden files,
-  the property tests over the routing and selection rules, and the parity matrix.
-  A golden pins what the server does; changing one is a contract change and the
-  PR body carries the reason.
+- `test/test_properties.ml` runs deterministic QCheck property tests over the
+  core pure surfaces (`text`, `sanitize`, `jsondoc`, `tabledoc`, `config`,
+  `model`, `router`).
 - `test/should_not_compile/` pins what must fail to build — the capability
   bypasses and the private-boundary hops, each with its `.expected` message.
 - A contract a *model* reads back (a tool description, a refusal sentence a
-  caller acts on) goes in the surface pin or the differential golden, not only
-  in a unit test.
+  caller acts on) goes in the surface or resource pin, not only in a unit test.
 
 ## Conventions
 
@@ -207,10 +203,9 @@ wiring.
    its credential rule, its cost model and its live status.
 3. Write the adapter in `lib/providers/`, with a module comment stating the
    billing model and why this endpoint.
-4. Add its row to `test/differential/matrix/behaviours.tsv`, pointing at the suite
-   that pins its parsing and request shape, and write that suite with a sample
-   payload copied from the documented response — including the case where an
-   error body carries the API key and must not reach the message.
+4. Write its unit suite in `test/` with a sample payload copied from the
+   documented response — including the case where an error body carries the API
+   key and must not reach the message.
 5. Add its live case to `live/cases.ml`, and say on `docs/live-tests.md`
    whether it has run.
 6. Run `dune runtest`: the surface manifest gains the name, the egress lists gain

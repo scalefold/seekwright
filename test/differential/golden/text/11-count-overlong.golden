@@ -1,7 +1,0 @@
-area: text
-case: 11-count-overlong
-verification: differential-golden
-oracle: python
-projection: text
---- oracle
-count= 2

@@ -121,7 +121,6 @@ Details are in [`docs/privacy.md`](docs/privacy.md).
 | Page | Covers |
 | --- | --- |
 | [`docs/vision.md`](docs/vision.md) | Product scope, precedence and non-goals |
-| [`docs/divergences.md`](docs/divergences.md) | What this build does differently, and its known exclusions |
 | [`docs/configuration.md`](docs/configuration.md) | Config sections and keys, environment variables, flags, exit codes |
 | [`docs/container.md`](docs/container.md) | Building and running the image, mounts, user, healthcheck, scanning |
 | [`docs/egress.md`](docs/egress.md) | Outbound endpoints, provider by provider, and the no-proxy stance |

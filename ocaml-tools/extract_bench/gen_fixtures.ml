@@ -1418,8 +1418,7 @@ let cases : case list =
       bar_max_ms = 25;
       note =
         "A one-page PDF with a real xref table, written out by hand, the oracle's own fixture \
-         shape. The oracle's trafilatura backend reads it; this port refuses it by media type. The \
-         PDF decision lives in docs/divergences.md.";
+         shape. The oracle's trafilatura backend reads it; this port refuses it by media type.";
     };
     {
       id = "pdf-two-pages";

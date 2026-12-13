@@ -37,14 +37,13 @@ rules.
 |Comment rules|`.agents/skills/comment-discipline/SKILL.md`|
 |Capability boundary and grants|`lib/caps/README.md`|
 |Module map and library direction|`docs/architecture.md`|
-|Gate pins and differential evidence|`docs/testing.md`|
+|Gate pins and test suites|`docs/testing.md`|
 |Live evidence and recorded runs|`docs/live-tests.md`, `live/README.md`|
 |Configuration, flags and `--check` exit codes|`docs/configuration.md`|
 |Image, version labels and container contract|`docs/container.md`|
 |Deployment roles and secrets|`docs/deploying.md`|
 |Outbound endpoints|`docs/egress.md`|
 |Disk, logs and privacy|`docs/privacy.md`|
-|Exclusions, divergences and status labels|`docs/divergences.md`|
 |Frozen counts and names|`ocaml-tools/surface.expected`|
 |Release and disclosure caveats|`SECURITY.md`|
 

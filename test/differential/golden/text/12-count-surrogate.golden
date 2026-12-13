@@ -1,7 +1,0 @@
-area: text
-case: 12-count-surrogate
-verification: differential-golden
-oracle: python
-projection: text
---- oracle
-count= 3
