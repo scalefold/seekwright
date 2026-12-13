@@ -14,8 +14,8 @@ body:
         Before filing, it is worth knowing what is a known non-feature rather
         than a bug: there is no search cache, the HTTP listener has no
         authentication, `robots.txt` is not consulted, and fetched text is
-        untrusted by design. `ocaml-docs/privacy.md` records what lands on disk
-        and when, and `ocaml-docs/divergences.md` records what a caller can see
+        untrusted by design. `docs/privacy.md` records what lands on disk
+        and when, and `docs/divergences.md` records what a caller can see
         this binary do differently — no `--help` flag, no `--version` flag.
   - type: textarea
     id: what-happened
@@ -28,7 +28,7 @@ body:
     id: expected
     attributes:
       label: What did you expect instead?
-      description: What `README.md` or `ocaml-docs/` led you to expect.
+      description: What `README.md` or `docs/` led you to expect.
     validations:
       required: true
   - type: textarea

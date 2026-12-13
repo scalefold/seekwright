@@ -66,12 +66,12 @@ variable name. Keyless names such as `exa:free` never read a key. Agent mode rea
 `SEEKWRIGHT_AGENT_API_KEY`. `algolia` additionally reads `app_id` and `index`
 from `[providers.algolia]`, and `searxng` reads `url` from `[providers.searxng]`
 — the environment is never a source for those two (see
-`ocaml-docs/live-tests.md`, which is the only place they appear as fixtures).
+`docs/live-tests.md`, which is the only place they appear as fixtures).
 
 Nothing else is read from the environment except three operational variables:
 `SEEKWRIGHT_CONFIG` (the path above), `SEEKWRIGHT_API_KEY` (the optional HTTP
 bearer token below) and `SSL_CERT_FILE`, which the `ca-certs` library honours
-when locating a trust store (see `ocaml-docs/egress.md`).
+when locating a trust store (see `docs/egress.md`).
 
 ## Optional HTTP bearer authentication
 
@@ -114,7 +114,7 @@ What `--check` reports is the *built* set, not the configured one:
 here means the credential to construct it was absent. `untested` names enabled
 names whose live verification against the real endpoint has never run in this
 build — a reachability probe is not one, and a name leaves that line only when
-a live run has passed (see `ocaml-docs/live-tests.md`).
+a live run has passed (see `docs/live-tests.md`).
 
 ## The ladders, and what is refused
 

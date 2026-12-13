@@ -16,14 +16,14 @@ serves the three tools and three REST routes the `seekwright` skill calls.
 | one container from `Containerfile.ocaml` | everything in one process, egress to the open internet, no egress list |
 | a source checkout | development, stdio MCP, and the `--check --live` rehearsal |
 
-Prose: `ocaml-docs/deploying.md` (both role configs), `ocaml-docs/container.md`
-(the image), `ocaml-docs/configuration.md` (keys, flags, exit codes).
+Prose: `docs/deploying.md` (both role configs), `docs/container.md`
+(the image), `docs/configuration.md` (keys, flags, exit codes).
 
 **Egress is a network-layer concern here.** The process dials the endpoint in its
 registry row directly and reads no `HTTP_PROXY`, `HTTPS_PROXY` or `NO_PROXY`, so a
 proxy it is merely told about does nothing. The lanes a role needs are
 `deploy/compose/generated/search-allow.txt`, `fetch-allow.txt` and
-`fetch-deny.txt`, rendered from the rows `ocaml-docs/egress.md` lists: give the
+`fetch-deny.txt`, rendered from the rows `docs/egress.md` lists: give the
 containers a route they allow, or nothing leaves.
 
 ## The unit set: three commands

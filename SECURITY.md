@@ -32,7 +32,7 @@ is built to hold:
   never read from the TOML config, because a file gets committed. The one
   credential that does live in the config is `fetch.crawl4ai_token`, which
   authenticates this server to an internal renderer the same file already names —
-  see [configuration.md](ocaml-docs/configuration.md).
+  see [configuration.md](docs/configuration.md).
 - A key only ever travels to its own provider's endpoint, and this is a
   capability rather than a convention: every outbound call runs on a network
   grant built for one endpoint (`Factory.grant_of_endpoint`), and a fetch
@@ -68,7 +68,7 @@ and re-validated at every hop (`Redirect_blocked` is the refusal, and an
 https→http downgrade is refused). The download is streamed against a byte cap
 enforced on accumulated bytes rather than on the `Content-Length` a hostile
 server supplied, and one wall-clock budget covers the whole chain. The endpoint
-inventory is [egress.md](ocaml-docs/egress.md). A bypass of any of it is a
+inventory is [egress.md](docs/egress.md). A bypass of any of it is a
 vulnerability.
 
 **Content or identifiers landing where the documentation says they do not.**
@@ -110,7 +110,7 @@ statement rather than by a patch.
   runs without a token. Setting the variable adds one operator-wide bearer token,
   not accounts, per-caller identity or per-caller quotas; every client shares it,
   and `GET /healthz` stays open for probes. A spend ceiling is a separate question
-  and not the gate — [`VISION.md`](VISION.md)'s non-goals decline the
+  and not the gate — [`docs/vision.md`](docs/vision.md)'s non-goals decline the
   accounts-and-accounting service and say why.
 - **Prompt injection through fetched text.** Whoever controls a page controls
   what lands in your model's context. Nothing in this proxy can make fetched text

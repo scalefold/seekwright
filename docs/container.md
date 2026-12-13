@@ -275,5 +275,5 @@ a provider whose key is missing and a cache root it cannot create. A deployment
 whose only enabled names are MCP-only free providers still exits **0**: those
 names are carried but have no connectivity probe, and an unprobed name is not a
 failed check. Exit 1 means the config names something this binary cannot honour
-or a probe failed — see `ocaml-docs/configuration.md`, "Flags, combination
+or a probe failed — see `docs/configuration.md`, "Flags, combination
 guards, exit codes".

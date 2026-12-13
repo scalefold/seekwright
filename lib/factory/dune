@@ -4,7 +4,7 @@
 ; own library — [seekwright.factory], wrapped as [Seekwright_factory] — for the
 ; same reason [lib/providers/] is one: the adapters depend on [seekwright], so a
 ; factory inside that library could not name them without closing a cycle
-; (ocaml-docs/architecture.md).
+; (docs/architecture.md).
 
 (library
  (name seekwright_factory)

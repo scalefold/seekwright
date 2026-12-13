@@ -23,7 +23,7 @@
 # Alpine because the scan gate fails the image at CRITICAL/HIGH and the Debian
 # trixie base ships util-linux/zlib/perl builds carrying HIGH CVEs with no fix
 # released. `alpine:3.22` measured 0 findings at CRITICAL/HIGH with
-# --ignore-unfixed=false, which is the scan ocaml-docs/container.md states.
+# --ignore-unfixed=false, which is the scan docs/container.md states.
 #
 # The builder is Alpine too, not a Debian compiler image: the executable is
 # musl-linked, so a glibc builder would produce a binary this runtime layer
@@ -120,7 +120,7 @@ ARG SEEKWRIGHT_COMPILER=5.3.0
 ARG SEEKWRIGHT_VERSION
 # image.version travels in through --build-arg because a LABEL cannot read a dune
 # file. Version.mcp_server is deliberately NOT the value here: that is the MCP
-# serverInfo identity (0.1.0), not the release (see ocaml-docs/container.md
+# serverInfo identity (0.1.0), not the release (see docs/container.md
 # §F9.1).
 LABEL org.opencontainers.image.title="seekwright (ocaml-port)" \
       org.opencontainers.image.description="MCP server fronting web-search providers: paid, free-tiered and keyless (OCaml port)" \
