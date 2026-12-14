@@ -7,7 +7,7 @@
 ; [dune build version.txt] prints it for a release or image label that cannot
 ; read a dune file. Do not spell the number anywhere else — the metadata suite
 ; reads this line and compares it with the two libraries' constants.
-(version 0.2.0-rc4)
+(version 0.2.0-rc5)
 
 (generate_opam_files true)
 
