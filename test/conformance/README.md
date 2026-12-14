@@ -1,41 +1,33 @@
 # Conformance: the official MCP runner against the fixture and the application
 
-This directory holds two live baselines over the same pinned runner, plus the
-hermetic transcripts that run under plain `dune runtest`. The first
-(`run_live.sh`, below) scores the mcp-caps conformance fixture. The second
-(`run_live_application.sh`, "The application baseline") scores the real
-`bin/main.exe` by *applicability to seekwright's three-tool surface*, because
-counting how many of the runner's fixture-shaped scenarios an application
-passes measures resemblance, not conformance.
+This directory holds the repo-specific conformance baselines (`expected-failures-2026-07-28-server.json`
+and `application-classification-2026-07-28-server.json`), the OCaml conformance
+fixture (`fixture.ml`), and the hermetic stdio transcripts that run under plain
+`dune runtest`.
+
+The pinned `@modelcontextprotocol/conformance` runner, its `package-lock.json`,
+the pinned scenario manifest (`requirements-2026-07-28-server.txt`), and the
+fail-closed comparators live in
+[`scalefold/mcp-conformance-gate`](https://github.com/scalefold/mcp-conformance-gate)
+and are driven in CI by `.github/workflows/conformance.yml`.
 
 Nothing here runs under plain `dune runtest` except the stdio transcript rules
-at the bottom: the live jobs need Node and an npm fetch, so the gate never dials
-out or needs a package cache.
+and building `fixture.exe`: the live HTTP conformance jobs run in
+`.github/workflows/conformance.yml` (weekly, on manual dispatch, and on PRs
+touching `test/conformance/` or the workflow) so the OCaml gate never dials out
+or needs Node/npm.
 
 ## What is pinned, and by which file
 
 | Thing | Value | Where |
 |---|---|---|
-| official runner | `@modelcontextprotocol/conformance` `0.2.0-alpha.11` | `package.json`, `package-lock.json` |
-| Node | >= 22 (the runner imports `globSync` from `fs`; on Node 20 it dies at import, so `run_live.sh` gates the version instead) | `run_live.sh` |
-| required scenario set | 37 IDs, verified equal to `conformance list --server --requirements 2026-07-28` | `requirements-2026-07-28-server.txt` |
-| unscored scenarios the same command also runs | 13 (ten `tasks-*` extension, `json-schema-2020-12`, `http-header-validation`, `http-custom-header-server-validation`) | parsed out of `runner-list.stdout` by the comparator |
+| official runner & comparators | `@modelcontextprotocol/conformance` `0.2.0-alpha.11` | `scalefold/mcp-conformance-gate` (pinned by SHA in `.github/workflows/conformance.yml`) |
 | failure baseline | 18 scenarios, each naming its failing check IDs with a cause and a reason | `expected-failures-2026-07-28-server.json` |
 | application classification | every scored and unscored check, classed `applicable` or excluded and carrying its recorded status | `application-classification-2026-07-28-server.json` |
-| application comparator | fail-closed applicability gate; no expected-failures list | `compare_application.exe` |
 
-`run_live.sh` fails closed: exact required-ID equality (no missing, extra or
-duplicate), then a required gate and a pending gate that treat an unexpected
-failure, a missing `checks.json`, a runner error and a **stale** baseline entry
-all as failures. Its artifacts directory keeps the raw runner stdout/stderr, one
-`checks.json` per scenario, the fixture's stderr notes, the announced URL and the
-commit the fixture was built from.
-
-```sh
-export PATH="$HOME/.local/opt/node22/bin:$PATH"       # Node 22, see .agents/skills/ocaml/SKILL.md
-dune build test/conformance
-test/conformance/run_live.sh /tmp/mcp-caps-conformance-results
-```
+To run the live HTTP conformance gates locally, clone `scalefold/mcp-conformance-gate`
+and invoke its `src/run.sh` against the built binaries (or trigger `.github/workflows/conformance.yml`
+via `workflow_dispatch`).
 
 ## Results, recorded 2026-11-11
 
@@ -50,18 +42,16 @@ three rows. The fixture's `serverInfo` is `mcp-caps-conformance 0.1.0`.
 | `examples/gated_search.exe --http 8812` (as shipped, ad hoc — no gate) | 8 pass / 29 fail | — |
 
 The control row is the one that makes the 19 readable. Upstream's claim of 37
-passes (its `docs/conformance.md`) reproduces here — same wrapper, same pinned
-runner, same manifest, same comparator, same switch — so the 18 failures below
+passes (its `docs/conformance.md`) reproduces here — same pinned runner,
+same manifest, same fail-closed gate, same switch — so the 18 failures below
 are statements about what this fixture declares, not about the machine, the
-setup or mcp-kit. `MCP_CONFORMANCE_FIXTURE_BIN` is what `run_live.sh` uses to
-point at a different fixture; its `fixture-identity.txt` records which binary a
-run drove (its `server-commit.txt` names *this* checkout either way).
+setup or mcp-kit.
 
-Re-run 2026-11-21 with the comparator rewritten as this tree's own OCaml program
-(§"Provenance"): **19 pass / 18 fail / 0 inconclusive**, gate pass, against the
-same baseline and the same pinned runner. The port moved no number, which is the
-point of pinning the failure sentences: the red gate a reader would have read in
-2026-11 is the red gate they read now.
+Re-run 2026-11-21 with the fail-closed comparator: **19 pass / 18 fail / 0
+inconclusive**, gate pass, against the same baseline and the same pinned runner.
+The runner and comparators were later extracted to
+`scalefold/mcp-conformance-gate` (preserving the same fail-closed contract and
+failure sentences) and run in CI via `.github/workflows/conformance.yml`.
 
 The two example rows are the reason the fixture exists at all. The examples
 declare no scenario-named tool, and every one of their eight passes is a
@@ -118,10 +108,11 @@ never "mcp-kit fails it" — the control row shows mcp-kit passing all 37.
 
 ## The application baseline
 
-`run_live_application.sh` points the same 50-scenario runner at
-`bin/main.exe --http`, then scores it through
-`application-classification-2026-07-28-server.json` and `compare_application.exe`
-instead of an expected-failures list. The question is not "how much of the
+`.github/workflows/conformance.yml` points the same 50-scenario runner (via
+`scalefold/mcp-conformance-gate` in `applicability` mode) at
+`bin/main.exe --http`, scoring it through
+`application-classification-2026-07-28-server.json` instead of an
+expected-failures list. The question is not "how much of the
 fixture's surface does seekwright resemble" — it deliberately has none of it —
 but "is the surface it *does* declare MCP-conformant".
 
@@ -155,9 +146,8 @@ Same machine (`vps-01`), same switch, same pinned runner as the fixture rows.
 | check classes | 90 `applicable`, 73 `absent-feature`, 12 `fixture-declaration`, 1 `oracle-parity`, 1 `port-divergence` |
 | gate | pass |
 
-Re-run 2026-11-21 with the applicability gate rewritten as this tree's own OCaml
-program (`compare_application.exe`): the same **90 / 90** applicable checks, the
-same 177 classified checks, gate pass.
+Re-run 2026-11-21 with the fail-closed applicability gate: the same
+**90 / 90** applicable checks, the same 177 classified checks, gate pass.
 
 The four `applicable` scenarios all pass: `tools-list` (three tools, valid
 names, valid wire schema), `server-sse-multiple-streams` (three concurrent POST
@@ -197,25 +187,29 @@ misdescribe both the application and the runner.
 
 ### Running it
 
+Trigger `.github/workflows/conformance.yml` via `workflow_dispatch`, or run
+`scalefold/mcp-conformance-gate`'s `src/run.sh` locally against a built binary:
+
 ```sh
-export PATH="$HOME/.local/opt/node22/bin:$PATH"
 dune build bin/main.exe
-test/conformance/run_live_application.sh /tmp/seekwright-application-conformance
+/path/to/mcp-conformance-gate/src/run.sh \
+  --mode applicability \
+  --server-command 'env -u SEEKWRIGHT_API_KEY SEEKWRIGHT_CONFIG=test/conformance/application.toml ./_build/default/bin/main.exe --http --no-auth --port "$PORT"' \
+  --classification test/conformance/application-classification-2026-07-28-server.json
 ```
 
-The script starts the application on a free loopback port with a config that
-builds only `freeserp`, uses the `stdlib` extractor and sets
-`search.health_interval_seconds = 0`, so **no provider endpoint is contacted**
-during the run. It records the commit, the working-tree status, the runner
-version, the announced URL, the server's stderr, the raw runner stdout and one
-`checks.json` per scenario, then writes `application-report.json`. The hermetic
-half of the same evidence is `application_transcript.jsonl`: the runner-shaped
-tool calls (missing argument, too-short string, out-of-enum provider, non-URL,
-private address, agent disabled, unknown tool) and a modern `server/discover`
-replayed through the real binary over stdio, with the answers pinned as
-`application_transcript.expected` and an empty stderr as
-`application_transcript_notes.expected`. `dune runtest` runs it; nothing in it
-opens a socket.
+`test/conformance/application.toml` builds only `freeserp`, uses the `stdlib`
+extractor and sets `search.health_interval_seconds = 0`, so **no provider
+endpoint is contacted** during the run. The gate records the commit, the
+working-tree status, the runner version, the announced URL, the server's stderr,
+the raw runner stdout and one `checks.json` per scenario, then writes
+`application-report.json`. The hermetic half of the same evidence is
+`application_transcript.jsonl`: the runner-shaped tool calls (missing argument,
+too-short string, out-of-enum provider, non-URL, private address, agent
+disabled, unknown tool) and a modern `server/discover` replayed through the real
+binary over stdio, with the answers pinned as `application_transcript.expected`
+and an empty stderr as `application_transcript_notes.expected`. `dune runtest`
+runs it; nothing in it opens a socket.
 
 ## The stdio half
 
@@ -259,32 +253,17 @@ Recorded 2026-11-11, in the order they were found:
 
 ## Provenance
 
-`package.json`, `package-lock.json`, `requirements-2026-07-28-server.txt`,
-`pending-2026-07-28-server.txt` and `pending-classifications-2026-07-28-server.json`
-are copied from mcp-kit v0.2.0 (`test/conformance/`), and `run_live.sh` follows
-its `scripts/run_live_mcp_conformance.sh` — same pinned runner, same manifest,
-same fail-closed gate shape — so the numbers above are comparable to upstream's
-records rather than a new measuring stick. The comparator that gate runs is this
-tree's own program: `compare_results.ml` over the shared run-directory reader
-`compare_common.ml`, written from upstream's `compare_results.py`. The sentences
-it prints are deliberately the sentences that script printed, because a reader
-comparing two runs of the same failure should read the same text twice. This
-repository is Apache-2.0 (root `LICENSE`); the copied and derived upstream files
-are MIT-licensed by the Epure Team and carry that notice in
-`UPSTREAM-LICENSE.md`, which lists them. The archive the switch installs is
-`https://gitlab.com/nomadic-labs/ai-harness/ocaml-mcp/-/archive/v0.2.0/ocaml-mcp-v0.2.0.tar.gz`,
-`sha256=43c8319a13be91e323ae952a71ab673533fb3295886029eed9d81e5828de5ef7`
-(the `mcp-kit.0.2.0` opam entry). The control fixture is that archive's own
-`test/conformance/{server,multiple_inputs_fixture,multi_round_fixture}.ml` built
-unmodified in a scratch dune project; it is not committed here.
+The pinned `@modelcontextprotocol/conformance` runner, its `package-lock.json`,
+the 37-scenario manifest (`2026-07-28-server.txt`), and the fail-closed
+comparators (originally derived from `mcp-kit` v0.2.0's `test/conformance/`,
+MIT-licensed by the Epure Team) live in
+[`scalefold/mcp-conformance-gate`](https://github.com/scalefold/mcp-conformance-gate),
+which carries the MIT attribution in its own `UPSTREAM-LICENSE.md`.
 
-`compare_application.ml`, `application-classification-2026-07-28-server.json`,
-`run_live_application.sh`, `application.toml` and `application_transcript.*` are
-this branch's own (F3.3); they reuse the pinned runner and, through
-`compare_common.ml`, the same list parsing and `checks.json` reader, but no
-upstream file was modified. The two small programs the drivers call beside the
-comparators — `manifest_check.ml`, the pinned runner list against the pinned
-requirements file before a run is spent, and `readiness_check.ml`, the probe
-response really is a JSON-RPC result for the request that was sent — are this
-branch's own too, and they exist so that the drivers hold no interpreter of
-their own.
+Everything retained in this directory (`fixture.ml`, `expected-failures-2026-07-28-server.json`,
+`application-classification-2026-07-28-server.json`, `application.toml`,
+`root/note.txt`, and the stdio/application transcripts) is this repository's own
+(Apache-2.0, root `LICENSE`). The control fixture referenced in the 2026-11-11
+table was built unmodified from the `mcp-kit` v0.2.0 archive
+(`https://gitlab.com/nomadic-labs/ai-harness/ocaml-mcp/-/archive/v0.2.0/ocaml-mcp-v0.2.0.tar.gz`)
+in a scratch dune project and was never committed here.

@@ -69,16 +69,16 @@ and `Cases.recorded_non_provider_runs` for a non-provider case:
 
 ## Conformance against the official runner
 
-`test/conformance/` runs the pinned `@modelcontextprotocol/conformance` runner
-against the port's HTTP server and scores it through
-`application-classification-2026-07-28-server.json`. Measured 2026-11-13:
+`.github/workflows/conformance.yml` drives the pinned `@modelcontextprotocol/conformance`
+runner via `scalefold/mcp-conformance-gate` against both `bin/main.exe` (scored
+through `test/conformance/application-classification-2026-07-28-server.json`) and
+`test/conformance/fixture.exe` (scored through
+`test/conformance/expected-failures-2026-07-28-server.json`). Measured 2026-11-13:
 **90/90 applicable checks pass**, with 4 applicable + 3 mixed + 43 excluded
 scenarios each keeping its recorded status; the raw runner tally (8/37) is a
 footnote in `test/conformance/README.md` because a three-tool server
-cannot score scenarios whose declarations it does not declare. The runner needs
-Node ≥ 22 and the scenarios are not in the opam package — `live`-style setup, not
-part of the gate. Its rules and traps are in the `ocaml` skill's
-"Conformance runner" section.
+cannot score scenarios whose declarations it does not declare. Hermetic stdio
+conformance transcripts stay in `dune runtest`.
 
 ## Extraction quality is measured, not asserted
 

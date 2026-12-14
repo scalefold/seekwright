@@ -70,13 +70,9 @@ jobs:
       # same pull request.
       #
       # An image scan is the only scan that means anything here: trivy has no
-      # parser for opam or the committed *.opam.locked files, so an `fs` scan of
-      # this tree would read the MCP conformance runner's pinned requirements and
-      # nothing OCaml (measured with trivy 0.76.2: it reports
-      # test/conformance/package-lock.json and
-      # test/conformance/requirements-2026-07-28-server.txt, and no OCaml
-      # dependency). The opam graph is pinned instead by the committed lock files
-      # and the snapshot repository the Containerfile resolves them against.
+      # parser for opam or the committed *.opam.locked files. The opam graph is
+      # pinned instead by the committed lock files and the snapshot repository
+      # the Containerfile resolves them against.
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image

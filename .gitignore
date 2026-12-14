@@ -1,11 +1,6 @@
 # dune's build tree: never committable.
 _build/
 
-# The pinned official conformance runner's Node modules: rendered from
-# test/conformance/package-lock.json by `npm ci`, never committed (that directory's
-# README.md names the version it was rendered at).
-test/conformance/node_modules/
-
 # The usage journal the suites write: [test/test_usage.ml] and
 # [test/test_p8_surface.ml] name it relative to the working directory, so a run
 # started from the tree root leaves it here.

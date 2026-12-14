@@ -12,9 +12,7 @@
 (generate_opam_files true)
 
 ; [LICENSE] is Apache-2.0; the packages' generated opam files and their
-; [org.opencontainers.image.licenses] label have to say the same. The MIT
-; notices under [test/conformance/] belong to the copied upstream fixtures and
-; stay separate.
+; [org.opencontainers.image.licenses] label have to say the same.
 (license Apache-2.0)
 
 ; Project-level contact fields are generated into both opam files. They are
