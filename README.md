@@ -1,8 +1,12 @@
 # seekwright
 
 Self-hosted MCP server for web search. One static binary exposes three tools —
-`search`, `fetch`, and `answer` — over many providers behind one normalised
-interface, with no account, API key, or config file required to start.
+`search`, `fetch`, and `answer` — across 18 providers (including keyless
+`exa:free`, `parallel:free`, `freeserp`, and self-hosted `searxng`) behind one
+normalised interface, with no account, API key, or config file required to start.
+It decouples web search and page extraction from your LLM provider, so coding
+agents, local models, and scripts share the same predictable routing, explicit
+provider attribution, and $0 defaults.
 
 ## Quick start
 
