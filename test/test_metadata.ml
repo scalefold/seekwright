@@ -92,7 +92,8 @@ let test_the_version_has_one_owner () =
   let version = dune_project_version () in
   Alcotest.(check string) "the generated module reads dune-project" version Version.package;
   Alcotest.(check string)
-    ".release-please-manifest.json pins the owner" version (release_please_manifest_version ());
+    ".release-please-manifest.json pins the owner" version
+    (release_please_manifest_version ());
   let caps = read "../mcp-caps.opam" in
   let seekwright = read "../seekwright.opam" in
   let seekwright_locked = read "../seekwright.opam.locked" in
