@@ -103,8 +103,7 @@ auto_fallback = false         # walk that ladder unasked; off, so a failed or
 primary = "http"            # the route an unnamed fetch leads with; a
                             # fallback name reads through that provider and
                             # drops the local read
-crawl4ai_url = "http://crawl4ai.internal:11235"  # the renderer fallback's base URL
-crawl4ai_token = "..."                      # its bearer token, when it runs with auth on
+crawl4ai_url = "http://crawl4ai.internal:11235"  # the renderer fallback's base URL (auth via SEEKWRIGHT_CRAWL4AI_API_KEY)
 crawl4ai_timeout_seconds = 60.0             # a browser render is slower than a static fetch
 
 # The disk page cache, off unless you name a directory. One page on disk per
