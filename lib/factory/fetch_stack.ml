@@ -160,7 +160,7 @@ let build_fallback ~sw ~net ~mono_clock ?audit config name =
                            check;
                            max_text_chars = fetch.Config.max_text_chars;
                            base_url;
-                           token = fetch.Config.crawl4ai_token;
+                           token = keyed ();
                          }))))
       | _ -> (
           if

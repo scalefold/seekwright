@@ -1,8 +1,7 @@
 (** Configuration: what a deployment enables, and what it refuses to start on.
 
     - Secrets come from the environment only ([SEEKWRIGHT_*]), never from the file, because files
-      get committed. The one exception is [fetch.crawl4ai_token], which authenticates this server to
-      an internal service the same file already names.
+      get committed.
     - Nothing is inferred. An unknown provider name, an unknown key, a ladder name that cannot run,
       or an enabled provider with no key is a startup failure naming the file and the fault.
     - An empty configuration that enables nothing resolves to {!keyless_providers} and
@@ -125,7 +124,6 @@ type fetch_config = {
   primary : string;  (** the route an unnamed fetch leads with; ["http"] is local *)
   cost_per_1k : float option;
   crawl4ai_url : string option;
-  crawl4ai_token : string option;  (** the one credential that lives in the file *)
   crawl4ai_timeout_seconds : float;
   cache_dir : string option;  (** unset is off: every fetch fetches *)
   cache_max_bytes : int;

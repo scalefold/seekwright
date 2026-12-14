@@ -181,7 +181,6 @@ type fetch_config = {
   primary : string;
   cost_per_1k : float option;
   crawl4ai_url : string option;
-  crawl4ai_token : string option;
   crawl4ai_timeout_seconds : float;
   cache_dir : string option;
   cache_max_bytes : int;
@@ -280,7 +279,6 @@ let default_fetch_config =
     primary = "http";
     cost_per_1k = None;
     crawl4ai_url = None;
-    crawl4ai_token = None;
     crawl4ai_timeout_seconds = 60.0;
     cache_dir = None;
     cache_max_bytes = 268_435_456;
@@ -877,7 +875,6 @@ let decode_fetch_config loc table =
       let* primary = string_field get loc "primary" "http" in
       let* cost_per_1k = float_opt_field get loc "cost_per_1k" in
       let* crawl4ai_url = string_opt_field get loc "crawl4ai_url" in
-      let* crawl4ai_token = string_opt_field get loc "crawl4ai_token" in
       let* crawl4ai_timeout_seconds = float_field get loc "crawl4ai_timeout_seconds" 60.0 in
       let* cache_dir = string_opt_field get loc "cache_dir" in
       let* cache_max_bytes = int_field get loc "cache_max_bytes" 268_435_456 in
@@ -903,7 +900,6 @@ let decode_fetch_config loc table =
           primary;
           cost_per_1k;
           crawl4ai_url;
-          crawl4ai_token;
           crawl4ai_timeout_seconds;
           cache_dir;
           cache_max_bytes;
