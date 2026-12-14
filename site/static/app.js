@@ -61,7 +61,7 @@
     "parallel:free": "parallel:free",
     freeserp: "freeserp",
     fetch: "origin https",
-    keyed: "brave / tavily",
+    keyed: "tavily / exa",
   };
 
   const SVG_NS = "http://www.w3.org/2000/svg";
