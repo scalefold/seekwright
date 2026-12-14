@@ -1,41 +1,33 @@
 # Conformance: the official MCP runner against the fixture and the application
 
-This directory holds two live baselines over the same pinned runner, plus the
-hermetic transcripts that run under plain `dune runtest`. The first
-(`run_live.sh`, below) scores the mcp-caps conformance fixture. The second
-(`run_live_application.sh`, "The application baseline") scores the real
-`bin/main.exe` by *applicability to seekwright's three-tool surface*, because
-counting how many of the runner's fixture-shaped scenarios an application
-passes measures resemblance, not conformance.
+This directory holds the repo-specific conformance baselines (`expected-failures-2026-07-28-server.json`
+and `application-classification-2026-07-28-server.json`), the OCaml conformance
+fixture (`fixture.ml`), and the hermetic stdio transcripts that run under plain
+`dune runtest`.
+
+The pinned `@modelcontextprotocol/conformance` runner, its `package-lock.json`,
+the pinned scenario manifest (`requirements-2026-07-28-server.txt`), and the
+fail-closed comparators live in
+[`scalefold/mcp-conformance-gate`](https://github.com/scalefold/mcp-conformance-gate)
+and are driven in CI by `.github/workflows/conformance.yml`.
 
 Nothing here runs under plain `dune runtest` except the stdio transcript rules
-at the bottom: the live jobs need Node and an npm fetch, so the gate never dials
-out or needs a package cache.
+and building `fixture.exe`: the live HTTP conformance jobs run in
+`.github/workflows/conformance.yml` (weekly, on manual dispatch, and on PRs
+touching `test/conformance/` or the workflow) so the OCaml gate never dials out
+or needs Node/npm.
 
 ## What is pinned, and by which file
 
 | Thing | Value | Where |
 |---|---|---|
-| official runner | `@modelcontextprotocol/conformance` `0.2.0-alpha.11` | `package.json`, `package-lock.json` |
-| Node | >= 22 (the runner imports `globSync` from `fs`; on Node 20 it dies at import, so `run_live.sh` gates the version instead) | `run_live.sh` |
-| required scenario set | 37 IDs, verified equal to `conformance list --server --requirements 2026-07-28` | `requirements-2026-07-28-server.txt` |
-| unscored scenarios the same command also runs | 13 (ten `tasks-*` extension, `json-schema-2020-12`, `http-header-validation`, `http-custom-header-server-validation`) | parsed out of `runner-list.stdout` by the comparator |
+| official runner & comparators | `@modelcontextprotocol/conformance` `0.2.0-alpha.11` | `scalefold/mcp-conformance-gate` (pinned by SHA in `.github/workflows/conformance.yml`) |
 | failure baseline | 18 scenarios, each naming its failing check IDs with a cause and a reason | `expected-failures-2026-07-28-server.json` |
 | application classification | every scored and unscored check, classed `applicable` or excluded and carrying its recorded status | `application-classification-2026-07-28-server.json` |
-| application comparator | fail-closed applicability gate; no expected-failures list | `compare_application.exe` |
 
-`run_live.sh` fails closed: exact required-ID equality (no missing, extra or
-duplicate), then a required gate and a pending gate that treat an unexpected
-failure, a missing `checks.json`, a runner error and a **stale** baseline entry
-all as failures. Its artifacts directory keeps the raw runner stdout/stderr, one
-`checks.json` per scenario, the fixture's stderr notes, the announced URL and the
-commit the fixture was built from.
-
-```sh
-export PATH="$HOME/.local/opt/node22/bin:$PATH"       # Node 22, see .agents/skills/ocaml/SKILL.md
-dune build test/conformance
-test/conformance/run_live.sh /tmp/mcp-caps-conformance-results
-```
+To run the live HTTP conformance gates locally, clone `scalefold/mcp-conformance-gate`
+and invoke its `src/run.sh` against the built binaries (or trigger `.github/workflows/conformance.yml`
+via `workflow_dispatch`).
 
 ## Results, recorded 2026-11-11
 

@@ -2,9 +2,8 @@ version: 2
 updates:
   # The action pins are the only dependency a bot can move here. Dependabot has
   # no opam ecosystem, so the opam graph is bumped by hand against the committed
-  # *.opam.locked files; and the runner in test/conformance/ is pinned to the
-  # baselines recorded beside it, so bumping it is a re-baselining exercise, not
-  # a dependency update.
+  # *.opam.locked files. The npm MCP conformance runner lives in
+  # scalefold/mcp-conformance-gate and is updated through its action pin.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
