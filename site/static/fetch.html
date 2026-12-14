@@ -50,23 +50,22 @@
         <span class="tool-badge">fetch</span>
         <span>Tool overview</span>
       </div>
-      <h1>Read only what decides<br />the answer. Safely.</h1>
+      <h1>Fetch a URL without blowing<br />your context window.</h1>
       <p class="editorial-lead">
-        Giving an agent raw <code>curl</code> dumps megabytes of navigation chrome into context and opens an
-        SSRF hole into your internal network. <code>seekwright</code>'s <code>fetch</code> tool extracts clean,
-        queryable content behind compile-time capability bounds and <code>Policy_net</code> egress checks.
+        Giving an agent raw <code>curl</code> dumps megabytes of nav chrome into context and opens an SSRF hole
+        into your internal network. <code>seekwright</code>'s <code>fetch</code> tool extracts structured content
+        behind compile-time capability bounds and <code>Policy_net</code> egress checks.
       </p>
     </header>
 
     <section class="editorial-band">
       <div class="editorial-two-col">
         <div class="editorial-copy">
-          <h2>Token-efficient reading</h2>
+          <h2>Pull only the part you need</h2>
           <p>
-            Instead of pulling an entire page into the context window, agents can inspect a document's outline
-            first with <code>structure=true</code>, slice a specific JSON field or table range with
-            <code>path</code>, search for relevant passages with <code>query</code>, or continue incrementally
-            with <code>offset</code>.
+            Do not pull a whole page when one section answers the question. Inspect the outline first with
+            <code>structure=true</code>, slice a JSON field or table range with <code>path</code>, match passages
+            with <code>query</code>, or page forward with <code>offset</code>.
           </p>
         </div>
 
@@ -91,11 +90,11 @@ seekwright fetch https://api.github.com/repos/scalefold/seekwright \
     <section class="editorial-band">
       <div class="editorial-two-col">
         <div class="editorial-copy">
-          <h2>Supported document types</h2>
+          <h2>Supported formats</h2>
           <p>
-            Extraction runs in bounded worker domains inside the static OCaml binary—no headless Chromium
-            container required. Each content family is handled according to its structure rather than flattened
-            into raw text.
+            Extraction runs in bounded worker domains inside the static OCaml binary. No headless Chromium
+            container is required. Each content type is parsed according to its format instead of flattened into
+            raw text.
           </p>
         </div>
 
@@ -128,14 +127,14 @@ seekwright fetch https://api.github.com/repos/scalefold/seekwright \
     <section class="editorial-band">
       <div class="editorial-two-col">
         <div class="editorial-copy">
-          <h2>Network boundary by construction</h2>
+          <h2>SSRF checks and capability bounds</h2>
           <p>
-            Every fetch request resolves through <code>Policy_net</code>, rejecting loopback, link-local,
-            private-network, and metadata IPs before connecting. In OCaml, the <code>fetch</code> tool only
-            holds the exact abstract <code>mcp-caps</code> grant it declares—never a raw socket.
+            Every fetch resolves through <code>Policy_net</code>, rejecting loopback, link-local, private-network,
+            and cloud metadata IPs before opening a socket. In OCaml, the <code>fetch</code> tool only holds the
+            abstract <code>mcp-caps</code> grant it declares, never a raw socket.
           </p>
           <p>
-            For production clusters, the two-role Docker Compose stack splits the inbound HTTP proxy from the
+            For shared deployments, the two-role Docker Compose stack splits the inbound HTTP proxy from the
             outbound egress runner onto separate network segments.
           </p>
         </div>

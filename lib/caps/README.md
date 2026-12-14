@@ -61,7 +61,7 @@ shareable:
 - `policy_net` stays public: its `request`, `response`, `method_` and `endpoint`
   records are the vocabulary a `Net` call is written in, and a private module's
   records cannot be built or read by an installed consumer — hiding the module
-  broke the *intended* grant path in the first probe of that shape. What seals
+  breaks the *intended* grant path. What seals
   its `request` is the `controls:Controls_raw.t` argument, whose type cannot be
   named.
 
@@ -87,14 +87,14 @@ byte and entry ceilings, and the address policy. What does **not** exist in v1:
   A per-request factory needs an mcp-kit hook for building a server per session
   or per request; mcp-kit 0.2.0's HTTP adapter has none, and its `session` value
   is unsynchronised mutable state that must not be shared across connections
-  (§7's spike, pinned by `test/test_http_transport.ml`). Per-*connection*
+  (pinned by `test/test_http_transport.ml`). Per-*connection*
   authority is available today without any upstream change — one listener per
   policy, or eight lines of accept loop over `Cohttp_eio.Server.callback` — and
   it is keyed on transport-level identity, never on the request.
 - **any operation counter.** No served grant carries one: the deployment has no
   caller scope to attach one to, so the layer enforces no operation ceiling and
-  says so. Bringing one back is the agent change that would spend it, not a seam
-  kept on spec (the structural pass's D-C).
+  says so. Adding one belongs with the feature that would use it, rather than
+  keeping an unused seam.
 
 OxCaml's uniqueness and locality modes are a different language's answer to this
 and are out of scope, not a substitute for the missing lifecycle hook.
@@ -124,8 +124,8 @@ choice: they were never the layer's.
 | `Error` | `kind` (`Denied`/`Invalid`/`Unavailable`/`Timeout`/`Failed`), sanitized `message`, `render` | `test_error.ml` |
 | `Event` | one bounded, content-free audit record: operation, outcome, optional byte count, ≤`max_notes` notes | `test_event.ml`, `test_caps_audit.ml` |
 
-`Policy_fs` and `Controls_raw` are in the table's last column for a reason: they
-are the layer's inside, not its surface. The bounds record is applied by
+`Policy_fs` and `Controls_raw` are omitted from the surface table because they
+are internal to the layer, not part of its public API. The bounds record is applied by
 `Controls_raw.run`, the one place the timeout is applied and the audit event is
 written, so no operation can be bounded differently from its
 siblings by forgetting a line of its own — and no consumer can choose its own

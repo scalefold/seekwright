@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>seekwright — scalefold</title>
-  <meta name="description" content="Self-hosted MCP and HTTP web search router for agents. One static OCaml binary, 3 tools, 18 providers, $0 defaults." />
+  <meta name="description" content="Self-hosted web search and URL fetch for agents. One static OCaml binary, 18 search providers, $0 keyless defaults." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -52,8 +52,8 @@
       </div>
       <div class="hero-right">
         <p class="hero-lead">
-          One static OCaml binary exposing <code>search</code> across 18 providers and SSRF-checked URL <code>fetch</code>
-          over MCP or HTTP. No account, no API key, and no config file to start.
+          One static OCaml binary. Run <code>search</code> across 18 providers and SSRF-checked <code>fetch</code>
+          over MCP or HTTP. No account, no API key, no config file.
         </p>
         <div class="hero-actions">
           <a class="btn btn-ink" href="#quickstart">Start in 60 seconds</a>
@@ -205,16 +205,16 @@
             <span class="tool-badge">search</span>
             <span class="contrast-role">Discover across 18 providers</span>
           </div>
-          <h2>One query shape, zero lock-in.</h2>
+          <h2>One query shape across 18 providers.</h2>
           <p>
-            Query keyless <code>exa:free</code>, <code>parallel:free</code>, <code>freeserp</code>, or your own
-            <code>searxng</code> instance out of the box. Swap backends or add fallbacks in <code>config.toml</code>
-            without changing agent prompts.
+            Start with keyless <code>exa:free</code>, <code>parallel:free</code>, <code>freeserp</code>, or your own
+            <code>searxng</code> instance. Swap providers or fallback order in <code>config.toml</code> without
+            touching agent prompts.
           </p>
           <ul class="contrast-points">
-            <li>Normalized results with explicit provider attribution</li>
-            <li><code>mode="free"</code> guarantees zero silent billable escalation</li>
-            <li>Opt into 13+ keyed providers via <code>SEEKWRIGHT_*_API_KEY</code> env vars</li>
+            <li>Every result names the provider that answered</li>
+            <li><code>mode="free"</code> blocks paid providers even when API keys are set</li>
+            <li>Add 13+ keyed backends via <code>SEEKWRIGHT_*_API_KEY</code> env vars</li>
           </ul>
           <a class="pillar-link" href="/search/">Explore search →</a>
         </div>
@@ -224,11 +224,11 @@
             <span class="tool-badge">fetch</span>
             <span class="contrast-role">Read any URL safely</span>
           </div>
-          <h2>Structured extraction, SSRF-checked.</h2>
+          <h2>Read the page, not the chrome.</h2>
           <p>
-            Every outbound fetch passes through <code>Policy_net</code> and compile-time <code>mcp-caps</code> grants.
-            Inspect document structure first, slice JSON or tables with <code>path</code>, or pull only matching
-            passages with <code>query</code> and <code>offset</code>.
+            Outbound requests pass through <code>Policy_net</code> and compile-time <code>mcp-caps</code> grants.
+            Inspect a page outline first, slice JSON or CSV with <code>path</code>, or pull matching passages with
+            <code>query</code> and <code>offset</code>.
           </p>
           <div class="formats-inline" aria-label="Supported fetch document types">
             <span class="fmt-chip">HTML</span>
@@ -257,9 +257,9 @@
       <div class="qs-shell">
         <div class="qs-left">
           <span class="section-eyebrow">Quickstart</span>
-          <h2>Run it in one command.</h2>
+          <h2>Run it locally.</h2>
           <p>
-            Drop into any MCP client over <code>stdio</code>, expose over HTTP, or invoke directly from your shell.
+            Attach to an MCP client over <code>stdio</code>, run it as an HTTP proxy, or call it from your shell.
           </p>
           <div class="qs-tabs" role="tablist" aria-label="Deployment mode">
             <button class="qs-tab active" role="tab" aria-selected="true" data-qs="stdio">MCP stdio</button>
@@ -292,7 +292,7 @@
         <pre class="agent-prompt-body"><code id="agent-prompt-code">Set up seekwright (https://github.com/scalefold/seekwright) as my web search and URL fetch tool.
 
 1. Read https://seekwright.dev/docs/deploying/ (or the repo README) and install the latest static binary from GitHub Releases (or use ghcr.io/scalefold/seekwright:0.2.0 via Docker).
-2. Register seekwright as an MCP stdio server in my agent config (command: "seekwright"). No API keys or config file are required — keep the default mode="free" ($0 keyless providers: exa:free, parallel:free, freeserp).
+2. Register seekwright as an MCP stdio server in my agent config (command: "seekwright"). No API keys or config file are required. Keep the default mode="free" ($0 keyless providers: exa:free, parallel:free, freeserp).
 3. If I run in a shell without MCP tool support, use the bundled skills/seekwright skill.
 4. Verify the setup by running a keyless search and a URL fetch, and report which provider answered.</code></pre>
       </div>

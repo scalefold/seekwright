@@ -1,20 +1,19 @@
-# Egress (OCaml port)
+# Outbound egress
 
-What this process dials, and from which symbol each host comes. The rows are the
-port's own: every endpoint here is a value in `lib/providers/`,
-`lib/fetch/fallback*.ml` or `lib/factory/registry.ml`, and the same rows drive
-what `--check --live` probes and what `seekwright-live --list` prints. If you
-change an endpoint, change this page in the same commit. The generated lists
-under `deploy/compose/generated/` are not maintained by hand:
-`tools/egress_lists.ml` renders `search-allow.txt` from the
-`Registry.rows` endpoints and `fetch-allow.txt`/`fetch-deny.txt` from
-`Config.known_fetch_fallbacks` plus the operator files in
-`deploy/compose/egress/`. The `dune runtest` rules in `tools/dune` diff
-each committed file against a fresh render, so a provider or fallback row that
-moves without the deployment fails the suite; refresh them with
-`dune runtest tools --auto-promote`. This page is the inventory an
-operator reads; the generated files are the input to the host firewall or
-nftables ruleset.
+What this process dials, and which symbol defines each host. Every endpoint here
+is a value in `lib/providers/`, `lib/fetch/fallback*.ml`, or
+`lib/factory/registry.ml`, and the same rows drive `--check --live` probes and
+`seekwright-live --list`. Update this page in the same commit whenever an
+endpoint changes.
+
+The generated lists under `deploy/compose/generated/` are not edited by hand:
+`tools/egress_lists.ml` renders `search-allow.txt` from `Registry.rows` and
+`fetch-allow.txt`/`fetch-deny.txt` from `Config.known_fetch_fallbacks` plus the
+operator files in `deploy/compose/egress/`. The `dune runtest` rules in
+`tools/dune` diff each committed file against a fresh render, so an out-of-sync
+endpoint fails the suite; refresh them with `dune runtest tools --auto-promote`.
+This page is the human-readable inventory; the generated files feed the host
+firewall or nftables ruleset.
 
 ## Search providers
 
@@ -74,14 +73,14 @@ retrieval plan runs through the same provider and fetch paths above.
 
 ## Client verbs
 
-`search`, `fetch` and `answer` run as client verbs dial the origin `--server`
-names (default `http://127.0.0.1:8000`) — your own deployment, so that host is
-yours and not the port's. The dial goes through one endpoint-scoped grant built
-from that URL (`Policy_net.endpoint_of_uri`, then `Factory.grant_of_endpoint`),
-the one place this build pins a destination by name instead of by address class:
-loopback is dialable there and still refused for `fetch`. The dial carries no key
-and reads no config, and an `https://` origin verifies against the same trust
-anchors as the rows above.
+When run as client verbs, `search`, `fetch`, and `answer` dial the origin named
+by `--server` (default `http://127.0.0.1:8000`) — your own deployment. The dial
+goes through an endpoint-scoped grant built from that URL
+(`Policy_net.endpoint_of_uri`, then `Factory.grant_of_endpoint`), the one place
+seekwright pins a destination by name instead of by address class: loopback is
+dialable there while still refused for `fetch`. The dial carries no key and reads
+no config, and an `https://` origin verifies against the same trust anchors as
+the rows above.
 
 ## No proxy, and what to do about that
 
@@ -92,20 +91,19 @@ allow, and hands the vetted address to the connection. The bundle in
 `deploy/compose/` therefore ships direct egress: two services on ordinary bridge
 networks, with nothing between them and the internet.
 
-That moves two policies out of the bundle and onto the host firewall or nftables
-ruleset: the sink deny list (callback services, upload sinks, tunnel listeners,
-the `metadata.*` names) and the lenient-versus-strict `fetch` choice; there is
-no `EGRESS_FETCH_POLICY` to set. Feed the ruleset
+That places two policies on the host firewall or nftables ruleset: the sink deny
+list (callback services, upload sinks, tunnel listeners, and `metadata.*` names)
+and the lenient-versus-strict `fetch` choice. Feed the ruleset
 `deploy/compose/generated/fetch-deny.txt` for the denials, and either
-`search-allow.txt`/`fetch-allow.txt` for a strict allow-list or the deny file
+`search-allow.txt`/`fetch-allow.txt` for a strict allowlist or the deny file
 alone for the lenient shape.
 
-On a network that insists on a proxy, run the proxy at the network layer (a
-transparent Squid, or an nftables redirect) rather than expecting the process to
-know about it, and allow the hosts above. The reference ACLs for one in front of
-a role are still in `deploy/compose/squid/`: `search-allow.conf` for the search
-role, `fetch-lenient.conf` and `fetch-strict.conf` for the fetch role, each
-reading the generated lists. They are not part of the shipped bundle.
+On a network that requires a proxy, run it at the network layer (a transparent
+Squid or an nftables redirect) rather than in-process, and allow the hosts
+above. Reference ACLs live in `deploy/compose/squid/` (`search-allow.conf` for
+the search role, `fetch-lenient.conf` and `fetch-strict.conf` for the fetch
+role), each reading the generated lists; they are not active in the default
+Compose bundle.
 
 ## Trust store
 
@@ -115,7 +113,7 @@ is read once, when the network grant is built, so a missing store is a startup
 failure with a message that names both places — not a handshake error, and never
 silently bypassed. There is no accept-any path and no per-call pin.
 
-In the container image, `ca-certificates` is one of the two runtime packages for
-exactly this reason. To add a private CA, mount it and point `SSL_CERT_FILE` at
-it, or rebuild the image with your CA installed and `update-ca-certificates` run
-in the build.
+In the container image, `ca-certificates` is installed in the runtime layer for
+this reason. To add a private CA, mount it and point `SSL_CERT_FILE` at it, or
+rebuild the image with your CA installed and run `update-ca-certificates` during
+the build.

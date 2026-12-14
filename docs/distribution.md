@@ -28,7 +28,7 @@ repository.
 Releases are automated by `release-please`
 (`.github/workflows/release-please.yml`, `release-please-config.json`,
 `.release-please-manifest.json`) via the org-wide `scalefold-release` GitHub
-App. `dune-project` remains the package version owner, and every derived
+App. `dune-project` owns the package version, and every derived
 version pin (`*.opam`, `*.opam.template`, `*.opam.locked`,
 `deploy/compose/compose.yaml`, `deploy/compose/.env.example`,
 `docs/reference-config.md`) is kept in lockstep via `x-release-please` markers
@@ -43,11 +43,10 @@ and verified by `test/test_metadata.ml` and `ci.yml`'s `version-parity` job.
    PR carrying the bumped version files and `CHANGELOG.md`. To force a specific
    version (such as a prerelease or `1.0.0`), merge a commit with a
    `Release-As: <version>` footer.
-3. Before merging the Release PR, run a quick fresh-eyes onboarding check if
-   starter docs changed: from an empty directory with only `README.md` and
-   `skills/seekwright/`, verify keyless stdio (`tools/list`), authenticated
-   `--http` (`/healthz` + `seekwright.py`), and `deploy/compose` config
-   validity so starter docs never silently rot.
+3. Before merging the Release PR, if starter docs changed, verify them from an
+   empty directory containing only `README.md` and `skills/seekwright/`: check
+   keyless stdio (`tools/list`), authenticated `--http` (`/healthz` +
+   `seekwright.py`), and `deploy/compose` config validity.
 4. Merge the Release PR. `scalefold-release` pushes tag `v<version>` at
    `main`'s head and creates the GitHub Release with the generated changelog.
 5. Pushing `v<version>` automatically triggers `.github/workflows/publish.yml`,

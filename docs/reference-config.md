@@ -1,15 +1,13 @@
 # Configuration reference
 
-This page is the example `test/test_config.ml` loads: the first TOML block below
-is parsed and loaded on every run, and the suite fails if it names a key this
-loader does not read or leaves out a section it reads, so what an operator copies
-from here is the text the port is tested against rather than a quote that can
-drift. Secrets come from the environment — the checklist below names every
-variable — and everything else lives in TOML at `$SEEKWRIGHT_CONFIG`, defaulting
-to `~/.config/seekwright/config.toml`. A config that enables no provider
-resolves to the keyless set, `exa:free`, `parallel:free` and `freeserp`, rather
-than failing to start, and `stdlib` is the only extraction backend this build
-carries.
+The TOML example below is loaded directly by `test/test_config.ml` on every
+test run: the suite fails if it uses an unknown key or omits a configuration
+section, so this example stays in sync with the config loader. Secrets come from
+the environment ([Secrets](#secrets)); everything else lives in TOML at
+`$SEEKWRIGHT_CONFIG` (defaulting to `~/.config/seekwright/config.toml`). A config
+that enables no provider resolves to the keyless set (`exa:free`,
+`parallel:free`, and `freeserp`), and `stdlib` is the supported extraction
+backend.
 
 ## The example
 
@@ -75,7 +73,7 @@ provider_timeout_seconds = 10.0
 
 [fetch]
 enabled = true
-extractor = "stdlib"          # which extraction backend reads a fetched page; this port carries only stdlib
+extractor = "stdlib"          # extraction backend for fetched pages ("stdlib" only)
 timeout_seconds = 15.0        # arbitrary sites are slower than paid APIs;
                               # also the wall-clock bound on one extraction
 max_text_chars = 40000        # ~10k tokens: a whole article, not a context blowout
@@ -111,8 +109,7 @@ crawl4ai_timeout_seconds = 60.0             # a browser render is slower than a 
 # The disk page cache, off unless you name a directory. One page on disk per
 # (provider, URL) for the TTL, so repeated reads -- offset paging, query
 # selections, a re-fetch -- stop paying a download or a fallback credit each.
-# The directory holds page text at rest, unlike the journal: name it a volume
-# that is sized for it and treated like a cache (it is one).
+# Holds page text at rest, unlike the journal; mount a volume sized as a cache.
 cache_dir = "/var/lib/seekwright/pages"   # unset -- off -- is every fetch a live fetch
 cache_max_bytes = 268435456               # the directory's LRU cap (256 MiB)
 cache_max_entry_bytes = 33554432          # one page above 32 MiB is never stored
@@ -126,8 +123,7 @@ cache_ttl_seconds = 300.0                 # an entry older than this is removed 
 # vendor's prose, and a page the cache already held was never fetched.
 # Unlike the cache there is no eviction and no directory cap: the corpus keeps
 # every record it admits, so name it a volume that is sized for it and rotate
-# it yourself. Left commented out here -- an operator who wants a corpus asks
-# for one on purpose.
+# it yourself. Commented out by default so capture is strictly opt-in.
 #capture_dir = "/var/lib/seekwright/corpus"  # unset -- off -- records nothing
 #capture_max_bytes = 1073741824            # one record above this is dropped
 
@@ -148,8 +144,7 @@ health_cooldown_seconds = 120.0  # how long a gated fallback stays out
 [logging]
 level = "INFO"           # TRACE|DEBUG|INFO|SUCCESS|WARNING|ERROR|CRITICAL
 format = "text"          # "json" for a cluster; see container.md
-# library_level and access_log are uvicorn's keys. This port refuses a non-default
-# value instead of ignoring it, so the example does not set them.
+# library_level and access_log are unhonoured; non-default values are rejected at load.
 log_queries = false      # opt in to full query text and fetched URLs
 log_content = false      # opt in to what the provider returned; verbose
 

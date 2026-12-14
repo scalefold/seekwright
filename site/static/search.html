@@ -50,27 +50,27 @@
         <span class="tool-badge">search</span>
         <span>Tool overview</span>
       </div>
-      <h1>Eighteen search backends.<br />One predictable shape.</h1>
+      <h1>Eighteen search backends.<br />One response format.</h1>
       <p class="editorial-lead">
-        Most agent setups hardcode a single paid search API into their prompt and tool schema.
-        <code>seekwright</code> puts one normalized <code>search</code> tool in front of 18 providers—starting
-        at <code>$0</code> with no API key required, and never silently escalating to a billable backend.
+        Most agent setups hardcode one paid search API into their tool schema.
+        <code>seekwright</code> puts a single <code>search</code> tool in front of 18 providers.
+        It starts at <code>$0</code> with no API key, and it never falls back to a paid backend on its own.
       </p>
     </header>
 
     <section class="editorial-band">
       <div class="editorial-two-col">
         <div class="editorial-copy">
-          <h2>Keyless by default, keyed on your terms</h2>
+          <h2>Keyless by default</h2>
           <p>
-            Run the binary with zero config and <code>search</code> works immediately on keyless providers
+            Run the binary with no config file. <code>search</code> routes to keyless providers
             (<code>exa:free</code>, <code>parallel:free</code>, <code>freeserp</code>) or your own self-hosted
             <code>searxng</code> instance.
           </p>
           <p>
-            When you want higher rate limits or specialized indexes—Brave, Tavily, Perplexity, Kagi, Exa, Serper,
-            and more—set <code>SEEKWRIGHT_&lt;BACKEND&gt;_API_KEY</code> in the environment. Keys are never stored
-            in <code>config.toml</code>.
+            When you need higher rate limits or a specific index (Brave, Tavily, Perplexity, Kagi, Exa, Serper,
+            and others), set <code>SEEKWRIGHT_&lt;BACKEND&gt;_API_KEY</code> in the environment. Keys never go
+            into <code>config.toml</code>.
           </p>
         </div>
 
@@ -99,15 +99,14 @@
     <section class="editorial-band">
       <div class="editorial-two-col">
         <div class="editorial-copy">
-          <h2>Honest attribution, never silent degradation</h2>
+          <h2>Explicit attribution and notices</h2>
           <p>
-            Every response names the exact provider that answered. If a caller passes a constraint the selected
-            provider cannot honor—such as a date filter or domain restriction—<code>seekwright</code> reports it
-            in the result's <code>notice</code> field instead of quietly dropping it.
+            Every response names the provider that answered. If you pass a constraint that provider cannot honor
+            (such as a date filter or domain restriction), <code>seekwright</code> reports it in the result's
+            <code>notice</code> field instead of dropping it.
           </p>
           <p>
-            Unset fields are omitted rather than serialized as <code>null</code>, keeping context windows compact
-            and predictable across models.
+            Unset fields are omitted rather than serialized as <code>null</code>, which keeps payloads small.
           </p>
         </div>
 
@@ -134,11 +133,11 @@
     <section class="editorial-band">
       <div class="editorial-two-col">
         <div class="editorial-copy">
-          <h2>Resilient fallbacks without hidden magic</h2>
+          <h2>Fallbacks and circuit breaking</h2>
           <p>
-            An in-memory circuit breaker tracks failing fallback providers so a transient outage does not stall
-            an agent loop—while the primary attempt is never gated. You can still name a specific provider on any
-            call when deterministic routing matters.
+            An in-memory circuit breaker tracks failing fallback providers so a down upstream does not stall an
+            agent loop. The primary provider is never gated, and you can pin a specific provider on any call with
+            <code>--provider</code>.
           </p>
         </div>
 
