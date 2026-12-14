@@ -21,6 +21,8 @@ decides the answer.
   `SEEKWRIGHT_FETCH_URL` (e.g. `http://127.0.0.1:8001`).
 - **Auth token:** `SEEKWRIGHT_API_KEY` (sent as `Authorization: Bearer`, never
   printed). Not needed only if the operator started the server with `--no-auth`.
+  In a two-role deployment where the fetch role uses a different token, also set
+  `SEEKWRIGHT_FETCH_API_KEY` (overrides `SEEKWRIGHT_API_KEY` for `fetch`).
 
 Probe reachability first when unsure:
 

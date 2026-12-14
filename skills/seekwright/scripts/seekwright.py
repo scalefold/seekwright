@@ -2,9 +2,10 @@
 """Stdlib-only CLI for a running seekwright HTTP listener.
 
 Environment:
-  SEEKWRIGHT_URL        Base URL (default: http://127.0.0.1:8000)
-  SEEKWRIGHT_FETCH_URL  Optional override for `fetch` in two-role deployments
-  SEEKWRIGHT_API_KEY    Optional bearer token (sent as Authorization: Bearer)
+  SEEKWRIGHT_URL            Base URL (default: http://127.0.0.1:8000)
+  SEEKWRIGHT_FETCH_URL      Optional override for `fetch` in two-role deployments
+  SEEKWRIGHT_API_KEY        Optional bearer token (sent as Authorization: Bearer)
+  SEEKWRIGHT_FETCH_API_KEY  Optional bearer-token override for `fetch` in two-role deployments
 """
 
 from __future__ import annotations
