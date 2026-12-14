@@ -1,22 +1,38 @@
 name: CI (OCaml image)
 
 # The OCaml OCI image, built, scanned and smoked; docs/container.md is the page.
-# A separate workflow from ci.yml on purpose: this one builds, scans and tests
-# the image on code pull requests, and on non-PR runs also boots the two-role
-# deploy/compose/compose.yaml bundle against the image it just built instead of
-# compiling Containerfile a second time. Nothing in the PR path contacts a
-# provider — the runtime assertions use the keyless default config and one
-# hermetic REST refusal, and SEEKWRIGHT_LIVE_TESTS is never set.
+# A separate workflow from ci.yml on purpose: on pull requests it runs only
+# when container, deploy, or dependency inputs change (not on pure .ml/.mli,
+# test, doc, or unrelated workflow PRs). On pushes to main touching runtime,
+# container, or deploy paths — and weekly for base-image CVE drift — it also
+# boots the two-role deploy/compose/compose.yaml bundle against the built image.
+# Nothing in the PR path contacts a provider — the runtime assertions use the
+# keyless default config and one hermetic REST refusal, and SEEKWRIGHT_LIVE_TESTS
+# is never set.
 on:
   push:
     branches: [main, ocaml-port]
-    paths-ignore:
-      - "docs/**"
-      - "*.md"
+    paths:
+      - "bin/**"
+      - "lib/**"
+      - "Containerfile"
+      - "Containerfile.dockerignore"
+      - "deploy/**"
+      - "dune-project"
+      - "*.opam"
+      - "*.opam.locked"
+      - ".github/workflows/image.yml"
   pull_request:
-    paths-ignore:
-      - "docs/**"
-      - "*.md"
+    paths:
+      - "Containerfile"
+      - "Containerfile.dockerignore"
+      - "deploy/**"
+      - "dune-project"
+      - "*.opam"
+      - "*.opam.locked"
+      - ".github/workflows/image.yml"
+  schedule:
+    - cron: "0 5 * * 1"
   workflow_dispatch:
 
 concurrency:
