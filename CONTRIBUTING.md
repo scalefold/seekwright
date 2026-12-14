@@ -3,9 +3,9 @@
 seekwright is an MCP server that fronts web-search providers behind one
 normalised `search`/`fetch` surface, with `answer` as its third, opt-in tool.
 Those three surfaces are the contract; the provider set and the config keys are
-not, and may change between 0.x releases. There is no changelog: each change
-lands in the `docs/` page that owns the fact, beside the reasoning it
-rests on.
+not, and may change between 0.x releases. Release notes live in `CHANGELOG.md`
+(maintained automatically by `release-please` from squash-merged PR titles);
+architectural reasoning still lives in the `docs/` page that owns the fact.
 
 Bug reports, provider adapters, documentation corrections and small behaviour
 fixes are all welcome. This file owns the contribution workflow and the review
@@ -143,9 +143,14 @@ the toolchain facts are
 direction is in [`docs/architecture.md`](docs/architecture.md), and
 the gate pins are in [`docs/testing.md`](docs/testing.md).
 
-- **Commit messages** are one lowercase line, area first (`engine: …`,
-  `docs: …`, `test: …`), with a body only when the subject line would drop a
-  constraint a reader of the diff needs.
+- **Commit messages and PR titles** use
+  [Conventional Commits](https://www.conventionalcommits.org/)
+  (`<type>(<optional-scope>): <short imperative summary>`, e.g. `feat:`,
+  `fix:`, `docs:`, `ci:`, `refactor:`, `test:`, `chore:`, with `feat!:` or a
+  `BREAKING CHANGE:` footer for breaking changes). `main` is squash-merged, so
+  the PR title drives `release-please` version bumps and `CHANGELOG.md`. Never
+  bump release versions in feature/fix PRs — `ci.yml`'s `version-guard` blocks
+  drive-by bumps (`docs/distribution.md`).
 
 The selection below covers the conventions that most often catch people:
 

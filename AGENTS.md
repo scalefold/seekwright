@@ -62,7 +62,12 @@ rules.
   `Log.classify_exn` constants, never tracebacks or exception objects.
 - An unset field never serialises as `null`.
 - An unhonourable constraint is reported in the result's `notice`, not dropped.
-- `dune-project` is the one version owner; never spell the release number
-  anywhere else.
+- `dune-project` is the package version owner, and `release-please` owns all
+  release bumps, `CHANGELOG.md`, `v*` tags, and GitHub Releases
+  (`docs/distribution.md`). Never modify `.release-please-manifest.json` or
+  `(version …)` in `dune-project` (or other `x-release-please` version-pinned
+  files) in feature/fix PRs — `ci.yml`'s `version-guard` enforces this. Write
+  PR titles and commits in Conventional Commits format (`feat:`, `fix:`,
+  `feat!:`, `docs:`, `ci:`, `refactor:`, `test:`, `chore:`).
 - A frozen name moves by changing the code, promoting the pin and justifying the
   move in the pull request body.

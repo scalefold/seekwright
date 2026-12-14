@@ -80,14 +80,28 @@ let env_value ~file ~key =
   | [] -> Alcotest.failf "%s has no %s=… entry" file key
   | _ -> Alcotest.failf "%s has more than one %s=… entry" file key
 
+let release_please_manifest_version () =
+  match Yojson.Safe.from_string (read "../.release-please-manifest.json") with
+  | `Assoc fields -> (
+      match List.assoc_opt "." fields with
+      | Some (`String v) -> v
+      | _ -> Alcotest.fail ".release-please-manifest.json has no string \".\" entry")
+  | _ -> Alcotest.fail ".release-please-manifest.json is not a JSON object"
+
 let test_the_version_has_one_owner () =
   let version = dune_project_version () in
   Alcotest.(check string) "the generated module reads dune-project" version Version.package;
+  Alcotest.(check string)
+    ".release-please-manifest.json pins the owner" version (release_please_manifest_version ());
   let caps = read "../mcp-caps.opam" in
   let seekwright = read "../seekwright.opam" in
+  let seekwright_locked = read "../seekwright.opam.locked" in
   Alcotest.(check string)
     "mcp-caps.opam version" (quoted version)
     (manifest_value ~file:"../mcp-caps.opam" ~field:"version");
+  Alcotest.(check string)
+    "mcp-caps.opam.template version" (quoted version)
+    (manifest_value ~file:"../mcp-caps.opam.template" ~field:"version");
   Alcotest.(check string)
     "mcp-caps.opam.locked version" (quoted version)
     (manifest_value ~file:"../mcp-caps.opam.locked" ~field:"version");
@@ -95,8 +109,14 @@ let test_the_version_has_one_owner () =
     "seekwright.opam version" (quoted version)
     (manifest_value ~file:"../seekwright.opam" ~field:"version");
   Alcotest.(check string)
+    "seekwright.opam.template version" (quoted version)
+    (manifest_value ~file:"../seekwright.opam.template" ~field:"version");
+  Alcotest.(check string)
     "seekwright.opam.locked version" (quoted version)
     (manifest_value ~file:"../seekwright.opam.locked" ~field:"version");
+  Test_support.includes "seekwright.opam.locked pins mcp-caps to the owner"
+    ("\"mcp-caps\" {= " ^ quoted version ^ "}")
+    seekwright_locked;
   Test_support.includes "the seekwright manifest carries the owner" (quoted version) seekwright;
   Test_support.includes "the mcp-caps manifest carries the owner" (quoted version) caps;
   Alcotest.(check string)
