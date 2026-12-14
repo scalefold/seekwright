@@ -65,6 +65,21 @@ let manifest_value ~file ~field =
    are the two this release claims. *)
 let quoted value = "\"" ^ value ^ "\""
 
+let env_value ~file ~key =
+  let prefix = key ^ "=" in
+  let matches line =
+    let line = String.trim line in
+    if not (String.starts_with ~prefix line) then None
+    else
+      Some
+        (String.trim
+           (String.sub line (String.length prefix) (String.length line - String.length prefix)))
+  in
+  match List.filter_map matches (String.split_on_char '\n' (read file)) with
+  | [ value ] -> value
+  | [] -> Alcotest.failf "%s has no %s=… entry" file key
+  | _ -> Alcotest.failf "%s has more than one %s=… entry" file key
+
 let test_the_version_has_one_owner () =
   let version = dune_project_version () in
   Alcotest.(check string) "the generated module reads dune-project" version Version.package;
@@ -74,10 +89,26 @@ let test_the_version_has_one_owner () =
     "mcp-caps.opam version" (quoted version)
     (manifest_value ~file:"../mcp-caps.opam" ~field:"version");
   Alcotest.(check string)
+    "mcp-caps.opam.locked version" (quoted version)
+    (manifest_value ~file:"../mcp-caps.opam.locked" ~field:"version");
+  Alcotest.(check string)
     "seekwright.opam version" (quoted version)
     (manifest_value ~file:"../seekwright.opam" ~field:"version");
+  Alcotest.(check string)
+    "seekwright.opam.locked version" (quoted version)
+    (manifest_value ~file:"../seekwright.opam.locked" ~field:"version");
   Test_support.includes "the seekwright manifest carries the owner" (quoted version) seekwright;
-  Test_support.includes "the mcp-caps manifest carries the owner" (quoted version) caps
+  Test_support.includes "the mcp-caps manifest carries the owner" (quoted version) caps;
+  Alcotest.(check string)
+    "deploy/compose/.env.example pins the owner" version
+    (env_value ~file:"../deploy/compose/.env.example" ~key:"SEEKWRIGHT_TAG");
+  let compose = read "../deploy/compose/compose.yaml" in
+  Test_support.includes "deploy/compose/compose.yaml pins the owner"
+    ("${SEEKWRIGHT_TAG:-" ^ version ^ "}")
+    compose;
+  Test_support.includes "docs/reference-config.md pins the owner"
+    ("user_agent = \"seekwright/" ^ version ^ " ")
+    (read "../docs/reference-config.md")
 
 let test_the_user_agent_reads_the_owner () =
   let expected = "seekwright/" ^ Version.package ^ " (+" ^ Version.project_url ^ ")" in
