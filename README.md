@@ -1,54 +1,87 @@
 # seekwright
 
-seekwright is a self-hosted MCP server for web search. An MCP client gets three
-tools — `search`, `fetch` and `answer` — and the server routes them across many
-providers behind one normalised interface, so the caller never learns a vendor's
-request format. Every result and answer source names the provider that served it.
+Self-hosted MCP server for web search. One static binary exposes three tools —
+`search`, `fetch`, and `answer` — across 18 providers (including keyless
+`exa:free`, `parallel:free`, `freeserp`, and self-hosted `searxng`) behind one
+normalised interface, with no account, API key, or config file required to start.
+It decouples web search and page extraction from your LLM provider, so coding
+agents, local models, and scripts share the same predictable routing, explicit
+provider attribution, and $0 defaults.
 
-It ships as one native executable. The image is Alpine, runs as UID 10001, and
-adds only `/usr/local/bin/seekwright`, the libraries it needs and a CA trust
-store — no interpreter, no opam or dune, and no compiler at run time. The
-provider and fetch-fallback inventory is in
-[`docs/egress.md`](docs/egress.md), and the frozen manifest is in
-`tools/surface.expected`.
+## Quick start
 
-## Quick start (Docker)
+### Option A: Local MCP over stdio (recommended for personal use)
+
+Stdio is the safest default for a local coding agent: no open port, no bearer
+token to manage, in-process SSRF protection, and nothing written to disk.
+
+**Native binary** (Linux `x86_64` static, macOS `arm64` from [GitHub Releases](https://github.com/scalefold/seekwright/releases)):
+
+```json
+{
+  "mcpServers": {
+    "seekwright": {
+      "command": "seekwright"
+    }
+  }
+}
+```
+
+**Or containerised stdio** (adds read-only rootfs and Linux capability drop):
+
+```json
+{
+  "mcpServers": {
+    "seekwright": {
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges:true",
+        "ghcr.io/scalefold/seekwright:latest"
+      ]
+    }
+  }
+}
+```
+
+With no config file, `seekwright` starts on the keyless providers (`exa:free`,
+`parallel:free`, `freeserp`). Verify locally with `seekwright --check`.
+
+### Option B: HTTP server (shared, remote, or behind a proxy/gateway)
 
 ```bash
-VERSION="$(dune build version.txt >/dev/null; cat _build/default/version.txt)"
-docker build -f Containerfile --build-arg SEEKWRIGHT_VERSION="$VERSION" \
-  -t seekwright:dev .
-docker run --rm -p 127.0.0.1:8000:8000 seekwright:dev --http --host 0.0.0.0
+docker run -d --name seekwright -p 127.0.0.1:8000:8000 \
+  -e SEEKWRIGHT_API_KEY="change-me" \
+  ghcr.io/scalefold/seekwright:latest --http --host 0.0.0.0
+
 curl -s http://127.0.0.1:8000/healthz
 ```
 
-With no config file it starts on the keyless providers (`exa:free`,
-`parallel:free`, `freeserp`) and needs no account, key or card. `GET /healthz`
-answers `{"status":"ok","providers":[...],"uptime_s":...}`.
+(With the native binary: `SEEKWRIGHT_API_KEY="change-me" seekwright --http`.)
 
-`--host 0.0.0.0` is needed inside the container: the default bind is loopback,
-and a published port cannot reach the container's own loopback. See
-[`docs/container.md`](docs/container.md) for mounts, secrets,
-scanning and read-only operation.
+- Exposes streamable HTTP MCP at `/mcp` and REST at `POST /api/v1/{search,fetch,answer}`.
+- Every route except `GET /healthz` requires `Authorization: Bearer <token>` by
+  default (set `SEEKWRIGHT_API_KEY`, omit it for an ephemeral token printed once
+  to stderr, or pass `--no-auth` behind a trusted proxy/gateway such as LiteLLM).
+- When mixing paid provider keys with `fetch` on a shared host, split into the
+  two-role Compose stack (`deploy/compose/`); see [`docs/deploying.md`](docs/deploying.md).
 
 ## The three tools
 
 | Tool | What it does |
 | --- | --- |
-| `search` | One query to one provider, normalised results. `mode="free"` keeps the route on providers that cannot bill. The MCP text block numbers the results `[n]` so a model can cite positions; `structuredContent` stays the full JSON. |
-| `fetch` | A URL in, extracted text out. Reads HTML, plain text, JSON and CSV; PDFs are a named refusal. `offset`, `query`, `path` and `structure` read a long page different ways. |
-| `answer` | A server-built retrieval plan, one model call, and citations validated against pages the server retrieved. Off until `[agent] enabled = true`. |
+| `search` | One query to one provider, normalised results with provider attribution. `mode="free"` restricts to providers that cannot bill. |
+| `fetch` | Extracts readable text from a URL (HTML, plain text, JSON, CSV; PDFs are refused). Supports `query`, `path`, `offset`, and `structure=true`. |
+| `answer` | Fixed retrieval plan, one model call, and citations validated against fetched pages. Disabled until `[agent] enabled = true`. |
 
-The tools are MCP over stdio or streamable HTTP at `/mcp`, and also REST at
-`POST /api/v1/search`, `/api/v1/fetch` and `/api/v1/answer`.
+## Add providers or keys
 
-## Configure
-
-Config file: `$SEEKWRIGHT_CONFIG`, otherwise `~/.config/seekwright/config.toml`.
-Keys come only from `SEEKWRIGHT_*_API_KEY` environment variables, named for the
-backend (for example `SEEKWRIGHT_EXA_API_KEY` for `exa`). Keyless names such as
-`exa:free` never read a key; an enabled keyed provider with no key is a startup
-error.
+Config path: `$SEEKWRIGHT_CONFIG` or `~/.config/seekwright/config.toml`.
+API keys come only from `SEEKWRIGHT_<BACKEND>_API_KEY` environment variables
+(for example `SEEKWRIGHT_EXA_API_KEY`, `SEEKWRIGHT_SERPER_API_KEY`) — never in
+TOML.
 
 ```toml
 default_provider = "exa:free"
@@ -60,78 +93,45 @@ enabled = true
 enabled = true
 ```
 
-Enabling nothing resolves to the same three keyless names. In HTTP mode, every
-route except `GET /healthz` requires `Authorization: Bearer <token>` by default:
-set `SEEKWRIGHT_API_KEY` to pin the token, let `--http` generate an ephemeral
-token (printed once to stderr), or pass `--no-auth` behind a trusted proxy. The
-full key list, flag combinations and exit codes are in
-[`docs/configuration.md`](docs/configuration.md).
+Full config reference, provider list, and exit codes: [`docs/configuration.md`](docs/configuration.md).
 
-## Everyday commands
+## CLI & agent skills
 
-```bash
-seekwright                         # stdio MCP (the default transport)
-seekwright --http --port 8000      # streamable HTTP at /mcp on 127.0.0.1:8000
-seekwright --check                 # validate the config and probe providers that have a probe
-seekwright --check --live          # also run one real search per ready provider; billed names cost money
-seekwright search "OCaml 5.3 released" --provider exa:free --json
-seekwright fetch https://example.com --query "status code"
-seekwright answer "what changed in Dune 3.21" --depth brief   # agent mode and a key required
-```
-
-The `search`, `fetch` and `answer` verbs call a running deployment at
-`http://127.0.0.1:8000`; use `--server` for another address. There is no
-`--help` or `--version`: an unknown flag or verb exits 2.
-
-## Run from source
-
-OCaml 5.3.0, dune ≥ 3.11, and the packages the two `.opam` manifests declare.
-`libgmp-dev` is required by zarith through `tls`.
-
-```bash
-opam install . --deps-only --with-test --with-doc -y
-dune build @install
-_build/install/default/bin/seekwright --check
-```
+- **Built-in CLI** (talks to a running `--http` server using `SEEKWRIGHT_API_KEY` if set):
+  ```bash
+  seekwright --check
+  seekwright search "OCaml 5.3 released" --provider exa:free
+  seekwright fetch https://example.com --query "status code"
+  ```
+- **Agent skills** (for shell-only agents or remote servers without MCP):
+  [`skills/seekwright/`](skills/seekwright/SKILL.md) ships a zero-dependency
+  Python CLI (`skills/seekwright/scripts/seekwright.py`), and
+  [`skills/seekwright-deploy/`](skills/seekwright-deploy/SKILL.md) guides setup.
 
 ## What it will not do
 
-- **No accounts or per-caller identity.** One optional shared bearer token can
-  guard the listener; there are no users, quotas or tenancy.
-- **No search cache or query corpus.** Every search reaches a provider. A fetch
-  page cache and an extraction corpus are opt-in and local.
-- **No guessed routing.** The caller names a provider or inherits a configured
-  default and fallback; the query is never classified to pick one.
-- **No silent billable escalation.** Routing never climbs to a provider the
-  caller did not allow.
-- **No PDF text.** `fetch` reads HTML, plain text, JSON and CSV; PDFs are a
-  named refusal.
-- **No outbound proxy inside the process.** Egress is the operator's network
-  boundary; see [`docs/egress.md`](docs/egress.md).
+- **No accounts or per-caller quotas** — one optional shared bearer token guards HTTP.
+- **No search cache or query corpus** — every search reaches a provider; `fetch` cache/capture is opt-in and local.
+- **No silent billable escalation or guessed routing** — callers pick a provider or inherit an explicit default.
+- **No PDF text** — `fetch` refuses PDFs explicitly.
+- **No in-process outbound proxy** — egress is enforced at the network boundary ([`docs/egress.md`](docs/egress.md)).
 
-## Privacy
+By default the process writes nothing to disk; see [`docs/privacy.md`](docs/privacy.md).
 
-By default the process writes nothing to disk. Three opt-in keys write:
-`[dashboard] history_path` (append-only usage journal), `[fetch] cache_dir`
-(page cache) and `[fetch] capture_dir` (extraction corpus). Query text is sent
-only to the provider that answers, and to stderr only when
-`[logging] log_queries` is set. Provider keys go only to their own endpoint.
-Details are in [`docs/privacy.md`](docs/privacy.md).
-
-## Where to read more
+## Docs
 
 | Page | Covers |
 | --- | --- |
-| [`docs/vision.md`](docs/vision.md) | Product scope, precedence and non-goals |
-| [`docs/configuration.md`](docs/configuration.md) | Config sections and keys, environment variables, flags, exit codes |
-| [`docs/container.md`](docs/container.md) | Building and running the image, mounts, user, healthcheck, scanning |
-| [`docs/distribution.md`](docs/distribution.md) | Release artifacts, native binaries, channels and how releases are cut |
-| [`docs/egress.md`](docs/egress.md) | Outbound endpoints, provider by provider, and the no-proxy stance |
-| [`docs/privacy.md`](docs/privacy.md) | Stored data, backups, wiping, dashboard and metrics routes |
-| [`docs/deploying.md`](docs/deploying.md) | The two-role deployment and its secrets checklist |
-| [`docs/live-tests.md`](docs/live-tests.md) | Running the live harness and what it has covered |
-| [`docs/testing.md`](docs/testing.md) | The hermetic suite, goldens and property tests |
+| [`docs/deploying.md`](docs/deploying.md) | Stdio, single-container HTTP (proxy/gateway), and hardened two-role Compose |
+| [`docs/configuration.md`](docs/configuration.md) | Config sections, env vars, flags, and exit codes |
+| [`docs/distribution.md`](docs/distribution.md) | Pre-built binaries, container image, and release process |
+| [`docs/container.md`](docs/container.md) | Building the image from source, mounts, secrets, read-only rootfs |
+| [`docs/egress.md`](docs/egress.md) | Outbound provider endpoints and network-layer egress policy |
+| [`docs/privacy.md`](docs/privacy.md) | Disk writes, logs, metrics, and wiping |
+| [`docs/vision.md`](docs/vision.md) | Product scope, precedence, and non-goals |
+| [`docs/testing.md`](docs/testing.md) | Hermetic test suite, goldens, and property tests |
+| [`docs/live-tests.md`](docs/live-tests.md) | Running the live provider harness |
 
-Contributions and the local gate are described in
-[`CONTRIBUTING.md`](CONTRIBUTING.md). The project is Apache-2.0 licensed
-([`LICENSE`](LICENSE)).
+Building from source and contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Frozen tool/config manifest: [`tools/surface.expected`](tools/surface.expected).
+Licensed under Apache-2.0 ([`LICENSE`](LICENSE)).

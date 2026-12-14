@@ -1,4 +1,71 @@
-# Deploying the two roles
+# Deploying seekwright
+
+Pick the smallest shape that fits how you run it:
+
+| Shape | When to use it |
+| --- | --- |
+| **Local stdio** | One user on a laptop or devbox with an MCP client. No open port, no bearer token. |
+| **Single-container HTTP** | Shared/remote MCP or REST listener, or running behind a proxy/gateway (e.g. LiteLLM, Caddy, Traefik, Kubernetes). |
+| **Two-role Compose (`deploy/compose/`)** | Mixing paid provider API keys with `fetch` on a shared host and wanting credential/network isolation between them. |
+
+---
+
+## 1. Local stdio (recommended for personal use)
+
+`seekwright` defaults to stdio MCP when `--http` is omitted. Running the native
+binary directly is safe for personal use (memory-safe OCaml, in-process
+`Policy_net` SSRF vetting, no subprocesses, zero disk writes by default). If you
+want OS-level isolation on top, run stdio inside Docker:
+
+```bash
+docker run -i --rm \
+  --read-only \
+  --cap-drop=ALL \
+  --security-opt=no-new-privileges:true \
+  -v ~/.config/seekwright/config.toml:/etc/seekwright/config.toml:ro \
+  -e SEEKWRIGHT_EXA_API_KEY \
+  ghcr.io/scalefold/seekwright:latest
+```
+
+Omit `-v` and `-e` to run keyless on `exa:free`, `parallel:free`, and `freeserp`.
+
+---
+
+## 2. Single-container HTTP (standalone or behind a proxy/gateway)
+
+```bash
+docker run -d --name seekwright \
+  --restart unless-stopped \
+  --read-only \
+  --cap-drop=ALL \
+  --security-opt=no-new-privileges:true \
+  -p 127.0.0.1:8000:8000 \
+  -e SEEKWRIGHT_API_KEY="replace-with-strong-token" \
+  ghcr.io/scalefold/seekwright:latest \
+  --http --host 0.0.0.0
+```
+
+Key flags when running behind a reverse proxy, gateway (such as LiteLLM), or
+orchestrator (such as Kubernetes):
+
+- **Bind address:** `--host 0.0.0.0` is required inside a container (the default
+  is loopback). Publish only on `127.0.0.1` or a private interface unless you
+  intend to expose it.
+- **Auth:** Every route except `GET /healthz` requires
+  `Authorization: Bearer <token>` by default. Set `SEEKWRIGHT_API_KEY` to pin a
+  shared token across restarts; omit it to generate an ephemeral key printed
+  once to stderr; or pass `--no-auth` when a trusted proxy/mesh terminates auth
+  in front of the container (logs `http.auth_disabled`).
+- **Host header allowlist:** Pass `--allowed-host <host:port>` (or `<host>:*`)
+  for each Host header your proxy or clients send, or requests will receive
+  `421 Invalid Host header`. `GET /healthz` is exempt for readiness/liveness
+  probes.
+- **Config & keys:** Bind-mount your TOML at `/etc/seekwright/config.toml` and
+  pass provider keys via `SEEKWRIGHT_<BACKEND>_API_KEY` environment variables.
+
+---
+
+## 3. Hardened two-role deployment (`deploy/compose/`)
 
 The two configs below split one installation in half so that neither half holds
 the other's secret: the search role dials only the providers you named, and the
@@ -38,45 +105,45 @@ permitted_providers = []
 enabled = true
 ```
 
-## Running the bundle
+### Running the Compose bundle
 
-`deploy/compose/` is those two roles as a unit set: both run
-`ghcr.io/scalefold/seekwright:${SEEKWRIGHT_TAG:-0.2.0-rc4}`, the same image built
-from `Containerfile`. Each sits on its own ordinary bridge network with
-outbound NAT and no route to the other, publishing
-`${SEEKWRIGHT_PUBLISH:-127.0.0.1}:8000` for search and `:8001` for fetch, both
-onto the container's 8000. Egress is direct: no proxy sits in the bundle, the
-binary reads no proxy variables, and the sink deny list and the
-lenient-versus-strict `fetch` choice are not enforced there. Those belong to the
-host firewall or nftables ruleset, fed from `deploy/compose/generated/`; the
-reference ACLs for a network-layer proxy are in `deploy/compose/squid/`. What
-the process still enforces is `Policy_net`'s address vetting,
-`permitted_providers`, the `[fetch] enabled` gate, and `Fetcher.validate_url`'s
-http(s)-only scheme with its refusal of credentials in the URL.
+`deploy/compose/compose.yaml` runs both roles from the same image
+(`ghcr.io/scalefold/seekwright`, built from `Containerfile`). Each sits on its
+own bridge network with outbound NAT and no route to the other, publishing
+`${SEEKWRIGHT_PUBLISH:-127.0.0.1}:8000` for search and `:8001` for fetch:
 
-Both roles enforce HTTP bearer authentication by default. Set `SEEKWRIGHT_API_KEY`
-in the role's secret environment (never in the TOML block above) to pin a shared
-token across restarts; if unset, `--http` generates an ephemeral key and prints it
-once to stderr. Pass `--no-auth` explicitly if a trusted reverse proxy or mesh
-terminates authentication in front of the container (which logs
-`http.auth_disabled`). The token is shared by every client — it does not create
-per-caller identity or a quota.
+```bash
+cd deploy/compose
+cp search.env.example search.env          # optional: add provider API keys (search role only)
+export SEEKWRIGHT_API_KEY="replace-me"    # or put in deploy/compose/.env so both roles share one token
+docker compose pull                       # or: docker compose up -d --build
+docker compose up -d
+```
 
-One trap the compose lane found: the `ghcr.io` packages the publishing workflow
-creates are private until the repository's package visibility is set to Public.
-The workflow's own smoke passes because it pulls with the token it pushed with,
-while an unauthenticated `docker compose pull` fails. Either `docker login
-ghcr.io` first and pull with that credential, or flip the package to public in
-the repository's package settings.
+- **Direct egress:** No proxy sits in the bundle and the binary reads no
+  `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY` variables. Host-level firewall or
+  nftables rules can consume `deploy/compose/generated/` (`search-allow.txt`,
+  `fetch-allow.txt`, `fetch-deny.txt`); reference Squid ACLs are in
+  `deploy/compose/squid/`. In-process, `Policy_net` still blocks private and
+  link-local addresses, `permitted_providers` caps dispatch, `[fetch] enabled`
+  gates fetching, and `Fetcher.validate_url` enforces `http(s)` with no URL
+  credentials.
+- **Auth:** Set `SEEKWRIGHT_API_KEY` in the shell or `deploy/compose/.env` so
+  both roles (and any enabled observability profile) share one pinned token.
+  Without it, each container generates an ephemeral token printed once to stderr.
+- **GHCR visibility note:** Newly published `ghcr.io` packages are private until
+  flipped to Public in repository package settings; run `docker login ghcr.io`
+  if `docker compose pull` returns unauthorized.
 
-## Optional observability profiles
+### Optional observability profiles
 
-Both browser-facing observability stacks are separate from the `seekwright` binary
-and disabled by default in `deploy/compose/compose.yaml`:
+Both browser-facing observability stacks are separate from the `seekwright`
+binary and disabled by default in `deploy/compose/compose.yaml`:
 
-- **Prometheus + Grafana (`--profile monitoring`)**: scrapes `GET /metrics` using
-  `deploy/grafana/prometheus.yml` and provisions `deploy/grafana/seekwright-dashboard.json`
-  on `127.0.0.1:3000` (Grafana) and `127.0.0.1:9090` (Prometheus).
+- **Prometheus + Grafana (`--profile monitoring`)**: scrapes `GET /metrics`
+  using `deploy/grafana/prometheus.yml` and provisions
+  `deploy/grafana/seekwright-dashboard.json` on `127.0.0.1:3000` (Grafana) and
+  `127.0.0.1:9090` (Prometheus).
 - **Standalone companion UI (`--profile ui`)**: runs `deploy/dashboard/` on
   `127.0.0.1:8080`, proxying `GET /dashboard/data` server-side with
   `SEEKWRIGHT_API_KEY` and strict CSP/security headers (no Prometheus required).
