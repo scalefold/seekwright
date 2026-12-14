@@ -105,11 +105,6 @@ Highest first. When two collide, the earlier line wins.
 - **2026-10-27** — written. Precedence settled by the maintainer: explicit caller input
   first, coverage over surface stability, one-operator operability over multi-user, and a
   priced router as a future possibility rather than a refusal.
-- **2026-11-16** — pointers retargeted after the reference implementation left the tree:
-  one dune workspace with one implementation, so the mechanism is the module map, the open
-  work was the planning directory, the frozen surface is a printed golden, and the first run is a built
-  image rather than a package-manager checkout. No goal, precedence line or non-goal
-  changed; the artifact did.
 - **2026-12-05** — the listener gained one optional shared bearer token
   (`SEEKWRIGHT_API_KEY`). The non-goal still forbids accounts, per-caller identity and
   quotas; a single operator-wide credential is not an account system, and `GET /healthz`

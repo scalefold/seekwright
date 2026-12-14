@@ -36,3 +36,6 @@ docs/internal/
 
 # ocaml-port branch: the project skill is committed; the rest of .agents/ stays ignored
 !.agents/skills/
+
+# Generated static site output (built by site/build.py)
+site/dist/

@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>fetch — seekwright</title>
+  <meta name="description" content="SSRF-checked URL extraction for agents. Read HTML, JSON, JSONL, CSV, Markdown, and plain text with structure inspection and path slicing." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script>
+    (() => {
+      const t = localStorage.getItem("sw-theme");
+      if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="scalefold seekwright">
+        <svg class="brand-mark" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <path d="M2 5.5L9 2L16 5.5V12.5L9 16L2 12.5V5.5Z" stroke="currentColor" stroke-width="1.35" />
+          <path d="M2 5.5L9 9L16 5.5M9 9V16" stroke="currentColor" stroke-width="1.35" />
+        </svg>
+        <span class="brand-org">scalefold</span>
+        <span class="brand-slash">/</span>
+        <span class="brand-name">seekwright</span>
+        <span class="brand-ver">0.2</span>
+      </a>
+
+      <nav class="nav" aria-label="Primary">
+        <a href="/search/">Search</a>
+        <a class="nav-active" href="/fetch/">Fetch</a>
+        <a href="/docs/">Docs</a>
+        <a href="https://github.com/scalefold/seekwright/releases" target="_blank" rel="noreferrer">Releases</a>
+        <a class="nav-cta" href="https://github.com/scalefold/seekwright" target="_blank" rel="noreferrer">GitHub ↗</a>
+        <button class="search-trigger" id="search-trigger" type="button" aria-label="Search docs">
+          <span>Search</span><kbd>⌘K</kbd>
+        </button>
+        <button class="theme-btn" id="theme-toggle" type="button" aria-label="Theme: system" title="Theme: system (click to switch)">◐</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="editorial-page">
+    <header class="editorial-hero">
+      <div class="editorial-kicker">
+        <span class="tool-badge">fetch</span>
+        <span>Tool overview</span>
+      </div>
+      <h1>Fetch a URL without blowing<br />your context window.</h1>
+      <p class="editorial-lead">
+        Giving an agent raw <code>curl</code> dumps megabytes of nav chrome into context and opens an SSRF hole
+        into your internal network. <code>seekwright</code>'s <code>fetch</code> tool extracts structured content
+        behind compile-time capability bounds and <code>Policy_net</code> egress checks.
+      </p>
+    </header>
+
+    <section class="editorial-band">
+      <div class="editorial-two-col">
+        <div class="editorial-copy">
+          <h2>Pull only the part you need</h2>
+          <p>
+            Do not pull a whole page when one section answers the question. Inspect the outline first with
+            <code>structure=true</code>, slice a JSON field or table range with <code>path</code>, match passages
+            with <code>query</code>, or page forward with <code>offset</code>.
+          </p>
+        </div>
+
+        <div class="code-card">
+          <div class="code-card-head">
+            <span class="code-filename">Targeted fetch examples</span>
+            <button class="copy-btn code-copy-btn" type="button">Copy</button>
+          </div>
+          <pre class="code-body"><code># Inspect headings or JSON/CSV shape first
+seekwright fetch https://ocaml.org/docs --structure
+
+# Pull only passages matching a topic
+seekwright fetch https://ocaml.org/docs --match "effects"
+
+# Slice a JSON API response by path
+seekwright fetch https://api.github.com/repos/scalefold/seekwright \
+  --path "license.spdx_id"</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="editorial-band">
+      <div class="editorial-two-col">
+        <div class="editorial-copy">
+          <h2>Supported formats</h2>
+          <p>
+            Extraction runs in bounded worker domains inside the static OCaml binary. No headless Chromium
+            container is required. Each content type is parsed according to its format instead of flattened into
+            raw text.
+          </p>
+        </div>
+
+        <div class="editorial-panel">
+          <div class="panel-label">Content families</div>
+          <div class="tier-row">
+            <span class="tier-name">HTML &amp; XHTML</span>
+            <span class="tier-val">Readable text, headings, links, <code>query</code> &amp; <code>structure</code></span>
+          </div>
+          <div class="tier-row">
+            <span class="tier-name">JSON &amp; JSONL</span>
+            <span class="tier-val"><code>application/json</code>, <code>*+json</code>, <code>ndjson</code> with <code>path</code> slicing</span>
+          </div>
+          <div class="tier-row">
+            <span class="tier-name">CSV &amp; TSV</span>
+            <span class="tier-val">Row-aware table inspection and slicing</span>
+          </div>
+          <div class="tier-row">
+            <span class="tier-name">Text, Markdown &amp; XML</span>
+            <span class="tier-val">Decoded pass-through with <code>query</code> and <code>offset</code></span>
+          </div>
+          <div class="tier-row tier-muted">
+            <span class="tier-name">PDF</span>
+            <span class="tier-val">Coming soon</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="editorial-band">
+      <div class="editorial-two-col">
+        <div class="editorial-copy">
+          <h2>SSRF checks and capability bounds</h2>
+          <p>
+            Every fetch resolves through <code>Policy_net</code>, rejecting loopback, link-local, private-network,
+            and cloud metadata IPs before opening a socket. In OCaml, the <code>fetch</code> tool only holds the
+            abstract <code>mcp-caps</code> grant it declares, never a raw socket.
+          </p>
+          <p>
+            For shared deployments, the two-role Docker Compose stack splits the inbound HTTP proxy from the
+            outbound egress runner onto separate network segments.
+          </p>
+        </div>
+
+        <div class="editorial-panel">
+          <div class="panel-label">Boundary guarantees</div>
+          <div class="tier-row">
+            <span class="tier-name">SSRF defense</span>
+            <span class="tier-val"><code>Policy_net</code> blocks private &amp; metadata ranges</span>
+          </div>
+          <div class="tier-row">
+            <span class="tier-name">Authority</span>
+            <span class="tier-val">Compile-time <code>mcp-caps</code> grants in <code>lib/factory/</code></span>
+          </div>
+          <div class="tier-row">
+            <span class="tier-name">Disk state</span>
+            <span class="tier-val">Zero disk writes by default (no hidden cache)</span>
+          </div>
+          <div class="tier-row">
+            <span class="tier-name">Isolation</span>
+            <span class="tier-val">Optional two-role proxy / egress Compose stack</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <nav class="editorial-footer-nav" aria-label="Next steps">
+      <a class="pager-card" href="/search/">
+        <span class="pager-dir">← Previous tool</span>
+        <span class="pager-title">search — 18 providers, $0 defaults</span>
+      </a>
+      <a class="pager-card pager-next" href="/docs/deploying/">
+        <span class="pager-dir">Next →</span>
+        <span class="pager-title">Deploying &amp; two-role isolation</span>
+      </a>
+    </nav>
+  </main>
+
+  <div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+    <div class="search-modal">
+      <div class="search-input-wrap">
+        <input class="search-input" id="search-input" type="search" placeholder="Search documentation..." autocomplete="off" />
+      </div>
+      <div class="search-results" id="search-results"></div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-left">
+        <span class="footer-org">scalefold</span>
+        <span class="footer-dot">·</span>
+        <span>seekwright</span>
+        <span class="footer-dot">·</span>
+        <span>Apache-2.0</span>
+      </div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/search/">Search</a>
+        <a href="/docs/">Docs</a>
+        <a href="https://github.com/scalefold/seekwright" target="_blank" rel="noreferrer">GitHub ↗</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/docs.js"></script>
+</body>
+</html>

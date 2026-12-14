@@ -6,11 +6,10 @@ One dune workspace holds two packages: `mcp-caps` (the capability layer) and
 `seekwright.cli`, with `seekwright.text` and `seekwright.wire` as the
 stdlib-only floor both big libraries link, and `seekwright.time` under
 `seekwright`, its adapters and the CLI. A factory that builds adapters
-cannot live in
-`lib/`; it would close the cycle. `mcp-caps` never depends back on `seekwright`,
+cannot live in `lib/`; it would close the cycle. `mcp-caps` never depends back on `seekwright`,
 which is what keeps dropping the layer a `seekwright`-side change.
 
-The table is the map an agent needs before changing code. Each row names the
+This table is the module map to consult before changing code. Each row names the
 owner of the behaviour, not a complete inventory of its files.
 
 |Path|Role|
@@ -28,7 +27,7 @@ owner of the behaviour, not a complete inventory of its files.
 |`lib/fetch/`|package `seekwright.fetch`: `fetcher` behind the SSRF-validated `Net` grant, `remote_target`, `extractor` (the backend contract and the shared plumbing) + `extract_stdlib` (the one backend this build can construct), `extract_pool` (bounded worker domains), `fallback` + the five `fallback_*` readers, `jsondoc`, `tabledoc`, `page_cache`, `capture` (the opt-in corpus of what the local reader read)|
 |`lib/factory/`|package `seekwright.factory`: the `Factory` façade (`build_providers`, `build_fetch_stack`, `build_app`, `grant_of_endpoint`) whose signature is `include module type of` over `providers_build`, `verdict`, `fetch_stack`, `app` — those four own their own types and contracts, and the façade re-types nothing; `grants` is the one sealed module and `grants.ml` the single funnel every served grant goes through; `Registry.rows` is one declarative row per name — endpoint, credential, cost model, live status|
 |`lib/agent.ml`|agent mode: the fixed retrieval plan and **exactly one** model call; the model writes prose, never drives retrieval|
-|`lib/server.ml`|the audit surface (`Server.registry`: one `Registry.add` per tool with its grant named), the three tools, both transports, `/healthz`, the dashboard, the REST projection, the Host allowlist (re-applied per request on a keep-alive `/mcp` connection, since `mcp-kit` owns `Origin` only), and the drain|
+|`lib/server.ml`|the audit surface (`Server.registry`: one `Registry.add` per tool with its grant named), the three tools, both transports, `/healthz`, the JSON metrics endpoints (`/dashboard/data`, `/dashboard/metrics`), the REST projection, the Host allowlist (re-applied per request on a keep-alive `/mcp` connection, since `mcp-kit` owns `Origin` only), and the drain|
 |`lib/cli/`|package `seekwright.cli` (`Cli_flags`, `Cli_check`, `Cli_client`, `Cli_extract`, `Cli_metrics`, `Cli_serve`): the decisions and reports, each taking its input and its network as arguments — no module here writes a stream or calls `exit`|
 |`lib/log.ml`, `lib/prompts.ml`, `lib/http_head.ml`, `lib/version.ml`|dotted event names on stderr; the embedded model-facing prose; the request/response byte ceilings; the generated version module|
 |`bin/main.ml`|flag parsing, the CLI dial grant opened for `--server`, the `Factory.build_app` call, `Server.mcp_server`, transport dispatch, and exit status; its `dune` also carries the stdio smoke and the `--check` report pins|
@@ -37,10 +36,10 @@ owner of the behaviour, not a complete inventory of its files.
 |`tools/`|tree-reading instruments: `surface.ml` (the frozen manifest), `resources.ml` (the prose pins), `egress_lists.ml` (the deployment's host lists), `extract_bench/` (the extraction corpus bench and its digests)|
 |`docs/`|the operator's pages; every page describes this tree only|
 |`deploy/compose/`|the two-role unit set: `compose.yaml`, one config per role, the egress inputs under `egress/`, the rendered lists under `generated/`, reference Squid ACLs under `squid/`|
-|`examples/`|four runnable servers, the layer's own audit surface: `echo.ml` (mcp-kit with no capability code, the plan's fallback path), `caps_echo.ml` (the same tool registered through `mcp-caps`, no power), `read_source.ml` (a filesystem grant), `gated_search.ml` (a network grant)|
+|`examples/`|four runnable servers, the layer's own audit surface: `echo.ml` (mcp-kit directly with no capability layer), `caps_echo.ml` (the same tool registered through `mcp-caps`, no power), `read_source.ml` (a filesystem grant), `gated_search.ml` (a network grant)|
 |`skills/`|the operator-facing agent skills (`seekwright`, `seekwright-deploy`); the engineering skills are under `.agents/skills/`|
 
 The capability boundary is the audit surface. A grant has no constructor outside
 `mcp-caps`'s policy functions, so a test cannot hand-wire an I/O-capable app; it
-builds the app through the factory and injects at the seam instead. `lib/caps/README.md`
+builds the app through the factory and injects at the seam instead. [`lib/caps/README.md`](../lib/caps/README.md)
 owns that contract, and `test/should_not_compile/` pins the refusals.

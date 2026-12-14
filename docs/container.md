@@ -1,9 +1,7 @@
-# The OCaml image
+# Container contract
 
-One `Containerfile`, one image, one binary. The operational conventions
-are unchanged — UID 10001, `SEEKWRIGHT_CONFIG`, a busybox `HEALTHCHECK` on
-`/healthz` — so a bind mount and probe config written for an earlier deployment
-still fit.
+One `Containerfile`, one image, one binary. The container runs as UID/GID `10001`,
+reads `SEEKWRIGHT_CONFIG`, and defines a busybox `HEALTHCHECK` on `/healthz`.
 
 ## Building it
 
@@ -22,8 +20,8 @@ more than usual: the context this build needs is `lib/`, `bin/`, the two `.opam`
 manifests with their locks, and the dune files; everything else stays out of it.
 The suites (`test/`, `live/`), the repo instruments (`tools/`) and every
 prose tree are excluded, so nothing test-only can reach a published image.
-The context this build sends is **18 kB** (measured:
-`transferring context: 18.39kB`), against the checkout's full size.
+The build context is ~18 kB, containing only `lib/`, `bin/`, the dune files, and
+the two `.opam` manifests with their locks.
 
 podman needs the flag spelled out: its default ignore file is `.containerignore`,
 which this repository does not carry, so nothing else would keep the test trees
@@ -40,12 +38,12 @@ podman build --format docker -f Containerfile \
 
 ## What the build does, and why each part is there
 
-**Base: `alpine:3.22`, both stages.** The scan gate refuses CRITICAL/HIGH with
-`--ignore-unfixed=false`, and the Debian `trixie-slim` base measured several HIGH
-findings with no fix released (util-linux, zlib, perl). `alpine:3.22` measured
-zero at that severity. The builder is Alpine too, not a Debian compiler image:
-the executable is musl-linked, so a glibc builder would produce a binary this
-runtime cannot `exec`.
+**Base: `alpine:3.22` (both stages).** The scan gate fails on `CRITICAL` and
+`HIGH` findings with `--ignore-unfixed=false`; Debian `trixie-slim` carried
+unfixed `HIGH` CVEs (`util-linux`, `zlib`, `perl`), whereas `alpine:3.22` scanned
+clean at that severity. Both stages use Alpine because the executable is
+musl-linked, so a glibc builder would produce a binary this runtime cannot
+`exec`.
 
 **Dependencies come from the committed lock files.** `seekwright.opam.locked` and
 `mcp-caps.opam.locked` are installed with `opam install --deps-only --locked`,
@@ -53,9 +51,9 @@ against the opam-repository snapshot they were resolved against
 (`SEEKWRIGHT_OPAM_REPOSITORY`, pinned to a commit in the URL). One row is
 rewritten, and the rewrite is guarded:
 
-- The locks were exported from this host's `default` switch, which opam created
-  from the distribution compiler, so they pin `ocaml-system 5.3.0`. A container
-  builds its own musl compiler, which opam calls `ocaml-base-compiler`.
+- The lock files were exported from a host switch using the distribution
+  compiler, so they pin `ocaml-system 5.3.0`. A container builds its own musl
+  compiler, which opam names `ocaml-base-compiler`.
 - The build therefore rewrites that one row, refuses if the row is not there to
   rewrite, and then rewrites it *back* and `cmp`s against the committed file. If a
   future lock drifts, or the `sed` stops matching, the build fails instead of
@@ -87,9 +85,9 @@ the number anywhere else; a bump lands on `dune-project` plus the regenerated
 | Runtime packages | `ca-certificates` (the trust store `ca-certs` reads) and nothing else: the binary is statically linked against musl and `libgmp.a`, so neither `gmp` nor `liburing` is needed at runtime |
 | Binaries | `/usr/local/bin/seekwright` only. No `seekwright-live`, no sources, no tests, no compiler, no opam, no dune |
 | Binary linking | Stripped static musl ELF (`dune build --profile=static`); `readelf -d` reports no `NEEDED` shared libraries |
-| Image size | **37,293,789 bytes unpacked** at 0.1.1 (8.97 MB base + 1.7 MB apk + 16.6 MB binary layer), **9,961,989 bytes** as `docker save \| gzip -1`; 0.2.0's runtime stage adds the `apk upgrade` the scan gate needs, so re-measure with `docker image inspect -f '{{.Size}}'` rather than quoting these |
+| Image size | Minimal Alpine base + `ca-certificates` + stripped static musl binary (inspect with `docker image inspect -f '{{.Size}}' <image>`) |
 | User | `seekwright`, uid and gid **10001**, group made explicitly: busybox `adduser -S` alone puts a system user in `nogroup` |
-| Working directory | `/var/lib/seekwright`, `0755`, owned `10001:10001` — the mount point for the two opt-in writers |
+| Working directory | `/var/lib/seekwright`, `0755`, owned `10001:10001` — the mount point for opt-in writers |
 | Environment | `SEEKWRIGHT_CONFIG=/etc/seekwright/config.toml`; `/etc/seekwright` itself is **not** in the image |
 | `ENTRYPOINT` | `["seekwright"]` — arguments go straight to the server |
 | `HEALTHCHECK` | busybox `wget -q -O /dev/null http://127.0.0.1:8000/healthz` |
@@ -150,8 +148,8 @@ curl -s -X POST http://127.0.0.1:8000/api/v1/search \
 ```
 
 Stdio works the same way: `docker run -i --rm seekwright-ocaml:dev` speaks MCP on
-stdin/stdout with the keyless defaults, and EOF closes it. The startup line above
-is the only thing it writes to stderr; stdout stays the JSON-RPC channel.
+stdin/stdout with the keyless defaults, and EOF closes it. Logs go to stderr
+only; stdout stays the JSON-RPC channel.
 
 `SIGTERM` drains: `docker stop` on a running server logs `INFO http.stopping
 grace_seconds=10.0` and the container exits **0**, so a rollout waits for in-flight
@@ -159,8 +157,8 @@ calls rather than cutting them.
 
 ### Mounts, and what happens when one is not writable
 
-Two keys opt into writing, and each owns one path under `/var/lib/seekwright` in
-this image:
+Two runtime config keys opt into writing under `/var/lib/seekwright` (plus
+`[fetch] capture_dir` if enabled for extractor evaluation):
 
 ```toml
 default_provider = "freeserp"
@@ -209,37 +207,29 @@ Add a writable mount only where you configured a path to write.
 
 ## Scanning it
 
-The gate is what CI enforces (`.github/workflows/image.yml`):
+The CI scan gate (`.github/workflows/image.yml`) enforces:
 
 ```bash
 trivy image --severity CRITICAL,HIGH --ignore-unfixed=false seekwright-ocaml:dev
 ```
 
-Measured on `seekwright-ocaml:dev` built from `5be77f3` with trivy 0.76.2: **0
-findings at CRITICAL/HIGH**, and one at MEDIUM across all severities — `zlib
-1.3.2-r1`, `CVE-2026-4738`, whose fix version is `1.4-r0`, newer than what the
-`alpine:3.22.8` tag carries. That is the shape of this gate: the CRITICAL/HIGH rung
-is empty, so a finding at that severity is a reason to move the base pin, not to
-add an exception.
+Because `--ignore-unfixed` stays off, any unfixed `CRITICAL` or `HIGH` finding
+fails the build rather than being suppressed; the fix is a base-pin bump (or
+dependency refresh) in the same change.
 
-`--ignore-unfixed` stays off. An unfixed CRITICAL/HIGH is a fact about the image
-you are shipping, and the fix is a base-pin bump in the same change.
+Two limits of that scan are worth noting:
 
-Two limits of that scan are worth knowing before you rely on it:
+- It covers the **Alpine runtime layer** — the Alpine base, `musl`, `apk-tools`,
+  OpenSSL's `libcrypto3`/`libssl3`, `zlib`, `ca-certificates`, and the busybox
+  utilities — which is where OS-level CVEs live.
+- It does **not** cover the OCaml dependency graph. Trivy has no parser for opam
+  or `*.opam.locked` files. Reproducibility for the OCaml dependency set relies
+  instead on the committed lock files and the pinned `SEEKWRIGHT_OPAM_REPOSITORY`
+  snapshot, so dependency upgrades land as a lock refresh in a single commit.
 
-- It covers the **Alpine runtime layer** — the alpine base, `musl`,
-  `apk-tools`, openssl's `libcrypto3`/`libssl3`, `zlib`, `ca-certificates`
-  and the busybox utilities — which is where CVE findings live in an image like
-  this one, and where the whole report came from.
-- It does **not** cover the OCaml dependency graph. trivy has no parser for opam
-  or for the committed `*.opam.locked` files; a measured `fs` scan of this
-  checkout reports no OCaml package at all. The reproducibility control for
-  the dependency set is therefore the lock files plus the pinned repository
-  snapshot, which is also why an upgrade lands as a lock refresh in one commit.
-
-When the base grows a finding, the change is a `FROM alpine:3.22.x` pin bump (or a
-newer branch once it scans clean), the runtime apk line re-checked against
-`ldd`, and a re-scan in the same pull request.
+When the base image picks up a finding, bump `FROM alpine:3.22` (or a newer
+branch once it scans clean), re-verify `ldd`, and re-scan in the same pull
+request.
 
 ## What the image job asserts
 
@@ -257,24 +247,22 @@ contract about the running image:
 | `POST /api/v1/search` with an unknown provider answers 400 naming it | the REST projection is wired and its refusal lists this build's names |
 | `docker stop` exits 0 after `INFO http.stopping` | SIGTERM drains rather than cutting |
 | `--read-only --tmpfs /tmp` serves `/healthz` | the no-writes default holds in a hardened container |
-| a mounted `/etc/seekwright` config plus a `/var/lib/seekwright` volume passes `--check`, then the journal file and cache directory exist | the documented first-run path is tested, not described |
+| a mounted `/etc/seekwright` config plus a `/var/lib/seekwright` volume passes `--check`, then the journal file and cache directory exist | verifies mounted config and volume initialization end-to-end |
 | `ldd` reports no shared library dependencies, and no `ocaml`/`opam`/`dune`/`gcc`/`as`, no `/src`, `/opam`, `/app` | the runtime layer is the static binary plus the trust store |
 
-Every one of these ran against the image built on this branch and passed; the CI
-job is the same sequence.
+CI runs this sequence on every image build.
 
 ## Upgrades and rollback
 
-The image is tagged by `org.opencontainers.image.version`, which the build
-guarantees equals `dune-project`'s version, and by
-`org.opencontainers.image.revision`, which is the commit you passed. Rollback is
-"run the previous tag": nothing migrates, there is no state to roll forward —
-the journal is append-only JSONL and the cache is disposable, so an older binary
-can read both. A `--check` against the candidate config before the swap is the
-whole rehearsal: it exits non-zero on anything this build cannot honour, including
-a provider whose key is missing and a cache root it cannot create. A deployment
-whose only enabled names are MCP-only free providers still exits **0**: those
-names are carried but have no connectivity probe, and an unprobed name is not a
-failed check. Exit 1 means the config names something this binary cannot honour
-or a probe failed — see `docs/configuration.md`, "Flags, combination
-guards, exit codes".
+The image carries OCI labels `org.opencontainers.image.version` (guaranteed to
+equal `dune-project`'s version) and `org.opencontainers.image.revision` (the
+commit passed at build time). Rollback is "run the previous tag": nothing migrates,
+there is no state to roll forward — the journal is append-only JSONL and the
+cache is disposable, so an older binary can read both. A `--check` against the
+candidate config before the swap is the whole rehearsal: it exits non-zero on
+anything this build cannot honour, including a provider whose key is missing and
+a cache root it cannot create. A deployment whose only enabled names are
+MCP-only free providers still exits **0**: those names are carried but have no
+connectivity probe, and an unprobed name is not a failed check. Exit 1 means the
+config names something this binary cannot honour or a probe failed — see
+[`configuration.md`](configuration.md#flags-combination-guards-exit-codes).

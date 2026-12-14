@@ -67,14 +67,12 @@ orchestrator (such as Kubernetes):
 
 ## 3. Hardened two-role deployment (`deploy/compose/`)
 
-The two configs below split one installation in half so that neither half holds
-the other's secret: the search role dials only the providers you named, and the
-fetch role dials whatever URL a caller names and dispatches to no provider at
-all. The fetch half is the one that reads arbitrary pages, so keeping provider
-keys out of it means an exploit on that side has no credential to spend, and a
-reader on that side never holds one. Each block is the whole config for its
-role, and the suite loads both, so a key that moves out from under a role fails
-a run here rather than a deployment.
+Splitting an installation into separate search and fetch roles keeps provider
+credentials isolated from arbitrary page fetching: the search role dials only
+configured providers, while the fetch role reads caller-supplied URLs and cannot
+dispatch to any search provider. Keeping provider keys out of the fetch role
+ensures an exploit against page fetching cannot spend or exfiltrate search
+credentials. Both role configs below are verified directly by the test suite.
 
 ### The search role
 

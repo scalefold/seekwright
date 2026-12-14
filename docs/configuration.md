@@ -1,27 +1,25 @@
-# Configuration (OCaml port)
+# Configuration
 
 Everything the server reads comes from one TOML file plus `SEEKWRIGHT_*`
 environment variables. There is no other configuration channel: no command-line
 config, no runtime reload, no per-call credential.
 
-The frozen list of every key, in its table, is printed by
-`tools/surface.ml` and pinned by `tools/surface.expected`: **51
-section keys over 6 tables, 12 per-provider keys**. That golden is this port's
-own: a `runtest` rule re-renders it from the library and diffs the result
-against that file, so a key that moves in the code without moving the manifest
-fails the build. This page explains what the keys *do*; the golden is what they
-*are*.
+The frozen list of every key, in its table, is printed by `tools/surface.ml`
+and pinned in `tools/surface.expected`: **51 section keys over 6 tables, 12
+per-provider keys**. `dune runtest` regenerates the manifest from the library
+and diffs it against `tools/surface.expected`, so a code change without a
+matching manifest update fails the build. This page explains what the keys
+*do*; `tools/surface.expected` pins what they *are*.
 
 ## Where the file lives
 
 1. `$SEEKWRIGHT_CONFIG` if set — the path the container image sets by default.
 2. Otherwise `~/.config/seekwright/config.toml`.
 
-A file that does not exist is not an error: the process runs on defaults, which
-means the keyless providers, the `stdlib` reader, `fetch` enabled, agent mode
-off, no journal, no cache. A file that does not *parse*, or that names a
-provider or key this port cannot honour, is a startup failure: the message names
-the table and the key.
+A missing file is not an error: the process runs on defaults (the keyless
+providers, the `stdlib` reader, `fetch` enabled, agent mode off, no journal, and
+no cache). A file that fails to parse, or names an unknown provider or key, is
+a startup failure naming the table and key.
 
 A minimal file:
 
@@ -38,25 +36,21 @@ enabled = true
 A provider entry is a table, not a boolean: `[providers] exa = true` is refused
 with `providers.exa: expected a table, found a boolean`.
 
-A key takes the TOML type it declares. The one widening is TOML's own spelling of
-a number: an integer is accepted where a float is wanted (`timeout_seconds = 15`)
-and a float with no fractional part where an integer is wanted
-(`max_snippet_chars = 15.0`). Nothing is coerced. `max_snippet_chars = "400"`,
-`log_content = "yes"`, `enabled = "TRUE"`, `enabled = 1` and
-`max_snippet_chars = true` are each a startup failure naming the key —
-`policy.max_snippet_chars: expected an integer, found '400'` — because a quoted
-number is the commonest typo in a config file and the loader reports a value it
-cannot honour instead of re-typing it. TOML's own non-decimal integers
-(`0x10`, `0o10`, `0b101`) and its `inf` are numbers and read as numbers. Its
-`nan` is refused (`expected a number, found 'nan'`): no bound in this file can be
-satisfied by a NaN, so the loader reports it rather than accepting it. The
-rewrite pass that makes those literals visible to the parser never touches a
-string or a comment.
+Each key takes its declared TOML type. The only widening is numeric: an integer
+is accepted where a float is expected (`timeout_seconds = 15`), and a
+whole-number float where an integer is expected (`max_snippet_chars = 15.0`).
+Nothing else is coerced. Values such as `max_snippet_chars = "400"`,
+`log_content = "yes"`, `enabled = "TRUE"`, `enabled = 1`, and
+`max_snippet_chars = true` fail at startup with the key name (e.g.
+`policy.max_snippet_chars: expected an integer, found '400'`) rather than being
+re-typed. TOML non-decimal integers (`0x10`, `0o10`, `0b101`) and `inf` are read
+as numbers; `nan` is rejected (`expected a number, found 'nan'`). The literal
+rewrite pass never modifies strings or comments.
 
-`[providers."exa:free"]` must be quoted when you configure the flavoured name
-itself — a bare `exa:free` is not a TOML bare key. (`Config.key_name` strips one
-matched pair of quotes on read, which is what makes a quoted flavoured key
-round-trip.)
+`[providers."exa:free"]` must be quoted when configuring the flavoured name
+itself, because a bare `exa:free` is not a valid TOML bare key.
+(`Config.key_name` strips one matched pair of quotes on read so quoted flavoured
+keys round-trip.)
 
 ## Credentials, and only credentials, come from the environment
 
@@ -66,12 +60,12 @@ variable name. Keyless names such as `exa:free` never read a key. Agent mode rea
 `SEEKWRIGHT_AGENT_API_KEY`. `algolia` additionally reads `app_id` and `index`
 from `[providers.algolia]`, and `searxng` reads `url` from `[providers.searxng]`
 — the environment is never a source for those two (see
-`docs/live-tests.md`, which is the only place they appear as fixtures).
+[`live-tests.md`](live-tests.md)).
 
 Nothing else is read from the environment except three operational variables:
 `SEEKWRIGHT_CONFIG` (the path above), `SEEKWRIGHT_API_KEY` (the optional HTTP
 bearer token below) and `SSL_CERT_FILE`, which the `ca-certs` library honours
-when locating a trust store (see `docs/egress.md`).
+when locating a trust store (see [`egress.md`](egress.md)).
 
 ## HTTP bearer authentication
 
@@ -101,10 +95,10 @@ the one token, and there is no per-caller identity or quota.
 
 ## Providers are opt-in; the empty set is the keyless set
 
-`config.KEYLESS_PROVIDERS` on this port is `exa:free`, `parallel:free` and
+`Config.keyless_providers` comprises `exa:free`, `parallel:free`, and
 `freeserp` — the names that reach their endpoint anonymously, with no account,
-key or card. A config that enables nothing resolves to those three, and both the
-startup line and `--check` say so out loud. An enabled provider whose key is
+key, or card. A config that enables nothing resolves to those three, and both
+the startup line and `--check` report it. An enabled provider whose key is
 missing is **startup-fatal**; `searxng` is gated on its config `url` instead.
 `anysearch` needs nothing and is still explicit-only.
 
@@ -119,10 +113,10 @@ What `--check` reports is the *built* set, not the configured one:
 ```
 
 `built` is what the process can dispatch; a name in `enabled` but not `built`
-here means the credential to construct it was absent. `untested` names enabled
-names whose live verification against the real endpoint has never run in this
-build — a reachability probe is not one, and a name leaves that line only when
-a live run has passed (see `docs/live-tests.md`).
+means the credential to construct it was absent. `untested` lists enabled
+providers whose live verification against the real endpoint has not run in this
+build — a reachability probe does not count, and a provider leaves that line
+only after a live run passes (see [`live-tests.md`](live-tests.md)).
 
 ## The ladders, and what is refused
 
@@ -134,32 +128,29 @@ set (`enabled ∩ permitted`); a named provider is terminal — no ladder behind
 Nothing infers a provider from the query.
 
 `[fetch] primary` and `[fetch] fallback` choose the read route and its walk.
-`[fetch] fallback` may name only rows in `KNOWN_FALLBACKS` (`crawl4ai`, `jina`,
-`scrappa`, `tavily`, `linkup`), each at most once, and at most one billable
-name, last — the validator reads each row's declared price rather than a
-hard-coded name. `[fetch] auto_fallback` is **off** by default: the primary's
-refusal names the ladder rather than spending a second vendor. Agent mode passes
-`auto_fallback = true` for the pages it reads.
+`[fetch] fallback` may name only rows in `Config.known_fetch_fallbacks`
+(`crawl4ai`, `jina`, `scrappa`, `tavily`, `linkup`), each at most once, and at
+most one billable name, last — the validator checks each row's declared price
+rather than hard-coding a name. `[fetch] auto_fallback` is **off** by default:
+a primary refusal reports the ladder rather than spending a second vendor. Agent
+mode passes `auto_fallback = true` for the pages it reads.
 
-`[fetch] extractor` accepts **`stdlib` only** on this port. `trafilatura` is a
-Python-only registry member, so naming it is a config error at load rather than
-a surprise at first fetch; the reasoning is in `config.known_extractors`.
+`[fetch] extractor` accepts **`stdlib` only** (`Config.known_extractors`).
+Unsupported extractors such as `trafilatura` are rejected at config load
+rather than failing at first fetch.
 
-`[fetch] capture_dir` and `[fetch] capture_max_bytes` record a corpus of what the local
-reader reads and extracts, for later evaluation of the extractor itself: one JSON record per
-read — the URL, media type and status, the backend's name and full extraction result, and the
-bytes the extractor was given — written to the directory behind its filesystem grant. Only the
-local reader's own extractions are recorded: a read answered by a keyed fallback rung is a
-vendor's answer, not this port's extraction; an admitted image is handed over whole and never
-extracted; and a read answered by the page cache is a page already on disk, so the corpus holds
-what was fetched rather than what was served. The write is synchronous — the read waits for it,
-as it waits for the cache's own write — but a record the ceiling drops is never the read's
-failure: it is reported as a `capture.dropped` line naming the page that was lost. Unset,
-`capture_dir` captures nothing. `capture_max_bytes` (default one GiB) is the per-record write
-ceiling: a record over it is dropped, the corpus keeps every record it admits — there is no LRU
-to evict — and the operator sizes the directory that holds them. `--check` prints the corpus
-directory and whether this process can open it; a directory it cannot open is a startup refusal,
-so the diagnosis is where an operator meets it.
+`[fetch] capture_dir` and `[fetch] capture_max_bytes` record a corpus of locally
+fetched and extracted pages for offline extractor evaluation: one JSON record
+per read — containing the URL, media type, status, backend name, full extraction
+result, and raw bytes handed to the extractor — written to `capture_dir`. Only
+local extractions are recorded: reads answered by a keyed fallback are vendor
+answers, admitted images are returned whole without extraction, and page-cache
+hits are already on disk. Writes are synchronous (like page-cache writes), and a
+record exceeding `capture_max_bytes` (default 1 GiB) is dropped without failing
+the read, logged as a `capture.dropped` event naming the page. Unset,
+`capture_dir` records nothing. There is no LRU eviction; the operator sizes and
+rotates `capture_dir`. `--check` prints the corpus directory and whether it can
+be opened; an unopenable directory is a startup refusal.
 
 Two `[logging]` keys are read but deliberately **not honoured**, and setting
 them to a non-default value is refused at load:
@@ -168,9 +159,8 @@ them to a non-default value is refused at load:
   hold down";
 - `logging.access_log` — the same reason for uvicorn's per-request line.
 
-The rest of `[logging]` (`level`, `format`, `log_content`, `log_queries`) works
-as a Python deployment's did: logs go to **stderr** only, and stdout is the
-JSON-RPC channel under stdio.
+The remaining `[logging]` keys (`level`, `format`, `log_content`, `log_queries`)
+send logs to **stderr** only, keeping stdout clear for JSON-RPC under stdio.
 
 `[fetch] cache_dir`, `[fetch] capture_dir` and `[dashboard] history_path` are the only keys that
 make this process write anything. See [`privacy.md`](privacy.md).
@@ -183,7 +173,7 @@ Eleven server flags, all of them in the golden: `--check --live --json --metrics
 `--no-auth`/`--host`/`--port`/`--allowed-host` only with `--http`; `--no-auth` is
 refused when `SEEKWRIGHT_API_KEY` is set; and `--metrics` is its own
 mode, refused beside `--check`, `--live`, `--http`, `--no-auth`, `--host`, `--port` or
-`--allowed-host` because it reports and exits. `--log-level` takes one of loguru's seven upper-case levels (`TRACE DEBUG INFO
+`--allowed-host` because it reports and exits. `--log-level` takes one of seven upper-case levels (`TRACE DEBUG INFO
 SUCCESS WARNING ERROR CRITICAL`); `--log-format` takes `text` or `json`. Signals (SIGTERM/SIGINT) are
 handled on the HTTP path only.
 
@@ -205,7 +195,7 @@ vocabulary cannot express. So expect DNS and egress to the providers you enabled
 to work when you run it (see [`egress.md`](egress.md)).
 
 `--check --live` then adds **one real search per ready permitted provider** — the
-one path on this port that bills. Each row carries the per-1k figure
+one `--check` path that bills. Each row carries the per-1k figure
 `[providers.*] cost_per_1k` corrects, or `unbilled` for a name that cannot
 charge, so probing the free half is safe and the keyed half is not free.
 
@@ -215,27 +205,24 @@ publishes no per-call price, so its row fixes no figure and the operator's
 `[providers.synthetic] cost_per_1k` is the only one. Until that is written, the
 search it bills is recorded at zero.
 
-The exit code counts problems, and the counting is per row: a name this binary
-does not carry at all, a probe that comes back as anything but reachable, an
-`[fetch] primary` route the deployment's gates do not build, an enabled
-`[agent]` block missing its endpoint or model, an uncreatable
-`[fetch] cache_dir`, an extractor library that is not installed. Two rows are
-deliberately **not** counted: a name this port builds but has no probe for,
-which is a hole in the diagnosis rather than a fault in the config; and an
-enabled name the binary carries that this deployment could not build for want of
-a key. Both print a row — `no connectivity probe` and `not built on this port`
-respectively — and neither moves the exit code. **What that means before you
-make `--check` a deployment gate**: a keyless MCP-only deployment, `exa:free`
-and `parallel:free` and nothing else, prints `no connectivity probe` for both
-names, prints a `probes` line naming them, prints no `no providers ready`
-sentence, and exits **0** — the same config boots and serves. The `no providers
-ready -- searches would fail until configured` sentence and exit 1 still fire
-where a build or a probe actually failed: `test/check_unreachable.expected`
-(a probed name found down) and `test/check_probe_gap.expected` (an unprobed
-built name beside a probed name found down) pin both halves, and both dial only
-a closed loopback port. The startup verdict and `GET /healthz` are the authority
-on whether the process serves; treat `--check`'s exit code as "the config names
-something this binary cannot honour, or a probe failed".
+The exit code counts problems per row: an unsupported provider, a failed probe,
+an unbuildable `[fetch] primary` route, an enabled `[agent]` block missing its
+endpoint or model, an uncreatable `[fetch] cache_dir`, or a missing extractor.
+Two rows are deliberately **not** counted: a built provider with no connectivity
+probe (a gap in diagnosis rather than a config fault), and an enabled provider
+that could not be built for lack of an API key. Both print a row —
+`no connectivity probe` and `not built on this port` respectively — and neither
+moves the exit code. **Before using `--check` as a deployment gate**: a
+keyless MCP-only deployment (`exa:free` and `parallel:free` only) prints
+`no connectivity probe` for both, prints a `probes` line naming them, omits
+`no providers ready`, and exits **0** — the same config boots and serves.
+`no providers ready -- searches would fail until configured` and exit 1 still
+fire when a build or probe actually fails: `test/check_unreachable.expected` (a
+probed name found down) and `test/check_probe_gap.expected` (an unprobed built
+name beside a probed name found down) pin both cases against a closed loopback
+port. The startup verdict and `GET /healthz` are the authority on whether the
+process serves; treat `--check`'s exit code as "the config names something the
+binary cannot honour, or a probe failed".
 
 ### Caps, agent mode, and what is not honoured
 
@@ -253,9 +240,8 @@ figure the journal holds for the process — search money and the money a fetch
 fallback charged for a page — and it is checked after each retrieval step and again
 once the material has been read, which is the last point where a billed page can
 still stop the model call. A model call whose `cost_per_1k_in`/`cost_per_1k_out`
-rates are unset bounds as nothing rather than as zero spend. Its contract is
-agent mode's own rules — the fixed plan, the citation requirement and the budget
-arithmetic above — all of which this port implements.
+rates are unset bounds as nothing rather than as zero spend. Agent mode
+enforces its fixed plan, required citations, and budget arithmetic above.
 
 
 ## Client verbs
@@ -270,18 +256,16 @@ seekwright fetch https://example.com --query "status code"
 seekwright answer "what changed in Dune 3.21" --depth quick
 ```
 
-The dial is not a hand-rolled socket. The verb builds one endpoint-scoped `Net`
-grant for the `--server` origin through `Factory.grant_of_endpoint` — the same
-funnel every other outbound call in this process goes through — which is where
-the TLS configuration, the system trust anchors and the response ceiling come
-from. An endpoint list pins a name rather than an address class, which is why
-the CLI can dial `127.0.0.1` while `fetch` still refuses loopback. An origin the
-policy layer will not take — a scheme that is not `http` or `https`, or a URL
-with no host — is refused before a socket opens, with a sentence naming the rule
-and exit 1; an origin that is dialable but unreachable is a transport failure,
-also exit 1. Because these verbs read no config, their own time bound is not one
-of the configured timeouts: it sits above what a served call can take, so a slow
-deployment is cut short by its own shutdown or by you, not by the client.
+Each verb builds an endpoint-scoped `Net` grant for the `--server` origin through
+`Factory.grant_of_endpoint` — the same funnel every other outbound call uses —
+which provides the TLS configuration, system trust anchors, and response ceiling.
+Because an endpoint grant pins a name rather than an address class, the CLI can
+dial `127.0.0.1` while `fetch` still refuses loopback URLs. An invalid origin (a
+scheme other than `http` or `https`, or a URL with no host) is refused before a
+socket opens with exit 1; a valid origin that is unreachable fails
+with a transport error and exit 1. Because these verbs read no config, their
+timeout sits above any configured server timeout, so slow deployments are cut
+short by the server or the caller rather than the client.
 
 Their flags are the tool parameters one-for-one (`--recency`,
 `--include-domain`, `--exclude-domain`, `--language`,
