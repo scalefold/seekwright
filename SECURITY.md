@@ -2,16 +2,17 @@
 
 ## Reporting a Vulnerability
 
-Please report security issues privately using **GitHub Private Vulnerability
-Reporting** (**Security → Advisories → Report a vulnerability** in this
-repository). Do not open a public issue for anything in scope.
+Please report security issues privately using
+[GitHub Private Vulnerability Reporting](https://github.com/scalefold/seekwright/security/advisories/new).
+Do not open a public issue for anything in scope.
 
 If you cannot use GitHub's reporting form, you may fall back to emailing
 **mail@leoschwarz.com** (note that email is unencrypted unless you request an
 encrypted channel first).
 
-This is a single-maintainer project with no bug bounty, no dedicated security
-team, and no response-time SLA. Let us know how you would like to be credited.
+This is a single-maintainer project run on a best-effort basis with no formal
+security program, guarantees, or bug bounty. Let us know how you would like to
+be credited.
 
 Helpful details to include:
 - Steps to reproduce, expected vs. actual behavior
@@ -20,17 +21,17 @@ Helpful details to include:
 
 ## In Scope
 
-- **Credential leakage** — provider API keys (`SEEKWRIGHT_<NAME>_API_KEY`) sent
-  to a host other than their own provider, or appearing in logs or error
-  messages; bypassing `SEEKWRIGHT_API_KEY` bearer authentication on HTTP routes
-  (excluding `GET /healthz`).
+- **Credential leakage** — provider API keys (`SEEKWRIGHT_<NAME>_API_KEY`) or
+  `fetch.crawl4ai_token` sent to a host other than their configured target, or
+  appearing in logs or error messages; bypassing `SEEKWRIGHT_API_KEY` bearer
+  authentication on HTTP routes (excluding `GET /healthz`).
 - **Fetch / SSRF bypasses** — bypassing private/special-use IP blocking, DNS
   rebinding protection, `http(s)`-only and no-embedded-credentials URL checks,
   per-hop redirect validation (including `https` → `http` downgrades), or
   download byte/time caps.
 - **Privacy leaks** — query text, URLs, or provider/page content written to logs
-  when `log_queries` / `log_content` are off, or recorded in the usage journal
-  or dashboard. (Note: `qhash` is a correlation handle, not anonymisation.)
+  when `log_queries` / `log_content` are off, or recorded in the usage journal.
+  (Note: `qhash` is a correlation handle, not anonymisation.)
 - **Agent-mode egress** — reaching the configured agent model endpoint, its key,
   or its responses without operator configuration (`[agent] enabled = true`).
 - **Capability escapes and resource exhaustion** — escaping network/filesystem
@@ -42,10 +43,10 @@ the full egress and privacy boundaries.
 
 ## Out of Scope
 
-- **Unauthenticated HTTP without `SEEKWRIGHT_API_KEY`** — the server binds to
-  `127.0.0.1` by default; `SEEKWRIGHT_API_KEY` provides a single shared bearer
-  token (not per-user accounts or quotas), and `GET /healthz` is intentionally
-  unauthenticated.
+- **Unauthenticated HTTP with `--no-auth`** — the server binds to `127.0.0.1` by
+  default; `SEEKWRIGHT_API_KEY` provides a single shared bearer token (not
+  per-user accounts or quotas), `--no-auth` explicitly disables bearer auth, and
+  `GET /healthz` is intentionally unauthenticated.
 - **Prompt injection** via fetched page content.
 - **Not consulting `robots.txt`** or **not executing JavaScript** in the local
   reader.
