@@ -137,7 +137,7 @@ def strip_markdown(text: str) -> str:
     text = re.sub(r"```.*?```", " ", text, flags=re.S)
     text = re.sub(r"`([^`]*)`", r"\1", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
-    text = re.sub(r"[#>*_~|]", " ", text)
+    text = re.sub(r"[#>*~|]", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text
 
