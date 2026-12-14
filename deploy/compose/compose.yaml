@@ -15,14 +15,18 @@ services:
     # The published image: the version tag is the pin, :latest moves with it.
     # `docker compose pull` fetches it; `up --build` builds the same image from
     # this checkout instead.
+    # x-release-please-start-version
     image: ghcr.io/scalefold/seekwright:${SEEKWRIGHT_TAG:-0.2.0-rc5}
+    # x-release-please-end
     build:
       context: ../..
       dockerfile: Containerfile
       # The build stage refuses a version that is not dune-project's (version), so
       # a SEEKWRIGHT_TAG override has to name a release, not `latest`.
       args:
+        # x-release-please-start-version
         SEEKWRIGHT_VERSION: "${SEEKWRIGHT_TAG:-0.2.0-rc5}"
+        # x-release-please-end
     command: ["--http", "--host", "0.0.0.0", "--allowed-host", "${SEEKWRIGHT_PUBLISH:-127.0.0.1}:8000", "--allowed-host", "search:8000"]
     restart: unless-stopped
     volumes:
@@ -47,7 +51,9 @@ services:
     # No provider env_file here by design — the fetch role dispatches no provider.
     # Pass SEEKWRIGHT_API_KEY via environment to pin the HTTP bearer token, or --no-auth
     # if a trusted reverse proxy terminates auth.
+    # x-release-please-start-version
     image: ghcr.io/scalefold/seekwright:${SEEKWRIGHT_TAG:-0.2.0-rc5}
+    # x-release-please-end
     environment:
       SEEKWRIGHT_API_KEY: "${SEEKWRIGHT_API_KEY:-}"
     command: ["--http", "--host", "0.0.0.0", "--allowed-host", "${SEEKWRIGHT_PUBLISH:-127.0.0.1}:8001", "--allowed-host", "fetch:8000"]

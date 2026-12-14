@@ -170,12 +170,15 @@
 
 (test
  (name test_metadata)
- (libraries seekwright seekwright.fetch alcotest test_support)
+ (libraries seekwright seekwright.fetch alcotest yojson test_support)
  (deps
+  ../.release-please-manifest.json
   ../dune-project
   ../mcp-caps.opam
+  ../mcp-caps.opam.template
   ../mcp-caps.opam.locked
   ../seekwright.opam
+  ../seekwright.opam.template
   ../seekwright.opam.locked
   ../deploy/compose/.env.example
   ../deploy/compose/compose.yaml

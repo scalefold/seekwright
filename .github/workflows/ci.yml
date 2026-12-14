@@ -29,7 +29,81 @@ env:
   OCAML_COMPILER: "5.3.0"
 
 jobs:
+  version-guard:
+    if: >-
+      github.event_name == 'pull_request' &&
+      !startsWith(github.head_ref, 'release-please--') &&
+      !contains(github.event.pull_request.labels.*.name, 'autorelease: pending') &&
+      !contains(github.event.pull_request.labels.*.name, 'release')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Block release version bumps in non-release PRs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          changed=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" -- .release-please-manifest.json)
+          if [ -n "$changed" ]; then
+            echo "ERROR: Feature/fix PRs must not modify .release-please-manifest.json (release-please owns releases)." >&2
+            exit 1
+          fi
+          base_ver=$(git show "$BASE_SHA:dune-project" | sed -n 's/^(version \(.*\))/\1/p')
+          head_ver=$(sed -n 's/^(version \(.*\))/\1/p' dune-project)
+          if [ "$base_ver" != "$head_ver" ]; then
+            echo "ERROR: Feature/fix PRs must not change dune-project (version) ($base_ver -> $head_ver); release-please owns releases." >&2
+            exit 1
+          fi
+
+  version-parity:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-please--')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Verify release version lockstep across all manifests
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re, sys
+
+          manifest = json.loads(pathlib.Path(".release-please-manifest.json").read_text("utf-8"))
+          v = manifest["."]
+          errors = []
+
+          def check_exact(path, pattern, expected_count=1):
+              text = pathlib.Path(path).read_text("utf-8")
+              hits = re.findall(pattern, text, re.MULTILINE)
+              if len(hits) != expected_count:
+                  errors.append(f"{path}: expected {expected_count} match(es) for {pattern!r}, found {len(hits)}")
+
+          ev = re.escape(v)
+          check_exact("dune-project", rf"^\(version {ev}\)$")
+          for opam in (
+              "mcp-caps.opam",
+              "mcp-caps.opam.template",
+              "mcp-caps.opam.locked",
+              "seekwright.opam",
+              "seekwright.opam.template",
+              "seekwright.opam.locked",
+          ):
+              check_exact(opam, rf'^version: "{ev}"$')
+          check_exact("seekwright.opam.locked", rf'^  "mcp-caps" \{{= "{ev}"\}}$')
+          check_exact("deploy/compose/.env.example", rf"^SEEKWRIGHT_TAG={ev}$")
+          check_exact("deploy/compose/compose.yaml", rf"\$\{{SEEKWRIGHT_TAG:-{ev}\}}", expected_count=3)
+          check_exact("docs/reference-config.md", rf'^user_agent = "seekwright/{ev} ')
+
+          if errors:
+              print("Version parity failed:\n" + "\n".join(errors), file=sys.stderr)
+              sys.exit(1)
+          print(f"All release version files match {v}")
+          PY
+
   gate:
+    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release-please--')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
