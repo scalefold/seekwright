@@ -177,6 +177,9 @@
   ../mcp-caps.opam.locked
   ../seekwright.opam
   ../seekwright.opam.locked
+  ../deploy/compose/.env.example
+  ../deploy/compose/compose.yaml
+  ../docs/reference-config.md
   ../LICENSE
   ../bin/smoke.expected))
 
