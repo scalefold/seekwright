@@ -111,7 +111,7 @@ jobs:
 
       - name: build @doc
         run: opam exec -- dune build @doc
-<<<<<<< HEAD
+
       - name: starter-pack doc links and CLI auth smoke
         run: |
           set -eu
