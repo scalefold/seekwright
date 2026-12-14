@@ -484,7 +484,7 @@ def render_doc_shell(
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{html.escape(title)} — seekwright docs</title>
+  <title>{html.escape(title)} | seekwright docs</title>
   <meta name="description" content="{html.escape(description)}" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -590,13 +590,13 @@ def build_docs_home() -> str:
 
     body = (
         "<h1>seekwright documentation</h1>"
-        "<p><code>seekwright</code> is a self-hosted MCP and HTTP web search proxy built as a single static OCaml binary. "
+        "<p><code>seekwright</code> is a local MCP and HTTP web search gateway built as a single static OCaml binary, routing across 18 upstream search APIs and direct URL fetch. "
         "Every page below is rendered directly from the canonical Markdown files in the repository.</p>"
         f'<div class="docs-home-grid">{"".join(cards)}</div>'
     )
     return render_doc_shell(
         title="Documentation",
-        description="Complete documentation for seekwright — self-hosted MCP and HTTP web search for agents.",
+        description="Complete documentation for seekwright: a local MCP and HTTP web search gateway for agents.",
         active_slug=None,
         source_path=None,
         body_html=body,
