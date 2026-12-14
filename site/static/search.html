@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>search — seekwright</title>
+  <meta name="description" content="One normalized search tool across 18 providers with $0 keyless defaults, explicit provider attribution, and zero silent billing." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script>
+    (() => {
+      const t = localStorage.getItem("sw-theme");
+      if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="scalefold seekwright">
+        <svg class="brand-mark" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <path d="M2 5.5L9 2L16 5.5V12.5L9 16L2 12.5V5.5Z" stroke="currentColor" stroke-width="1.35" />
+          <path d="M2 5.5L9 9L16 5.5M9 9V16" stroke="currentColor" stroke-width="1.35" />
+        </svg>
+        <span class="brand-org">scalefold</span>
+        <span class="brand-slash">/</span>
+        <span class="brand-name">seekwright</span>
+        <span class="brand-ver">0.2</span>
+      </a>
+
+      <nav class="nav" aria-label="Primary">
+        <a class="nav-active" href="/search/">Search</a>
+        <a href="/fetch/">Fetch</a>
+        <a href="/docs/">Docs</a>
+        <a href="https://github.com/scalefold/seekwright/releases" target="_blank" rel="noreferrer">Releases</a>
+        <a class="nav-cta" href="https://github.com/scalefold/seekwright" target="_blank" rel="noreferrer">GitHub ↗</a>
+        <button class="search-trigger" id="search-trigger" type="button" aria-label="Search docs">
+          <span>Search</span><kbd>⌘K</kbd>
+        </button>
+        <button class="theme-btn" id="theme-toggle" type="button" aria-label="Theme: system" title="Theme: system (click to switch)">◐</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="editorial-page">
+    <header class="editorial-hero">
+      <div class="editorial-kicker">
+        <span class="tool-badge">search</span>
+        <span>Tool overview</span>
+      </div>
+      <h1>Eighteen search backends.<br />One predictable shape.</h1>
+      <p class="editorial-lead">
+        Most agent setups hardcode a single paid search API into their prompt and tool schema.
+        <code>seekwright</code> puts one normalized <code>search</code> tool in front of 18 providers—starting
+        at <code>$0</code> with no API key required, and never silently escalating to a billable backend.
+      </p>
+    </header>
+
+    <section class="editorial-band">
+      <div class="editorial-two-col">
+        <div class="editorial-copy">
+          <h2>Keyless by default, keyed on your terms</h2>
+          <p>
+            Run the binary with zero config and <code>search</code> works immediately on keyless providers
+            (<code>exa:free</code>, <code>parallel:free</code>, <code>freeserp</code>) or your own self-hosted
+            <code>searxng</code> instance.
+          </p>
+          <p>
+            When you want higher rate limits or specialized indexes—Brave, Tavily, Perplexity, Kagi, Exa, Serper,
+            and more—set <code>SEEKWRIGHT_&lt;BACKEND&gt;_API_KEY</code> in the environment. Keys are never stored
+            in <code>config.toml</code>.
+          </p>
+        </div>
+
+        <div class="editorial-panel">
+          <div class="panel-label">Provider tiers</div>
+          <div class="tier-row">
+            <span class="tier-name">Keyless ($0)</span>
+            <span class="tier-val"><code>exa:free</code> · <code>parallel:free</code> · <code>freeserp</code></span>
+          </div>
+          <div class="tier-row">
+            <span class="tier-name">Self-hosted</span>
+            <span class="tier-val"><code>searxng</code> (your own instance)</span>
+          </div>
+          <div class="tier-row">
+            <span class="tier-name">Keyed (+13)</span>
+            <span class="tier-val">Brave, Tavily, Perplexity, Kagi, Exa, Serper…</span>
+          </div>
+          <div class="tier-row">
+            <span class="tier-name">Billing guard</span>
+            <span class="tier-val"><code>mode="free"</code> blocks paid escalation</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="editorial-band">
+      <div class="editorial-two-col">
+        <div class="editorial-copy">
+          <h2>Honest attribution, never silent degradation</h2>
+          <p>
+            Every response names the exact provider that answered. If a caller passes a constraint the selected
+            provider cannot honor—such as a date filter or domain restriction—<code>seekwright</code> reports it
+            in the result's <code>notice</code> field instead of quietly dropping it.
+          </p>
+          <p>
+            Unset fields are omitted rather than serialized as <code>null</code>, keeping context windows compact
+            and predictable across models.
+          </p>
+        </div>
+
+        <div class="code-card">
+          <div class="code-card-head">
+            <span class="code-filename">Normalized search response</span>
+            <button class="copy-btn code-copy-btn" type="button">Copy</button>
+          </div>
+          <pre class="code-body"><code>{
+  "query": "ocaml eio tutorial",
+  "provider": "exa:free",
+  "results": [
+    {
+      "title": "Eio — Effects-based direct-style IO for OCaml",
+      "url": "https://github.com/ocaml-multicore/eio",
+      "snippet": "Direct-style concurrency primitives for OCaml 5..."
+    }
+  ]
+}</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="editorial-band">
+      <div class="editorial-two-col">
+        <div class="editorial-copy">
+          <h2>Resilient fallbacks without hidden magic</h2>
+          <p>
+            An in-memory circuit breaker tracks failing fallback providers so a transient outage does not stall
+            an agent loop—while the primary attempt is never gated. You can still name a specific provider on any
+            call when deterministic routing matters.
+          </p>
+        </div>
+
+        <div class="code-card">
+          <div class="code-card-head">
+            <span class="code-filename">CLI &amp; MCP usage</span>
+            <button class="copy-btn code-copy-btn" type="button">Copy</button>
+          </div>
+          <pre class="code-body"><code># Keyless default search
+seekwright search "ocaml 5.3 release notes" --max 5 --free
+
+# Target a specific provider explicitly
+seekwright search "rfc 6839 +json" --provider exa:free</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <nav class="editorial-footer-nav" aria-label="Next steps">
+      <a class="pager-card" href="/fetch/">
+        <span class="pager-dir">Next tool →</span>
+        <span class="pager-title">fetch — SSRF-checked URL extraction</span>
+      </a>
+      <a class="pager-card pager-next" href="/docs/configuration/">
+        <span class="pager-dir">Reference →</span>
+        <span class="pager-title">Configuration &amp; provider list</span>
+      </a>
+    </nav>
+  </main>
+
+  <div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+    <div class="search-modal">
+      <div class="search-input-wrap">
+        <input class="search-input" id="search-input" type="search" placeholder="Search documentation..." autocomplete="off" />
+      </div>
+      <div class="search-results" id="search-results"></div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-left">
+        <span class="footer-org">scalefold</span>
+        <span class="footer-dot">·</span>
+        <span>seekwright</span>
+        <span class="footer-dot">·</span>
+        <span>Apache-2.0</span>
+      </div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/fetch/">Fetch</a>
+        <a href="/docs/">Docs</a>
+        <a href="https://github.com/scalefold/seekwright" target="_blank" rel="noreferrer">GitHub ↗</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/docs.js"></script>
+</body>
+</html>
