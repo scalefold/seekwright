@@ -69,11 +69,13 @@ RUN opam init --bare --disable-sandboxing -a \
 
 WORKDIR /src
 
-# Keyed on the manifests alone: the dependency layer, which is the slow part, is
-# reused unless a dependency or a lock changes. `mcp-caps.opam` is here for its own
-# sake — `seekwright.opam` depends on it, it is not published to the repository,
-# and the local definition is the only thing that makes the graph resolve at all.
-COPY dune-project mcp-caps.opam mcp-caps.opam.locked seekwright.opam seekwright.opam.locked ./
+# Keyed on the opam manifests and locks alone (not dune-project): the slow
+# dependency layer is reused unless a dependency or lock changes, so version
+# bumps or dune-project comment edits do not rebuild the switch. `mcp-caps.opam`
+# is here for its own sake — `seekwright.opam` depends on it, it is not
+# published to the repository, and the local definition is the only thing that
+# makes the graph resolve at all.
+COPY mcp-caps.opam mcp-caps.opam.locked seekwright.opam seekwright.opam.locked ./
 
 # The committed locks were exported from the host's `default` switch, which opam
 # created from the distribution compiler, so they pin `ocaml-system 5.3.0` — the
