@@ -146,8 +146,9 @@ revision negotiation — the source pin is in `*.opam.template`),
 - Formatting is pinned by `.ocamlformat` (ocamlformat 0.29.0, `margin = 100`,
   spacing options that preserve the tree's blank lines) and checked by
   `dune build @fmt`, which runs dune's own formatter over the stanzas as well.
-- The review checklist lives in `CONTRIBUTING.md`'s "Conventions", which carries
-  the rules and the reasons. Use that, not a copy here.
+- Core invariants live in `AGENTS.md` ("Invariants that are easy to miss"); PR
+  rules and the contribution workflow live in `CONTRIBUTING.md`. Use those, not
+  a copy here.
 
 ## Verified gotchas
 

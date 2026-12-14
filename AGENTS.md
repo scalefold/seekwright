@@ -23,8 +23,7 @@ dune build @doc
 ```
 
 `docs/testing.md` owns what the gate pins and how to re-pin a golden you
-meant to move. `CONTRIBUTING.md` owns the contribution workflow and review
-rules.
+meant to move. `CONTRIBUTING.md` owns the contribution workflow and PR rules.
 
 ## Where the authority lives
 
@@ -32,7 +31,7 @@ rules.
 |---|---|
 |Product scope, precedence, non-goals|`docs/vision.md`|
 |What the thing is, how to run it, user-facing summary|`README.md`|
-|Contribution workflow, PR rules, test placement, review checklist|`CONTRIBUTING.md`|
+|Contribution workflow, PR rules, AI policy|`CONTRIBUTING.md`|
 |Toolchain, dune, mcp-kit and build traps|`.agents/skills/ocaml/SKILL.md`|
 |Comment rules|`.agents/skills/comment-discipline/SKILL.md`|
 |Capability boundary and grants|`lib/caps/README.md`|

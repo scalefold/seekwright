@@ -33,7 +33,7 @@ If you intentionally changed a golden/surface pin, run `dune runtest tools --aut
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for PR titles (`feat:`, `fix:`, `docs:`, `ci:`, `refactor:`, `test:`, `chore:`, `feat!:`). Never bump release versions in feature/fix PRs ([`docs/distribution.md`](docs/distribution.md)).
 - Start the PR body with `Fixes #<N>` or `Part of #<N> - <summary>`.
-- **AI-assisted PRs are welcome**, provided you understand, test, and stand behind the changes you submit.
+- **AI-assisted PRs are welcome** — see [Using AI / Coding Agents](#using-ai--coding-agents) below.
 
 ### Licence
 
@@ -41,7 +41,7 @@ If you intentionally changed a golden/surface pin, run `dune runtest tools --aut
 
 ## Using AI / Coding Agents
 
-AI-assisted contributions are welcome, provided they follow the repository's quality standards:
+AI-assisted contributions are welcome, provided you understand, test, and stand behind the changes you submit and follow the repository's quality standards:
 
 1. **Read [`AGENTS.md`](AGENTS.md) first** — it is the index to the repo's invariants and authoritative docs.
 2. **Load the required skills before editing:**
