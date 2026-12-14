@@ -30,8 +30,12 @@ anywhere else.
 
 1. Update `(version …)` in `dune-project`, regenerate the `.opam` files
    (`dune build @install`), and merge to `main`.
-2. Push tag `v<version>` pointing at `main`'s head.
-3. `.github/workflows/publish.yml` refuses any tag that does not match `main`
+2. Run a quick fresh-eyes onboarding check: from an empty directory with only
+   `README.md` and `skills/seekwright/`, verify keyless stdio (`tools/list`),
+   authenticated `--http` (`/healthz` + `seekwright.py`), and `deploy/compose`
+   config validity so starter docs never silently rot.
+3. Push tag `v<version>` pointing at `main`'s head.
+4. `.github/workflows/publish.yml` refuses any tag that does not match `main`
    and `dune-project`, builds and scans the image, pushes to `ghcr.io`, smokes
    the pushed image and both native binaries (`--check` and stdio `tools/list`),
    and creates the GitHub Release (marking `*-*` tags as prereleases).

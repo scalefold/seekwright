@@ -35,20 +35,21 @@ let usage_error message =
 let cli_ceiling_bytes = Caps.Policy.max_configurable_response_bytes
 let cli_bound_seconds = 300.
 
-let post_of_grant (grant : Caps.Authority.Net.t) ~path body =
+let post_of_grant ~api_key (grant : Caps.Authority.Net.t) ~path body =
+  let base_headers = [ ("content-type", "application/json"); ("accept", "application/json") ] in
+  let headers =
+    match api_key with
+    | Some token -> ("authorization", "Bearer " ^ token) :: base_headers
+    | None -> base_headers
+  in
   let request =
-    {
-      Caps.Authority.Net.meth = `POST;
-      uri = Uri.of_string path;
-      headers = [ ("content-type", "application/json"); ("accept", "application/json") ];
-      body = Some body;
-    }
+    { Caps.Authority.Net.meth = `POST; uri = Uri.of_string path; headers; body = Some body }
   in
   match Caps.Authority.Net.request grant request with
   | Ok response -> Ok (response.status, response.body)
   | Error error -> Error (Caps.Error.render error)
 
-let dial ~sw ~env server =
+let dial ~sw ~env ~api_key server =
   match Caps.Policy.endpoint_of_uri (Uri.of_string server) with
   | Error error -> Error (Caps.Error.render error)
   | Ok endpoint -> (
@@ -57,15 +58,16 @@ let dial ~sw ~env server =
           ~timeout_seconds:cli_bound_seconds ~max_response_bytes:cli_ceiling_bytes endpoint
       with
       | Error sentence -> Error sentence
-      | Ok grant -> Ok (post_of_grant grant))
+      | Ok grant -> Ok (post_of_grant ~api_key grant))
 
 let run_client ~env verb argv =
   Mirage_crypto_rng_unix.use_default ();
   match Cli_client.verb_of_string verb with
   | None -> usage_error ("unknown verb " ^ verb)
   | Some verb -> (
+      let api_key = Config.server_api_key () in
       Eio.Switch.run @@ fun sw ->
-      match Cli_client.run ~dial:(dial ~sw ~env) ~verb ~argv with
+      match Cli_client.run ~dial:(dial ~sw ~env ~api_key) ~verb ~argv with
       | Ok (Some line) ->
           print_line line;
           0
