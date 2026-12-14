@@ -68,7 +68,7 @@
             <code>searxng</code> instance.
           </p>
           <p>
-            When you need higher rate limits or a specific index (Brave, Tavily, Perplexity, Kagi, Exa, Serper,
+            When you need higher rate limits or a specific index (Tavily, Exa, Serper, Parallel, Linkup, SerpApi,
             and others), set <code>SEEKWRIGHT_&lt;BACKEND&gt;_API_KEY</code> in the environment. Keys never go
             into <code>config.toml</code>.
           </p>
@@ -86,7 +86,7 @@
           </div>
           <div class="tier-row">
             <span class="tier-name">Keyed (+13)</span>
-            <span class="tier-val">Brave, Tavily, Perplexity, Kagi, Exa, Serper…</span>
+            <span class="tier-val">Tavily, Exa, Serper, Parallel, Linkup, SerpApi…</span>
           </div>
           <div class="tier-row">
             <span class="tier-name">Billing guard</span>
@@ -147,7 +147,7 @@
             <button class="copy-btn code-copy-btn" type="button">Copy</button>
           </div>
           <pre class="code-body"><code># Keyless default search
-seekwright search "ocaml 5.3 release notes" --max 5 --free
+seekwright search "ocaml 5.3 release notes" --max-results 5
 
 # Target a specific provider explicitly
 seekwright search "rfc 6839 +json" --provider exa:free</code></pre>

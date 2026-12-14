@@ -116,19 +116,35 @@
     const top = scored.slice(0, 12);
 
     if (!top.length) {
-      resultsEl.innerHTML = '<div class="search-empty">No matching documentation sections.</div>';
+      const empty = document.createElement("div");
+      empty.className = "search-empty";
+      empty.textContent = "No matching documentation sections.";
+      resultsEl.replaceChildren(empty);
       return;
     }
 
-    resultsEl.innerHTML = top
-      .map(({ item }) => {
-        const href = item.anchor ? `${item.url}#${item.anchor}` : item.url;
-        return `<a class="search-item" href="${href}">
-          <div><span class="search-item-title">${item.title}</span><span class="search-item-section">${item.section}</span></div>
-          <div class="search-item-snippet">${item.snippet}</div>
-        </a>`;
-      })
-      .join("");
+    const nodes = top.map(({ item }) => {
+      const a = document.createElement("a");
+      a.className = "search-item";
+      a.href = item.anchor ? `${item.url}#${item.anchor}` : item.url;
+
+      const head = document.createElement("div");
+      const title = document.createElement("span");
+      title.className = "search-item-title";
+      title.textContent = item.title;
+      const section = document.createElement("span");
+      section.className = "search-item-section";
+      section.textContent = item.section;
+      head.append(title, section);
+
+      const snippet = document.createElement("div");
+      snippet.className = "search-item-snippet";
+      snippet.textContent = item.snippet;
+
+      a.append(head, snippet);
+      return a;
+    });
+    resultsEl.replaceChildren(...nodes);
   }
 
   async function openSearch() {
