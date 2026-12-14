@@ -57,7 +57,7 @@ The fallback rungs do dial fixed hosts:
 
 | Fallback (in `[fetch] fallback`) | Host | Needs |
 | --- | --- | --- |
-| `crawl4ai` | your own instance | `[fetch] crawl4ai_url`, optional `crawl4ai_token` |
+| `crawl4ai` | your own instance | `[fetch] crawl4ai_url`, optional `SEEKWRIGHT_CRAWL4AI_API_KEY` |
 | `jina` | `https://r.jina.ai/` | nothing (keyless) |
 | `scrappa` | `https://scrappa.co/api/web-scraper` | `SEEKWRIGHT_SCRAPPA_API_KEY` |
 | `tavily` | `https://api.tavily.com/extract` | `SEEKWRIGHT_TAVILY_API_KEY` |

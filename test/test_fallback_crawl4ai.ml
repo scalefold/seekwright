@@ -62,11 +62,13 @@ let arms () =
   (* The operator's own service refused the token this deployment configured
      — a different fix than a vendor key, and the sentence says so. *)
   Alcotest.(check string)
-    "401 names the config key" (one 401)
-    (Fix.error_case ~kind:"rejected" ~message:"authentication rejected (check fetch.crawl4ai_token)");
+    "401 names the env var" (one 401)
+    (Fix.error_case ~kind:"rejected"
+       ~message:"authentication rejected (check SEEKWRIGHT_CRAWL4AI_API_KEY)");
   Alcotest.(check string)
-    "403 names the config key" (one 403)
-    (Fix.error_case ~kind:"rejected" ~message:"authentication rejected (check fetch.crawl4ai_token)");
+    "403 names the env var" (one 403)
+    (Fix.error_case ~kind:"rejected"
+       ~message:"authentication rejected (check SEEKWRIGHT_CRAWL4AI_API_KEY)");
   (* No quota arm: even 429 is a plain failure here, because a self-hosted
      service does not meter this deployment. *)
   Alcotest.(check string)

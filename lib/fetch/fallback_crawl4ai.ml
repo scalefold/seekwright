@@ -13,7 +13,9 @@ type config = {
 (* The operator's own service refusing the token this deployment configured is a
    different fix than a vendor key, so the sentence names the key. *)
 let rule : Fallback.status_rule =
-  [ ([ 401; 403 ], Fallback.Rejected "authentication rejected (check fetch.crawl4ai_token)") ]
+  [
+    ([ 401; 403 ], Fallback.Rejected "authentication rejected (check SEEKWRIGHT_CRAWL4AI_API_KEY)");
+  ]
 
 (* Built per request rather than parked on the client: a credential that only
    exists at the call site cannot ride along on any other request this client
