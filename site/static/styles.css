@@ -101,10 +101,12 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 body {
   margin: 0;
+  overflow-x: clip;
   background-color: var(--paper);
   background-image:
     linear-gradient(to right, var(--paper-grid) 1px, transparent 1px),
@@ -135,6 +137,7 @@ code {
   border: 1px solid var(--border);
   border-radius: 4px;
   padding: 0.1em 0.36em;
+  overflow-wrap: break-word;
 }
 
 /* TOPBAR */
@@ -164,6 +167,7 @@ code {
   gap: 8px;
   font-size: 14px;
   letter-spacing: -0.01em;
+  flex-shrink: 0;
 }
 
 .brand-mark {
@@ -204,6 +208,7 @@ code {
 }
 
 .nav a {
+  white-space: nowrap;
   transition: color 140ms ease;
 }
 
@@ -447,6 +452,7 @@ code {
 .net-col {
   position: relative;
   z-index: 2;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -696,6 +702,7 @@ button.net-card.dest-keyed.active.is-blocked {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -741,7 +748,7 @@ button.net-card.dest-keyed.active.is-blocked {
 
 .contrast-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
 }
 
@@ -906,7 +913,7 @@ button.net-card.dest-keyed.active.is-blocked {
   padding: 36px 40px;
   box-shadow: var(--shadow-card);
   display: grid;
-  grid-template-columns: 0.9fr 1.2fr;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr);
   gap: 44px;
   align-items: center;
 }
@@ -948,6 +955,7 @@ button.net-card.dest-keyed.active.is-blocked {
 }
 
 .code-card {
+  min-width: 0;
   background: var(--code-bg);
   color: var(--code-ink);
   border-radius: 12px;
@@ -1001,6 +1009,7 @@ button.net-card.dest-keyed.active.is-blocked {
   padding: 0;
   color: inherit;
   font-size: inherit;
+  overflow-wrap: normal;
 }
 
 /* AGENT PROMPT BLOCK */
@@ -1111,7 +1120,7 @@ button.net-card.dest-keyed.active.is-blocked {
 
 .editorial-two-col {
   display: grid;
-  grid-template-columns: 0.92fr 1.08fr;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
   gap: 48px;
   align-items: start;
 }
@@ -1136,6 +1145,7 @@ button.net-card.dest-keyed.active.is-blocked {
 }
 
 .editorial-panel {
+  min-width: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -1424,6 +1434,7 @@ button.net-card.dest-keyed.active.is-blocked {
   padding: 0;
   color: inherit;
   font-size: inherit;
+  overflow-wrap: normal;
 }
 
 .prose .table-wrap {
@@ -1712,7 +1723,8 @@ button.net-card.dest-keyed.active.is-blocked {
 .footer-links {
   display: flex;
   align-items: center;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 10px 20px;
 }
 
 .footer-links a:hover {
@@ -1736,7 +1748,7 @@ button.net-card.dest-keyed.active.is-blocked {
 
 @media (max-width: 1100px) {
   .network-stage {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 28px;
     padding: 24px;
   }
@@ -1746,7 +1758,7 @@ button.net-card.dest-keyed.active.is-blocked {
   }
 
   .contrast-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .strip-link {
@@ -1756,7 +1768,7 @@ button.net-card.dest-keyed.active.is-blocked {
 
 @media (max-width: 860px) {
   .docs-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     padding: 20px 20px 64px;
   }
 
@@ -1785,7 +1797,7 @@ button.net-card.dest-keyed.active.is-blocked {
 
   .docs-home-grid,
   .doc-pager {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .pager-next {
@@ -1806,9 +1818,24 @@ button.net-card.dest-keyed.active.is-blocked {
     padding-right: 20px;
   }
 
+  .topbar-inner {
+    height: auto;
+    min-height: 56px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+  }
+
+  .brand-org,
+  .brand-slash,
+  .brand-ver {
+    display: none;
+  }
+
   .editorial-two-col,
   .editorial-footer-nav {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
 
@@ -1822,22 +1849,20 @@ button.net-card.dest-keyed.active.is-blocked {
   }
 
   .hero-intro {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 20px;
     padding-top: 36px;
   }
 
   .qs-shell {
-    grid-template-columns: 1fr;
-  }
-
-  .qs-shell {
+    grid-template-columns: minmax(0, 1fr);
     padding: 24px;
     gap: 24px;
   }
 
   .nav {
-    gap: 14px;
+    flex-wrap: wrap;
+    gap: 8px 14px;
   }
 
   .search-trigger span {
