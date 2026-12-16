@@ -193,15 +193,17 @@ jobs:
           image_line="Container image: \`${{ steps.version.outputs.image }}\` (\`${{ steps.smoke.outputs.digest }}\`)"
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             echo "RELEASE ALREADY EXISTS: ${GITHUB_REF_NAME}"
-            gh release upload "${GITHUB_REF_NAME}" seekwright-linux-x86_64.tar.gz --clobber
             sums_tmp=$(mktemp)
             notes_file=$(mktemp)
             trap 'rm -f "$sums_tmp" "$notes_file"' EXIT
             if gh release download "${GITHUB_REF_NAME}" -p 'SHA256SUMS' -O "$sums_tmp" 2>/dev/null; then
               grep -v 'seekwright-linux-x86_64\.tar\.gz$' "$sums_tmp" > SHA256SUMS || true
-              sha256sum seekwright-linux-x86_64.tar.gz >> SHA256SUMS
-              gh release upload "${GITHUB_REF_NAME}" SHA256SUMS --clobber
+            else
+              : > SHA256SUMS
             fi
+            sha256sum seekwright-linux-x86_64.tar.gz >> SHA256SUMS
+            cat SHA256SUMS
+            gh release upload "${GITHUB_REF_NAME}" seekwright-linux-x86_64.tar.gz SHA256SUMS --clobber
             existing_body=$(gh release view "${GITHUB_REF_NAME}" --json body --jq .body)
             if ! printf '%s\n' "$existing_body" | grep -Fq "${{ steps.smoke.outputs.digest }}"; then
               {
@@ -212,6 +214,8 @@ jobs:
             fi
             exit 0
           fi
+          sha256sum seekwright-linux-x86_64.tar.gz > SHA256SUMS
+          cat SHA256SUMS
           generated=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
             -f tag_name="${GITHUB_REF_NAME}" \
             --jq .body)
@@ -224,6 +228,7 @@ jobs:
           args=(
             "${GITHUB_REF_NAME}"
             seekwright-linux-x86_64.tar.gz
+            SHA256SUMS
             --verify-tag
             --title "${GITHUB_REF_NAME}"
             --notes-file "$notes_file"
@@ -245,9 +250,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: install gmp
+      - name: install gmp and pkg-config
         run: |
-          brew install gmp
+          brew install gmp pkg-config
           GMP_PREFIX="$(brew --prefix gmp)"
           {
             echo "CPATH=${GMP_PREFIX}/include"
@@ -275,6 +280,7 @@ jobs:
           set -eu
           test "$(uname -m)" = "arm64"
           opam install . --deps-only -y
+          opam exec -- dune --version
           opam exec -- dune build --release @install
           stage=$(mktemp -d)
           trap 'rm -rf "$stage"' EXIT
@@ -297,7 +303,14 @@ jobs:
       - name: upload macOS binary and SHA256SUMS
         run: |
           set -eu
-          gh release download "${GITHUB_REF_NAME}" -p 'seekwright-linux-x86_64.tar.gz'
-          shasum -a 256 seekwright-linux-x86_64.tar.gz seekwright-macos-arm64.tar.gz > SHA256SUMS
+          sums_tmp=$(mktemp)
+          trap 'rm -f "$sums_tmp"' EXIT
+          if gh release download "${GITHUB_REF_NAME}" -p 'SHA256SUMS' -O "$sums_tmp" 2>/dev/null; then
+            grep -v 'seekwright-macos-arm64\.tar\.gz$' "$sums_tmp" > SHA256SUMS || true
+          else
+            gh release download "${GITHUB_REF_NAME}" -p 'seekwright-linux-x86_64.tar.gz'
+            shasum -a 256 seekwright-linux-x86_64.tar.gz > SHA256SUMS
+          fi
+          shasum -a 256 seekwright-macos-arm64.tar.gz >> SHA256SUMS
           cat SHA256SUMS
           gh release upload "${GITHUB_REF_NAME}" seekwright-macos-arm64.tar.gz SHA256SUMS --clobber
