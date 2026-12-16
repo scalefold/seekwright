@@ -74,7 +74,10 @@
             <span class="code-filename">Targeted fetch examples</span>
             <button class="copy-btn code-copy-btn" type="button">Copy</button>
           </div>
-          <pre class="code-body"><code># Inspect headings or JSON/CSV shape first
+          <pre class="code-body"><code># Requires a running `seekwright --http` server (default http://127.0.0.1:8000)
+# Set SEEKWRIGHT_API_KEY when auth is enabled
+
+# Inspect headings or JSON/CSV shape first
 seekwright fetch https://ocaml.org/docs --structure
 
 # Pull only passages matching a topic
@@ -118,7 +121,7 @@ seekwright fetch https://api.github.com/repos/scalefold/seekwright \
           </div>
           <div class="tier-row tier-muted">
             <span class="tier-name">PDF</span>
-            <span class="tier-val">Coming soon</span>
+            <span class="tier-val">Not supported (refused explicitly)</span>
           </div>
         </div>
       </div>

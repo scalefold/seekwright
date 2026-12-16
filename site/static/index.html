@@ -52,8 +52,8 @@
       </div>
       <div class="hero-right">
         <p class="hero-lead">
-          One static OCaml binary on your machine. Route <code>search</code> to 18 upstream search APIs (or your own
-          <code>searxng</code>) and run direct, SSRF-checked <code>fetch</code> over MCP or HTTP. No account, no API key, no config file.
+          One static OCaml binary on your machine exposing three tools: <code>search</code> across 18 upstream APIs (or your own
+          <code>searxng</code>), direct SSRF-checked <code>fetch</code>, and opt-in grounded <code>answer</code> over MCP or HTTP. No account, no API key, no config file.
         </p>
         <div class="hero-actions">
           <a class="btn btn-ink" href="#quickstart">Start in 60 seconds</a>
@@ -235,13 +235,15 @@
             <span class="fmt-chip">JSON / JSONL</span>
             <span class="fmt-chip">CSV / TSV</span>
             <span class="fmt-chip">Plain text &amp; Markdown</span>
-            <span class="fmt-chip fmt-soon">PDF · coming soon</span>
+            <span class="fmt-chip fmt-soon">PDF · refused explicitly</span>
           </div>
           <a class="pillar-link" href="/fetch/">Explore fetch →</a>
         </div>
       </div>
 
       <div class="runtime-strip">
+        <span>3 tools: <code>search</code>, <code>fetch</code>, opt-in <code>answer</code></span>
+        <span class="strip-sep">·</span>
         <span>Zero disk writes by default</span>
         <span class="strip-sep">·</span>
         <span>Structured <code>stderr</code> logs only</span>
@@ -293,7 +295,7 @@
 
 1. Read https://seekwright.dev/docs/deploying/ (or the repo README) and install the latest static binary from GitHub Releases (or use ghcr.io/scalefold/seekwright:0.2.0 via Docker).
 2. Register seekwright as an MCP stdio server in my agent config (command: "seekwright"). No API keys or config file are required. Keep the default mode="free" ($0 keyless providers: exa:free, parallel:free, freeserp).
-3. If I run in a shell without MCP tool support, use the bundled skills/seekwright skill.
+3. If I run in a shell without MCP tool support, use the built-in CLI (`seekwright search` / `seekwright fetch` against a running `seekwright --http` server) or grab the skill from the git repository (https://github.com/scalefold/seekwright/tree/main/skills/seekwright).
 4. Verify the setup by running a keyless search and a URL fetch, and report which provider answered.</code></pre>
       </div>
     </section>

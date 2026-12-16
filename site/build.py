@@ -590,7 +590,7 @@ def build_docs_home() -> str:
 
     body = (
         "<h1>seekwright documentation</h1>"
-        "<p><code>seekwright</code> is a local MCP and HTTP web search gateway built as a single static OCaml binary, routing across 18 upstream search APIs and direct URL fetch. "
+        "<p><code>seekwright</code> is a local MCP and HTTP web search gateway built as a single static OCaml binary, exposing three tools — <code>search</code> (across 18 upstream APIs), direct SSRF-checked <code>fetch</code>, and opt-in grounded <code>answer</code>. "
         "Every page below is rendered directly from the canonical Markdown files in the repository.</p>"
         f'<div class="docs-home-grid">{"".join(cards)}</div>'
     )
@@ -708,7 +708,26 @@ def main() -> None:
         encoding="utf-8",
     )
 
-    print(f"Built seekwright.dev into {DIST_DIR} ({len(DOC_PAGES)} doc pages, {len(search_index)} search entries)")
+    sitemap_urls = [
+        "https://seekwright.dev/",
+        "https://seekwright.dev/search/",
+        "https://seekwright.dev/fetch/",
+        "https://seekwright.dev/docs/",
+        *(f"https://seekwright.dev/docs/{page.slug}/" for page in DOC_PAGES),
+    ]
+    sitemap_entries = "\n".join(f"  <url><loc>{url}</loc></url>" for url in sitemap_urls)
+    sitemap_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{sitemap_entries}\n"
+        "</urlset>\n"
+    )
+    (DIST_DIR / "sitemap.xml").write_text(sitemap_xml, encoding="utf-8")
+
+    print(
+        f"Built seekwright.dev into {DIST_DIR} "
+        f"({len(DOC_PAGES)} doc pages, {len(search_index)} search entries, {len(sitemap_urls)} sitemap URLs)"
+    )
 
 
 if __name__ == "__main__":

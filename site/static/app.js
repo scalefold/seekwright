@@ -417,16 +417,23 @@
     docker: {
       file: "terminal",
       code: `docker run --rm -i \\
+  --read-only \\
+  --cap-drop=ALL \\
+  --security-opt=no-new-privileges:true \\
   ghcr.io/scalefold/seekwright:0.2.0`,
     },
     http: {
       file: "terminal",
       code: `SEEKWRIGHT_API_KEY="change-me" \\
-  seekwright --http --host 0.0.0.0 --port 8080`,
+  seekwright --http --host 0.0.0.0 --port 8000`,
     },
     cli: {
       file: "terminal",
-      code: `# Keyless $0 default search
+      code: `# Requires a running \`seekwright --http\` server (default http://127.0.0.1:8000)
+# Set SEEKWRIGHT_API_KEY when auth is enabled
+export SEEKWRIGHT_API_KEY="change-me"
+
+# Keyless $0 default search
 seekwright search "ocaml eio tutorial"
 
 # SSRF-checked page fetch

@@ -146,7 +146,10 @@
             <span class="code-filename">CLI &amp; MCP usage</span>
             <button class="copy-btn code-copy-btn" type="button">Copy</button>
           </div>
-          <pre class="code-body"><code># Keyless default search
+          <pre class="code-body"><code># Requires a running `seekwright --http` server (default http://127.0.0.1:8000)
+# Set SEEKWRIGHT_API_KEY when auth is enabled
+
+# Keyless default search
 seekwright search "ocaml 5.3 release notes" --max-results 5
 
 # Target a specific provider explicitly
