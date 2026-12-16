@@ -196,7 +196,9 @@ jobs:
             sums_tmp=$(mktemp)
             notes_file=$(mktemp)
             trap 'rm -f "$sums_tmp" "$notes_file"' EXIT
-            if gh release download "${GITHUB_REF_NAME}" -p 'SHA256SUMS' -O "$sums_tmp" 2>/dev/null; then
+            assets=$(gh release view "${GITHUB_REF_NAME}" --json assets --jq '.assets[].name')
+            if printf '%s\n' "$assets" | grep -Fxq 'SHA256SUMS'; then
+              gh release download "${GITHUB_REF_NAME}" -p 'SHA256SUMS' -O "$sums_tmp"
               grep -v 'seekwright-linux-x86_64\.tar\.gz$' "$sums_tmp" > SHA256SUMS || true
             else
               : > SHA256SUMS
