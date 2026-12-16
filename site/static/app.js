@@ -420,7 +420,7 @@
   --read-only \\
   --cap-drop=ALL \\
   --security-opt=no-new-privileges:true \\
-  ghcr.io/scalefold/seekwright:0.2.0`,
+  ghcr.io/scalefold/seekwright:__SEEKWRIGHT_VERSION__`,
     },
     http: {
       file: "terminal",

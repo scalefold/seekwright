@@ -8,6 +8,7 @@ into site/dist/ ready for GitHub Pages.
 
 from __future__ import annotations
 
+import argparse
 import html
 import json
 import posixpath
@@ -21,6 +22,114 @@ SITE_ROOT = REPO_ROOT / "site"
 STATIC_DIR = SITE_ROOT / "static"
 DIST_DIR = SITE_ROOT / "dist"
 GITHUB_REPO = "https://github.com/scalefold/seekwright"
+
+VERSION_PLACEHOLDER = "__SEEKWRIGHT_VERSION__"
+MINOR_VERSION_PLACEHOLDER = "__SEEKWRIGHT_MINOR_VERSION__"
+UNEXPANDED_PLACEHOLDER_RE = re.compile(r"(?:__SEEKWRIGHT_[A-Z0-9_]+__|\{\{SEEKWRIGHT_[A-Z0-9_]+\}\})")
+HARDCODED_IMAGE_TAG_RE = re.compile(r"ghcr\.io/scalefold/seekwright:\d+\.\d+\.\d+")
+HARDCODED_BRAND_VER_RE = re.compile(r'<span class="brand-ver">\d+\.\d+</span>')
+SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?$")
+TEMPLATE_TEXT_SUFFIXES = {".html", ".js", ".css", ".xml", ".txt", ".json", ".svg"}
+
+
+def load_version(repo_root: Path = REPO_ROOT) -> tuple[str, str]:
+    dune_project = repo_root / "dune-project"
+    if not dune_project.exists():
+        raise FileNotFoundError(f"Missing version owner: {dune_project}")
+
+    matches = re.findall(r"^\(version\s+([^\s)]+)\)\s*$", dune_project.read_text(encoding="utf-8"), re.MULTILINE)
+    if len(matches) != 1:
+        raise ValueError(f"Expected exactly one (version ...) stanza in {dune_project}, found {len(matches)}")
+
+    version = matches[0]
+    semver_match = SEMVER_RE.fullmatch(version)
+    if not semver_match:
+        raise ValueError(f"Invalid semver version in {dune_project}: {version!r}")
+
+    manifest_path = repo_root / ".release-please-manifest.json"
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest_version = manifest.get(".")
+        if manifest_version != version:
+            raise ValueError(
+                f"Version mismatch between {dune_project} ({version!r}) "
+                f"and {manifest_path} ({manifest_version!r})"
+            )
+
+    minor_version = f"{semver_match.group(1)}.{semver_match.group(2)}"
+    return version, minor_version
+
+
+def render_template_text(text: str, replacements: dict[str, str]) -> str:
+    for token, value in replacements.items():
+        text = text.replace(token, value)
+    return text
+
+
+def copy_static_file(src: Path, dest: Path, replacements: dict[str, str]) -> None:
+    if src.suffix.lower() in TEMPLATE_TEXT_SUFFIXES:
+        rendered = render_template_text(src.read_text(encoding="utf-8"), replacements)
+        dest.write_text(rendered, encoding="utf-8")
+    else:
+        shutil.copy2(src, dest)
+
+
+def copy_static_tree(src_dir: Path, dest_dir: Path, replacements: dict[str, str]) -> None:
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    for item in src_dir.iterdir():
+        dest = dest_dir / item.name
+        if item.is_dir():
+            copy_static_tree(item, dest, replacements)
+        else:
+            copy_static_file(item, dest, replacements)
+
+
+def verify_dist_no_placeholders(dist_dir: Path) -> None:
+    leftovers: list[str] = []
+    for path in sorted(dist_dir.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in TEMPLATE_TEXT_SUFFIXES:
+            continue
+        found = sorted(set(UNEXPANDED_PLACEHOLDER_RE.findall(path.read_text(encoding="utf-8"))))
+        if found:
+            leftovers.append(f"{path.relative_to(dist_dir)}: {', '.join(found)}")
+    if leftovers:
+        raise RuntimeError("Unexpanded version placeholders in site/dist:\n" + "\n".join(leftovers))
+
+
+def verify_site(static_dir: Path, dist_dir: Path, version: str, minor_version: str) -> None:
+    errors: list[str] = []
+
+    for path in sorted(static_dir.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in TEMPLATE_TEXT_SUFFIXES:
+            continue
+        text = path.read_text(encoding="utf-8")
+        rel = path.relative_to(static_dir)
+        for hit in HARDCODED_IMAGE_TAG_RE.findall(text):
+            errors.append(f"site/static/{rel}: hardcoded image tag {hit!r} (use {VERSION_PLACEHOLDER})")
+        for hit in HARDCODED_BRAND_VER_RE.findall(text):
+            errors.append(f"site/static/{rel}: hardcoded brand-ver {hit!r} (use {MINOR_VERSION_PLACEHOLDER})")
+
+    expected_image = f"ghcr.io/scalefold/seekwright:{version}"
+    expected_brand = f'<span class="brand-ver">{minor_version}</span>'
+
+    for rel_path, expected in (
+        ("index.html", expected_image),
+        ("index.html", expected_brand),
+        ("app.js", expected_image),
+        ("search/index.html", expected_brand),
+        ("fetch/index.html", expected_brand),
+        ("docs/index.html", expected_brand),
+        *((f"docs/{page.slug}/index.html", expected_brand) for page in DOC_PAGES),
+    ):
+        target = dist_dir / rel_path
+        if not target.exists():
+            errors.append(f"site/dist/{rel_path}: missing built file")
+            continue
+        if expected not in target.read_text(encoding="utf-8"):
+            errors.append(f"site/dist/{rel_path}: missing expected {expected!r}")
+
+    if errors:
+        raise RuntimeError("Site version parity check failed:\n" + "\n".join(errors))
 
 
 @dataclass(frozen=True)
@@ -471,6 +580,7 @@ def render_doc_shell(
     body_html: str,
     toc_html: str,
     pager_html: str,
+    minor_version: str,
 ) -> str:
     sidebar_html = build_sidebar(active_slug)
     edit_link = (
@@ -508,7 +618,7 @@ def render_doc_shell(
         <span class="brand-org">scalefold</span>
         <span class="brand-slash">/</span>
         <span class="brand-name">seekwright</span>
-        <span class="brand-ver">0.2</span>
+        <span class="brand-ver">{html.escape(minor_version)}</span>
       </a>
 
       <nav class="nav" aria-label="Primary">
@@ -578,7 +688,7 @@ def render_doc_shell(
 """
 
 
-def build_docs_home() -> str:
+def build_docs_home(minor_version: str) -> str:
     cards = []
     for p in DOC_PAGES:
         cards.append(
@@ -602,37 +712,54 @@ def build_docs_home() -> str:
         body_html=body,
         toc_html="",
         pager_html=build_pager(None),
+        minor_version=minor_version,
     )
 
 
-def main() -> None:
-    if DIST_DIR.exists():
-        shutil.rmtree(DIST_DIR)
-    DIST_DIR.mkdir(parents=True, exist_ok=True)
+def build_site(
+    *,
+    repo_root: Path = REPO_ROOT,
+    site_root: Path | None = None,
+    dist_dir: Path | None = None,
+    check: bool = False,
+) -> tuple[str, str]:
+    effective_site_root = site_root if site_root is not None else repo_root / "site"
+    static_dir = effective_site_root / "static"
+    effective_dist_dir = dist_dir if dist_dir is not None else effective_site_root / "dist"
+
+    version, minor_version = load_version(repo_root)
+    replacements = {
+        VERSION_PLACEHOLDER: version,
+        MINOR_VERSION_PLACEHOLDER: minor_version,
+    }
+
+    if effective_dist_dir.exists():
+        shutil.rmtree(effective_dist_dir)
+    effective_dist_dir.mkdir(parents=True, exist_ok=True)
 
     # Copy static files (landing page, assets, and clean-URL editorial pages)
     editorial_pages = {"search.html": "search", "fetch.html": "fetch"}
-    for item in STATIC_DIR.iterdir():
+    for item in static_dir.iterdir():
         if item.name in editorial_pages:
             slug = editorial_pages[item.name]
-            out_dir = DIST_DIR / slug
+            out_dir = effective_dist_dir / slug
             out_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(item, out_dir / "index.html")
+            copy_static_file(item, out_dir / "index.html", replacements)
             continue
-        dest = DIST_DIR / item.name
+        dest = effective_dist_dir / item.name
         if item.is_dir():
-            shutil.copytree(item, dest)
+            copy_static_tree(item, dest, replacements)
         else:
-            shutil.copy2(item, dest)
+            copy_static_file(item, dest, replacements)
 
     # GitHub Pages markers
-    shutil.copy2(SITE_ROOT / "CNAME", DIST_DIR / "CNAME")
-    (DIST_DIR / ".nojekyll").write_text("", encoding="utf-8")
+    shutil.copy2(effective_site_root / "CNAME", effective_dist_dir / "CNAME")
+    (effective_dist_dir / ".nojekyll").write_text("", encoding="utf-8")
 
     # Docs home
-    docs_dir = DIST_DIR / "docs"
+    docs_dir = effective_dist_dir / "docs"
     docs_dir.mkdir(parents=True, exist_ok=True)
-    (docs_dir / "index.html").write_text(build_docs_home(), encoding="utf-8")
+    (docs_dir / "index.html").write_text(build_docs_home(minor_version), encoding="utf-8")
 
     # Render each canonical doc page & build search index
     search_index: list[dict[str, str]] = [
@@ -655,7 +782,7 @@ def main() -> None:
     ]
 
     for idx, page in enumerate(DOC_PAGES):
-        src_file = REPO_ROOT / page.source
+        src_file = repo_root / page.source
         if not src_file.exists():
             raise FileNotFoundError(f"Missing doc source: {src_file}")
 
@@ -672,6 +799,7 @@ def main() -> None:
             body_html=body_html,
             toc_html=build_toc(toc),
             pager_html=build_pager(idx),
+            minor_version=minor_version,
         )
         (page_dir / "index.html").write_text(page_html, encoding="utf-8")
 
@@ -703,7 +831,7 @@ def main() -> None:
                 }
             )
 
-    (DIST_DIR / "search-index.json").write_text(
+    (effective_dist_dir / "search-index.json").write_text(
         json.dumps(search_index, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
@@ -722,12 +850,28 @@ def main() -> None:
         f"{sitemap_entries}\n"
         "</urlset>\n"
     )
-    (DIST_DIR / "sitemap.xml").write_text(sitemap_xml, encoding="utf-8")
+    (effective_dist_dir / "sitemap.xml").write_text(sitemap_xml, encoding="utf-8")
+
+    verify_dist_no_placeholders(effective_dist_dir)
+    if check:
+        verify_site(static_dir, effective_dist_dir, version, minor_version)
 
     print(
-        f"Built seekwright.dev into {DIST_DIR} "
+        f"Built seekwright.dev v{version} into {effective_dist_dir} "
         f"({len(DOC_PAGES)} doc pages, {len(search_index)} search entries, {len(sitemap_urls)} sitemap URLs)"
     )
+    return version, minor_version
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Build seekwright.dev static site and docs.")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Also verify site/static has no hardcoded versions and site/dist matches dune-project.",
+    )
+    args = parser.parse_args()
+    build_site(check=args.check)
 
 
 if __name__ == "__main__":
