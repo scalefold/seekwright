@@ -164,10 +164,10 @@ Two runtime config keys opt into writing under `/var/lib/seekwright` (plus
 `[fetch] capture_dir` if enabled for extractor evaluation):
 
 ```toml
-default_provider = "freeserp"
+default_provider = "exa:free"
 
 [providers]
-[providers.freeserp]
+[providers."exa:free"]
 enabled = true
 
 [dashboard]

@@ -41,11 +41,13 @@ WORKDIR /src
 # Fail fast on a missing or mismatched --build-arg SEEKWRIGHT_VERSION before
 # the slow opam compiler/dependency build. The image label cannot read
 # `dune-project`, and that file is the one version owner, so the drift check
-# lives here rather than in review.
-COPY dune-project ./
-RUN test -n "${SEEKWRIGHT_VERSION}" \
+# lives here rather than in review. The bind mount reads dune-project without
+# adding it to this layer's cache key, so dune-project edits do not rebuild the
+# toolchain and dependencies below.
+RUN --mount=type=bind,source=dune-project,target=/dune-project \
+    test -n "${SEEKWRIGHT_VERSION}" \
       || { echo "pass --build-arg SEEKWRIGHT_VERSION=<the version in dune-project>"; exit 1; }; \
-    test "$(sed -n 's/^(version \(.*\))/\1/p' dune-project)" = "${SEEKWRIGHT_VERSION}" \
+    test "$(sed -n 's/^(version \(.*\))/\1/p' /dune-project)" = "${SEEKWRIGHT_VERSION}" \
       || { echo "SEEKWRIGHT_VERSION=${SEEKWRIGHT_VERSION} is not dune-project's version"; exit 1; }
 
 # This stage takes the toolchain the manifests' depexts name: gmp-dev and

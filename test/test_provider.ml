@@ -370,7 +370,7 @@ let json_readers_drop_the_wrong_shape () =
     (match Provider.Json.field "list" record with `List [ `Int 1 ] -> true | _ -> false)
 
 let project_url_is_the_one_the_providers_send () =
-  check_string "the oracle's PROJECT_URL" "https://github.com/leoschwarz/seekwright"
+  check_string "the oracle's PROJECT_URL" "https://github.com/scalefold/seekwright"
     Provider.project_url
 
 (* The redaction rule, checked as a property of the source rather than of one

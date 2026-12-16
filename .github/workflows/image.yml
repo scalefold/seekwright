@@ -208,16 +208,17 @@ jobs:
       # The mount contract: SEEKWRIGHT_CONFIG names a file the image does not carry,
       # and a volume at /var/lib/seekwright is where the two opt-in writes land.
       # --check is the probe here, because it reads the config, reports the names it
-      # built and the cache it opened, and reaches no billed endpoint.
+      # built and the cache it opened, and dials no provider: exa:free is
+      # MCP-only with no connectivity probe, so this check stays hermetic.
       - name: a mounted config and journal work as documented
         if: always()
         run: |
           mkdir -p /tmp/f92cfg
           cat > /tmp/f92cfg/config.toml <<'TOML'
-          default_provider = "freeserp"
+          default_provider = "exa:free"
 
           [providers]
-          [providers.freeserp]
+          [providers."exa:free"]
           enabled = true
 
           [dashboard]
