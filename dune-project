@@ -22,8 +22,8 @@
 ; missing-field diagnostics stay clean.
 (authors "Leonardo Schwarz <mail@leoschwarz.com>")
 (maintainers "Leonardo Schwarz <mail@leoschwarz.com>")
-(homepage "https://github.com/leoschwarz/seekwright")
-(bug_reports "https://github.com/leoschwarz/seekwright/issues")
+(homepage "https://github.com/scalefold/seekwright")
+(bug_reports "https://github.com/scalefold/seekwright/issues")
 
 (package
  (name mcp-caps)

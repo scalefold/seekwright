@@ -7,7 +7,7 @@
 # context this build needs is the sources, the dune files and the two opam
 # manifests — and nothing else:
 #
-#   VERSION="$(dune build version.txt >/dev/null; cat _build/default/version.txt)"
+#   VERSION="$(sed -n 's/^(version \(.*\))/\1/p' dune-project)"
 #   docker build -f Containerfile \
 #     --build-arg SEEKWRIGHT_VERSION="$VERSION" \
 #     --build-arg SEEKWRIGHT_REVISION="$(git rev-parse HEAD)" \
@@ -35,6 +35,20 @@ FROM alpine:3.22 AS build
 ARG SEEKWRIGHT_COMPILER=5.3.0
 ARG SEEKWRIGHT_OPAM_REPOSITORY=https://opam.ocaml.org#a5eaafdc34c654a11462c864b3a55621e68e9ae3
 ARG SEEKWRIGHT_VERSION
+
+WORKDIR /src
+
+# Fail fast on a missing or mismatched --build-arg SEEKWRIGHT_VERSION before
+# the slow opam compiler/dependency build. The image label cannot read
+# `dune-project`, and that file is the one version owner, so the drift check
+# lives here rather than in review. The bind mount reads dune-project without
+# adding it to this layer's cache key, so dune-project edits do not rebuild the
+# toolchain and dependencies below.
+RUN --mount=type=bind,source=dune-project,target=/dune-project \
+    test -n "${SEEKWRIGHT_VERSION}" \
+      || { echo "pass --build-arg SEEKWRIGHT_VERSION=<the version in dune-project>"; exit 1; }; \
+    test "$(sed -n 's/^(version \(.*\))/\1/p' /dune-project)" = "${SEEKWRIGHT_VERSION}" \
+      || { echo "SEEKWRIGHT_VERSION=${SEEKWRIGHT_VERSION} is not dune-project's version"; exit 1; }
 
 # This stage takes the toolchain the manifests' depexts name: gmp-dev and
 # gmp-static for zarith (reached through tls -> mirage-crypto-pk; static linking
@@ -102,15 +116,7 @@ RUN for f in seekwright.opam.locked mcp-caps.opam.locked; do \
 
 COPY . .
 
-# The image label cannot read `dune-project`, and F9.1 made that file the one
-# version owner, so the drift check lives here rather than in review: the
-# --build-arg has to name the version the tree claims. `dune build version.txt`
-# prints that string for the release script that passes the arg.
-RUN test -n "${SEEKWRIGHT_VERSION}" \
-      || { echo "pass --build-arg SEEKWRIGHT_VERSION=<the version in dune-project>"; exit 1; }; \
-    test "$(sed -n 's/^(version \(.*\))/\1/p' dune-project)" = "${SEEKWRIGHT_VERSION}" \
-      || { echo "SEEKWRIGHT_VERSION=${SEEKWRIGHT_VERSION} is not dune-project's version"; exit 1; }; \
-    opam exec -- dune build --profile=static @install \
+RUN opam exec -- dune build --profile=static @install \
     && opam exec -- dune install --profile=static --prefix=/opt/seekwright --bindir=/opt/seekwright/bin seekwright \
     && cp /opt/seekwright/bin/seekwright /seekwright \
     && strip /seekwright \

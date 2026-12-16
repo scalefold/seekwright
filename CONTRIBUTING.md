@@ -6,7 +6,7 @@ Bug reports, provider adapters, docs fixes, and code changes are all welcome.
 
 ### Issues & Security
 
-- **Bugs & features:** Open an issue on [GitHub](https://github.com/leoschwarz/seekwright/issues). Include `seekwright --check` output for bug reports.
+- **Bugs & features:** Open an issue on [GitHub](https://github.com/scalefold/seekwright/issues). Include `seekwright --check` output for bug reports.
 - **Security:** Please follow the instructions in [SECURITY.md](SECURITY.md) instead of opening a public issue.
 
 ### Setup & Checks
@@ -15,7 +15,7 @@ Requires OCaml 5.3.0, dune ≥ 3.11, and `libgmp-dev` (no API keys needed for th
 
 ```bash
 opam install . --deps-only --with-test --with-doc -y
-opam install ocamlformat -y   # pinned to 0.29.0 in .ocamlformat
+opam install ocamlformat.0.29.0 -y   # pinned in .ocamlformat
 ```
 
 Run the CI gate before opening a PR:

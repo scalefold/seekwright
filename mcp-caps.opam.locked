@@ -118,8 +118,8 @@ build: [
 ]
 maintainer: "Leonardo Schwarz <mail@leoschwarz.com>"
 authors: "Leonardo Schwarz <mail@leoschwarz.com>"
-homepage: "https://github.com/leoschwarz/seekwright"
-bug-reports: "https://github.com/leoschwarz/seekwright/issues"
+homepage: "https://github.com/scalefold/seekwright"
+bug-reports: "https://github.com/scalefold/seekwright/issues"
 pin-depends: [
   [
     "mcp-kit.0.2.0"

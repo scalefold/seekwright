@@ -253,7 +253,7 @@ build no provider and need no key:
 ```bash
 seekwright search "OCaml 5.3 released" --provider exa:free --max-results 5 --json
 seekwright fetch https://example.com --query "status code"
-seekwright answer "what changed in Dune 3.21" --depth quick
+seekwright answer "what changed in Dune 3.21" --depth brief
 ```
 
 Each verb builds an endpoint-scoped `Net` grant for the `--server` origin through

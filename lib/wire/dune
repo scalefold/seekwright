@@ -17,7 +17,7 @@
    version.ml
    (progn
     (echo "let package = \"%{version:seekwright}\"\n")
-    (echo "let project_url = \"https://github.com/leoschwarz/seekwright\"\n")
+    (echo "let project_url = \"https://github.com/scalefold/seekwright\"\n")
     (echo
      "let user_agent = \"seekwright/\" ^ package ^ \" (+\" ^ project_url ^ \")\"\n")
     (echo "let mcp_server = \"0.1.0\"\n")))))

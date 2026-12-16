@@ -329,4 +329,4 @@ let aclose (module P : S) = P.aclose ()
 
 type session = { adapter : t; warmup : unit -> bool }
 
-let project_url = "https://github.com/leoschwarz/seekwright"
+let project_url = "https://github.com/scalefold/seekwright"

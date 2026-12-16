@@ -54,9 +54,10 @@ recall loss".
   back as the same double (`0.81`, not `0.8100000000000001`), which is the
   text the B′ bytes below were counted on: the shipped block and the measured
   B′ payload are the same bytes on all 28 cases.
-- `study/gen/emit_a0.ml` runs in the gate: the committed corpus goes through
-  the emitter and the bytes it produces are held to a frozen pin
-  (`study/gen/a0_digests.expected`).
+- At the time of the study, `study/gen/emit_a0.ml` ran in the gate against the
+  committed corpus and held its bytes to a frozen pin
+  (`study/gen/a0_digests.expected`); the `study/` harness was removed from the
+  main tree after the study concluded and remains in git history.
 - `test/test_p8_server.ml` pins the exact text block and the unchanged
   `structuredContent`; `README.md` states the text block shape.
 
@@ -78,6 +79,10 @@ recall loss".
   verdict changes.
 
 ## Reproduce
+
+> **Note:** The `study/` harness and corpus were removed from the main tree
+> after this study concluded. To re-run these commands, check out a commit from
+> git history that still contains `study/`.
 
 ```sh
 python3 study/search-format/validate.py
