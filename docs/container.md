@@ -6,7 +6,7 @@ reads `SEEKWRIGHT_CONFIG`, and defines a busybox `HEALTHCHECK` on `/healthz`.
 ## Building it
 
 ```bash
-VERSION="$(dune build version.txt >/dev/null; cat _build/default/version.txt)"
+VERSION="$(sed -n 's/^(version \(.*\))/\1/p' dune-project)"
 DOCKER_BUILDKIT=1 docker build \
   -f Containerfile \
   --build-arg SEEKWRIGHT_VERSION="$VERSION" \
@@ -141,11 +141,14 @@ provider this build did not compile is a 400 that lists what it did:
 
 ```bash
 curl -s -X POST http://127.0.0.1:8000/api/v1/search \
+  -H "Authorization: Bearer ${SEEKWRIGHT_API_KEY}" \
   -H 'content-type: application/json' \
   -d '{"query":"anything","provider":"no-such-provider"}'
 # {"error":"Provider 'no-such-provider' is not enabled on this server.
 #  Available: exa:free, parallel:free, freeserp. Retry with one of those."}
 ```
+
+(Pass the `SEEKWRIGHT_API_KEY` you configured, or the ephemeral bearer token printed to stderr on startup; omitting the `Authorization` header returns `401 Unauthorized` unless `--no-auth` is set.)
 
 Stdio works the same way: `docker run -i --rm seekwright-ocaml:dev` speaks MCP on
 stdin/stdout with the keyless defaults, and EOF closes it. Logs go to stderr

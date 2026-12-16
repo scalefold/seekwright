@@ -79,12 +79,12 @@ timeout_seconds = 15.0        # arbitrary sites are slower than paid APIs;
 max_text_chars = 40000        # ~10k tokens: a whole article, not a context blowout
 min_text_chars = 200          # under this, the page counts as having no content
 max_match_chars = 6000        # budget for what a `query` or `path` fetch returns
-max_download_bytes = 8388608  # memory guardrail; raise it for huge PDFs or JSON documents
+max_download_bytes = 8388608  # memory guardrail; raise it for large HTML or JSON documents
 max_redirects = 3
 allow_private_addresses = false  # true only if you mean to fetch intranet pages
 allow_images = false        # true only where a caller can read image bytes
 # x-release-please-start-version
-user_agent = "seekwright/0.2.0 (+https://github.com/leoschwarz/seekwright)"
+user_agent = "seekwright/0.2.0 (+https://github.com/scalefold/seekwright)"
 # x-release-please-end
 # A fallback is one named entry in a ladder: the step a search or a fetch
 # walks when the step before it fails. A fetch fallback takes one of the

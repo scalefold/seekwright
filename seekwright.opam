@@ -5,8 +5,8 @@ synopsis:
 maintainer: ["Leonardo Schwarz <mail@leoschwarz.com>"]
 authors: ["Leonardo Schwarz <mail@leoschwarz.com>"]
 license: "Apache-2.0"
-homepage: "https://github.com/leoschwarz/seekwright"
-bug-reports: "https://github.com/leoschwarz/seekwright/issues"
+homepage: "https://github.com/scalefold/seekwright"
+bug-reports: "https://github.com/scalefold/seekwright/issues"
 depends: [
   "dune" {>= "3.11"}
   "ocaml" {>= "5.3.0"}

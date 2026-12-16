@@ -154,6 +154,10 @@ It is the only corpus edit after the first scoring pass.
 
 ## Reproduce
 
+> **Note:** The `study/` harness and corpus were removed from the main tree
+> after this study concluded. To re-run these commands, check out a commit from
+> git history that still contains `study/`.
+
 ```sh
 # Baseline bundle, frozen from the pre-change gate pins.
 python3 study/prompt-trimming/gen_p0.py --rev 0c27951

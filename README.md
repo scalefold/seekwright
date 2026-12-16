@@ -97,9 +97,12 @@ Full config reference, provider list, and exit codes: [`docs/configuration.md`](
 
 ## CLI & agent skills
 
-- **Built-in CLI** (talks to a running `--http` server using `SEEKWRIGHT_API_KEY` if set):
+- **Local config & upstream check** (reads local config and probes upstreams directly; does not require a running `--http` server):
   ```bash
   seekwright --check
+  ```
+- **Built-in CLI** (talks to a running `--http` server using `SEEKWRIGHT_API_KEY` if set):
+  ```bash
   seekwright search "OCaml 5.3 released" --provider exa:free
   seekwright fetch https://example.com --query "status code"
   ```
