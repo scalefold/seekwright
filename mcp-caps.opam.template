@@ -1,5 +1,5 @@
 # x-release-please-start-version
-version: "0.2.0"
+version: "0.2.1"
 # x-release-please-end
 # mcp-kit 0.2.0 does not negotiate the legacy initialize revision: it always
 # answers Spec.protocol_version.  Commit beee206 (the only change on top of
