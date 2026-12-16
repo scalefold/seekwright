@@ -988,6 +988,26 @@ let a_permission_set_narrows_routing_not_rows () =
       (List.sort String.compare sets.Factory.built);
     check (list string) "effective is" [ "freeserp" ] sets.Factory.effective)
 
+let freeserp_probe_rejects_engine_fallback () =
+  let spec = Registry.probe_spec (row_of "freeserp") in
+  let cfg = config [ ("freeserp", entry ()) ] in
+  let net_returning body =
+    { Provider.Net.request = (fun _ -> Ok { Caps.Authority.Net.status = 200; headers = []; body }) }
+  in
+  let table = [ ("freeserp", spec) ] in
+  A.(check string)
+    "engine_fallback true is unreachable" "unreachable"
+    (Health.show_outcome
+       (Health.probe
+          ~net:(net_returning {|{"ok":true,"index":"sites","engine_fallback":true}|})
+          ~table cfg "freeserp"));
+  A.(check string)
+    "healthy web index is reachable" "reachable_no_key"
+    (Health.show_outcome
+       (Health.probe
+          ~net:(net_returning {|{"ok":true,"index":"web","results":[]}|})
+          ~table cfg "freeserp"))
+
 let () =
   (* A random generator is the caller's job, and a grant's TLS connector asks
      for one at construction: this suite holds the same caller-side wiring
@@ -1031,6 +1051,8 @@ let () =
             the_probe_asks_the_endpoint_the_grant_allows;
           A.test_case "the probe authenticates like the adapter" `Quick
             the_probe_authenticates_the_way_the_adapter_does;
+          A.test_case "freeserp probe rejects engine_fallback" `Quick
+            freeserp_probe_rejects_engine_fallback;
         ] );
       ( "credential",
         [

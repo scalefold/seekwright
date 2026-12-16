@@ -36,6 +36,7 @@ let probes =
       {
         Health.endpoint = Health.probe_endpoint_const "http://127.0.0.1:9/probe";
         headers = (fun _config _key -> []);
+        check = Health.accept_any;
       } );
   ]
 

@@ -70,7 +70,11 @@ type build =
   | Adapter_session of (args -> Seekwright.Provider.session)
   | Deferred of string
 
-type probe_source = No_probe | Probe of (Seekwright.Config.t -> string option -> string option)
+type probe_source =
+  | No_probe
+  | Probe of
+      (Seekwright.Config.t -> string option -> string option)
+      * (Mcp_caps.Authority.Net.response -> bool)
 
 type row = {
   name : Seekwright.Config.name;

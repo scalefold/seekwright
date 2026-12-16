@@ -103,7 +103,9 @@ let one_request sent =
    appear: the factory builds the full table from the adapters' own endpoint
    constants, and the builders below are the pieces it builds them from. *)
 let no_headers _ _ = []
-let row ?(headers = no_headers) endpoint = { Health.endpoint; headers }
+
+let row ?(headers = no_headers) ?(check = Health.accept_any) endpoint =
+  { Health.endpoint; headers; check }
 let const endpoint = Health.probe_endpoint_const endpoint
 
 let table =
@@ -438,6 +440,17 @@ let a_probe_that_works_closes_a_breaker () =
   A.(check bool) "the probe closed it" false (Health.is_open board "serper");
   A.(check (A.list string)) "and said so" [ "health.closed" ] (events "health.closed")
 
+let a_rejected_probe_body_is_unreachable () =
+  keyless "freeserp";
+  let net, _ = dial () in
+  let config = config_with [ ("freeserp", Config.default_provider_config) ] in
+  let rejecting_table =
+    [ ("freeserp", row ~check:(fun _ -> false) (const "https://freeserp.ai/api.php")) ]
+  in
+  A.(check outcome)
+    "check=false reports unreachable" Health.Unreachable
+    (Health.probe ~net ~table:rejecting_table config "freeserp")
+
 let tests =
   [
     ( "board",
@@ -466,6 +479,7 @@ let tests =
         check "a 401 is key_rejected" (an_auth_rejection_is_key_rejected 401);
         check "a 403 is key_rejected" (an_auth_rejection_is_key_rejected 403);
         check "a transport error is unreachable" a_transport_error_is_unreachable;
+        check "a rejected probe response is unreachable" a_rejected_probe_body_is_unreachable;
         check "exa has no row and makes no request"
           (a_name_with_no_row_is_unsupported_and_makes_no_request "exa");
         check "parallel:free has no row and makes no request"

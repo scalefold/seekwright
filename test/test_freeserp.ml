@@ -459,6 +459,18 @@ let the_adapter_dials_the_endpoint_it_declares () =
   check_bool "and the adapter dials that host" true
     (Uri.host request.uri = Uri.host Freeserp.endpoint)
 
+let probe_ok_rejects_engine_fallback_and_errors () =
+  let resp ?(status = 200) body : Caps.Authority.Net.response = { status; headers = []; body } in
+  check_bool "healthy live fixture" true (Freeserp.probe_ok (resp sample));
+  check_bool "explicit engine_fallback false" true
+    (Freeserp.probe_ok (resp {|{"ok": true, "engine_fallback": false, "results": []}|}));
+  check_bool "engine_fallback true is unhealthy" false
+    (Freeserp.probe_ok
+       (resp
+          {|{"ok": true, "index": "sites", "engine_fallback": true, "engine_error": "engine_unavailable"}|}));
+  check_bool "non-json 200 is unhealthy" false (Freeserp.probe_ok (resp "<html>oops</html>"));
+  check_bool "503 is unhealthy" false (Freeserp.probe_ok (resp ~status:503 sample))
+
 let () =
   A.(
     run "seekwright/freeserp"
@@ -500,6 +512,8 @@ let () =
               the_upstream_error_text_is_not_interpolated;
             test_case "a false or absent key maps normally" `Quick
               a_false_or_absent_key_maps_normally;
+            test_case "probe_ok rejects engine_fallback and server errors" `Quick
+              probe_ok_rejects_engine_fallback_and_errors;
           ] );
         ( "the request",
           [

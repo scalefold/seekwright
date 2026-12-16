@@ -367,6 +367,7 @@ let build_rig ~env ~sw ~provider_port ~journal =
                 Health.probe_endpoint_const
                   (Printf.sprintf "http://127.0.0.1:%d/probe" provider_port);
               headers = (fun _config _key -> []);
+              check = Health.accept_any;
             } );
         ];
       net =

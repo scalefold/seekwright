@@ -180,6 +180,37 @@ let resolve_search_cases =
           sentence;
         check_bool "and it does not name the permission set" false
           (contains ~haystack:sentence ~needle:"No permitted free provider"));
+    A.test_case "empty permitted_providers refuses clearly without listing unavailable names" `Quick
+      (fun () ->
+        let fetch_role =
+          table
+            ~providers:[ "exa:free"; "parallel:free"; "freeserp" ]
+            ~default:None ~permitted:[] ~effective:[] ()
+        in
+        check_refused "unnamed search" "No search providers are permitted on this server."
+          (fun () -> Router.resolve_search fetch_role None);
+        check_refused "named built provider"
+          "Provider 'freeserp' is not permitted on this server. No search providers are permitted \
+           on this server." (fun () -> Router.resolve_search fetch_role (Some "freeserp"));
+        check_refused "named unbuilt provider"
+          "Provider 'serper' is not permitted on this server. No search providers are permitted on \
+           this server." (fun () -> Router.resolve_search fetch_role (Some "serper"));
+        check_refused "mode free"
+          ("No permitted free provider is enabled on this server, so a mode=\"free\" search has \
+            nothing to try. No search providers are permitted on this server. The free providers \
+            are: " ^ sorted_free ^ ".")
+          (fun () -> Router.resolve_search fetch_role ~mode:Router.Free None));
+    A.test_case "disjoint permitted_providers reports no search providers permitted" `Quick
+      (fun () ->
+        let disjoint =
+          table ~providers:[ "exa:free"; "freeserp" ] ~default:None ~permitted:[ "serper" ]
+            ~effective:[] ()
+        in
+        check_refused "unnamed search" "No search providers are permitted on this server."
+          (fun () -> Router.resolve_search disjoint None);
+        check_refused "named provider"
+          "Provider 'freeserp' is not permitted on this server. Permitted: serper. Retry with one \
+           of those." (fun () -> Router.resolve_search disjoint (Some "freeserp")));
   ]
 
 let free_route =

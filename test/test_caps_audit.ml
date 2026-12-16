@@ -453,6 +453,7 @@ let test_a_probe_operation_is_audited () =
             {
               Health.endpoint = Health.probe_endpoint_const url;
               headers = (fun _config _key -> []);
+              check = Health.accept_any;
             } );
         ]
       in

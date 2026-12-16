@@ -53,7 +53,10 @@ type build =
   | Adapter_session of (args -> Provider.session)
   | Deferred of string
 
-type probe_source = No_probe | Probe of (Config.t -> string option -> string option)
+type probe_source =
+  | No_probe
+  | Probe of
+      (Config.t -> string option -> string option) * (Mcp_caps.Authority.Net.response -> bool)
 
 type row = {
   name : Config.name;
@@ -87,16 +90,18 @@ let make_row ~name ~endpoint ~build ?(credential = No_credential) ?(requires = [
 (* A probe at the adapter's own endpoint. The URL is that URI with the probe's
    query added, so a probe can never ask a host the adapter does not dial; the
    headers come from the row's credential, never from here. *)
-let probe_at ?(query = []) (uri : Uri.t) =
+let probe_at ?(query = []) ?(check = Health.accept_any) (uri : Uri.t) =
   Probe
-    (Health.probe_endpoint_const
-       (Uri.to_string (if query = [] then uri else Uri.with_query uri query)))
+    ( Health.probe_endpoint_const
+        (Uri.to_string (if query = [] then uri else Uri.with_query uri query)),
+      check )
 
 (* [serpapi]'s probe: the endpoint the adapter dials, with the key in the query
    string because that is the shape this vendor documents. The key rides the URL
    and never a header, which is why {!Seekwright.Provider.redact_url} is the
    reduction every line naming one of these URLs must pass through. *)
-let serpapi_probe (uri : Uri.t) = Probe (Health.serpapi_endpoint ~base:(Uri.to_string uri))
+let serpapi_probe (uri : Uri.t) =
+  Probe (Health.serpapi_endpoint ~base:(Uri.to_string uri), Health.accept_any)
 
 let key_header header = Header { header; prefix = "" }
 let bearer = Header { header = "Authorization"; prefix = "Bearer " }
@@ -145,7 +150,7 @@ let rows =
       ~credential:
         (App_id_and_key { id_header = "x-algolia-application-id"; key_header = "x-algolia-api-key" })
       ~requires:[ Api_key; App_id; Index ] ~default_cost:(Some 0.50)
-      ~probe:(Probe Health.algolia_endpoint)
+      ~probe:(Probe (Health.algolia_endpoint, Health.accept_any))
       ~build:
         (Adapter
            (fun a ->
@@ -214,7 +219,10 @@ let rows =
        this endpoint's default, and a probe of the wrong index proves the wrong
        thing. *)
     make_row ~name:"freeserp" ~endpoint:(Fixed_uri Freeserp.endpoint) ~requires:[]
-      ~probe:(probe_at ~query:[ ("index", [ "web" ]); ("q", [ "probe" ]) ] Freeserp.endpoint)
+      ~probe:
+        (probe_at
+           ~query:[ ("index", [ "web" ]); ("q", [ "probe" ]) ]
+           ~check:Freeserp.probe_ok Freeserp.endpoint)
       ~ocaml_live_tested:true
       ~build:
         (Adapter
@@ -311,7 +319,7 @@ let rows =
        config key, so the URL it dials and the entry its grant allows are the one
        reading of one value. *)
     make_row ~name:"searxng" ~endpoint:Url_required ~requires:[ Config_url ] ~timeout_floor:15.0
-      ~probe:(Probe Health.searxng_endpoint)
+      ~probe:(Probe (Health.searxng_endpoint, Health.accept_any))
       ~build:
         (Adapter
            (fun a ->
@@ -511,4 +519,4 @@ let probe_headers credential : Config.t -> string option -> (string * string) li
 let probe_spec row =
   match row.probe with
   | No_probe -> Health.no_probe
-  | Probe endpoint -> { Health.endpoint; headers = probe_headers row.credential }
+  | Probe (endpoint, check) -> { Health.endpoint; headers = probe_headers row.credential; check }
