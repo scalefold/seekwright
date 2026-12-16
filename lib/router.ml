@@ -55,23 +55,35 @@ let free_walk table =
       && is_permitted table fallback)
     (free_candidates table)
 
+let available_providers table = List.filter (is_permitted table) table.providers
+
+let no_permitted_message = "No search providers are permitted on this server."
+
 let not_permitted table requested =
-  let recovery =
-    match table.default with
-    | Some default when is_permitted table default ->
-        "Retry with one of those, or omit `provider` to use the default."
-    | Some _ | None -> "Retry with one of those."
-  in
-  Printf.sprintf "Provider %s is not permitted on this server. Permitted: %s. %s" (quoted requested)
-    (String.concat ", " (permitted_names table))
-    recovery
+  match permitted_names table with
+  | [] ->
+      Printf.sprintf "Provider %s is not permitted on this server. %s" (quoted requested)
+        no_permitted_message
+  | permitted ->
+      let recovery =
+        match table.default with
+        | Some default when is_permitted table default ->
+            "Retry with one of those, or omit `provider` to use the default."
+        | Some _ | None -> "Retry with one of those."
+      in
+      Printf.sprintf "Provider %s is not permitted on this server. Permitted: %s. %s"
+        (quoted requested) (String.concat ", " permitted) recovery
 
 let default_not_permitted table default =
-  Printf.sprintf
-    "The default provider %s is not permitted on this server. Permitted: %s. Pass `provider` with \
-     one of those."
-    (quoted default)
-    (String.concat ", " (permitted_names table))
+  match permitted_names table with
+  | [] ->
+      Printf.sprintf "The default provider %s is not permitted on this server. %s" (quoted default)
+        no_permitted_message
+  | permitted ->
+      Printf.sprintf
+        "The default provider %s is not permitted on this server. Permitted: %s. Pass `provider` \
+         with one of those."
+        (quoted default) (String.concat ", " permitted)
 
 let resolve_free table =
   match free_walk table with
@@ -83,12 +95,17 @@ let resolve_free table =
           (free_candidates table)
       in
       if enabled_free <> [] then
+        let permitted_note =
+          match permitted_names table with
+          | [] -> no_permitted_message
+          | names -> "Permitted: " ^ String.concat ", " names ^ "."
+        in
         raise
           (Route_refused
              (Printf.sprintf
                 "No permitted free provider is enabled on this server, so a mode=\"free\" search \
-                 has nothing to try. Permitted: %s. The free providers are: %s."
-                (String.concat ", " (permitted_names table))
+                 has nothing to try. %s The free providers are: %s."
+                permitted_note
                 (String.concat ", " (sorted_names table.free))))
       else
         raise
@@ -102,12 +119,15 @@ let resolve_search table ?mode requested =
   match mode with
   | Some Free -> resolve_free table
   | None -> (
-      let enabled = match table.providers with [] -> "none" | names -> String.concat ", " names in
+      let available = available_providers table in
+      let enabled = match available with [] -> "none" | names -> String.concat ", " names in
+      let none_permitted = table.permitted <> None && available = [] in
       match requested with
       | None -> (
           match table.default with
           | None ->
               if unnamed_walks_free table then resolve_free table
+              else if none_permitted then raise (Route_refused no_permitted_message)
               else
                 raise
                   (Route_refused
@@ -118,17 +138,20 @@ let resolve_search table ?mode requested =
                 raise (Route_refused (default_not_permitted table default))
               else default)
       | Some requested ->
-          if not (List.mem requested table.providers) then begin
-            let recovery =
-              if table.default <> None then
-                "Retry with one of those, or omit `provider` to use the default."
-              else "Retry with one of those."
-            in
-            raise
-              (Route_refused
-                 (Printf.sprintf "Provider %s is not enabled on this server. Available: %s. %s"
-                    (quoted requested) enabled recovery))
-          end
+          if not (List.mem requested table.providers) then
+            begin if none_permitted then raise (Route_refused (not_permitted table requested))
+            else
+              let recovery =
+                match table.default with
+                | Some default when is_permitted table default ->
+                    "Retry with one of those, or omit `provider` to use the default."
+                | Some _ | None -> "Retry with one of those."
+              in
+              raise
+                (Route_refused
+                   (Printf.sprintf "Provider %s is not enabled on this server. Available: %s. %s"
+                      (quoted requested) enabled recovery))
+            end
           else if not (is_permitted table requested) then
             raise (Route_refused (not_permitted table requested))
           else requested)

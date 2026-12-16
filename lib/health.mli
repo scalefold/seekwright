@@ -60,11 +60,16 @@ val show_outcome : outcome -> string
 type probe_spec = {
   endpoint : Config.t -> string option -> string option;
   headers : Config.t -> string option -> (string * string) list;
+  check : Mcp_caps.Authority.Net.response -> bool;
 }
-(** One name's probe shape: where the bodyless GET goes and what it carries. An endpoint builder
-    that answers [None] says this deployment never named what that probe would need — [searxng]'s
+(** One name's probe shape: where the bodyless GET goes, what headers it carries, and whether the
+    response indicates a working upstream ([false] maps to {!Unreachable}). An endpoint builder that
+    answers [None] says this deployment never named what that probe would need — [searxng]'s
     instance, [algolia]'s index — so the probe answers {!Unsupported} like a name with no probe at
     all. *)
+
+val accept_any : Mcp_caps.Authority.Net.response -> bool
+(** Default response check: any HTTP response counts as reachable. *)
 
 val no_probe : probe_spec
 (** The row for a name with no cheap probe: no request, {!Unsupported}. The MCP-backed adapters are

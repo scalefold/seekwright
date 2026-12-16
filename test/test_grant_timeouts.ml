@@ -115,6 +115,7 @@ let test_a_probe_net_honours_its_bound () =
                   {
                     Health.endpoint = Health.probe_endpoint_const url;
                     headers = (fun _config _key -> []);
+                    check = Health.accept_any;
                   } );
               ]
             in
@@ -157,6 +158,7 @@ let test_a_probe_net_survives_a_shared_destination () =
                   {
                     Health.endpoint = Health.probe_endpoint_const url;
                     headers = (fun _config _key -> []);
+                    check = Health.accept_any;
                   } );
               ]
             in

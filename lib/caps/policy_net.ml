@@ -602,7 +602,12 @@ let prepare_body (request : request) =
 let canonical_uri uri destination =
   let uri = Uri.with_scheme uri (Some (scheme_name destination.scheme)) in
   let uri = Uri.with_host uri (Some destination.host) in
-  let uri = Uri.with_port uri (Some destination.port) in
+  (* Omit the default port so cohttp emits [Host: host] rather than [Host: host:443],
+     which causes servers that canonicalise [Host] to loop on redirects. *)
+  let port =
+    if destination.port = scheme_port destination.scheme then None else Some destination.port
+  in
+  let uri = Uri.with_port uri port in
   Uri.with_fragment uri None
 
 type connection = [ Eio.Flow.two_way_ty | Eio.Resource.close_ty ] Eio.Resource.t

@@ -88,11 +88,15 @@ let show_outcome = function
 type probe_spec = {
   endpoint : Config.t -> string option -> string option;
   headers : Config.t -> string option -> (string * string) list;
+  check : Mcp_caps.Authority.Net.response -> bool;
 }
 
 let no_headers (_ : Config.t) (_ : string option) : (string * string) list = []
 
-let no_probe : probe_spec = { endpoint = (fun _ _ -> None); headers = no_headers }
+let accept_any (_ : Mcp_caps.Authority.Net.response) = true
+
+let no_probe : probe_spec =
+  { endpoint = (fun _ _ -> None); headers = no_headers; check = accept_any }
 
 let probe_endpoint_const (url : string) : Config.t -> string option -> string option =
  fun _ _ -> Some url
@@ -171,7 +175,8 @@ let probe ~(net : Provider.Net.t) ~table (config : Config.t) (name : Config.name
         match net.request request with
         | Error _ -> Unreachable
         | Ok response ->
-            if key = None then Reachable_no_key
+            if not (spec.check response) then Unreachable
+            else if key = None then Reachable_no_key
             else if response.status = 401 || response.status = 403 then Key_rejected
             else Reachable)
 

@@ -1082,6 +1082,67 @@ let https_grants_are_built_with_tls () =
   | Ok _ -> ()
   | Error error -> failf "an https grant failed to build: %s" (Error.render error)
 
+(* A network wrapper that resolves scripted hostnames to public addresses and
+   forwards default-port TCP connects to a loopback fixture port, so tests can
+   observe the wire [Host] header for port 80 without binding a privileged port. *)
+module Forwarding_net = struct
+  type t = {
+    dial : sw:Eio.Switch.t -> [ `Generic ] Eio.Net.stream_socket_ty Eio.Resource.t;
+    answers : (string * string list) list;
+  }
+
+  type tag = [ `Generic ]
+
+  let unusable () = raise (Eio.Net.err Eio.Net.Invalid_option)
+  let listen _t ~reuse_addr:_ ~reuse_port:_ ~backlog:_ ~sw:_ _address = unusable ()
+  let datagram_socket _t ~reuse_addr:_ ~reuse_port:_ ~sw:_ _address = unusable ()
+  let connect t ~bind_to:_ ~options:_ ~sw _address = t.dial ~sw
+
+  let getaddrinfo t ~service host =
+    let port = int_of_string service in
+    match List.assoc_opt host t.answers with
+    | Some addresses ->
+        List.map
+          (fun address ->
+            `Tcp (Eio.Net.Ipaddr.of_raw (Ipaddr.to_octets (Ipaddr.of_string_exn address)), port))
+          addresses
+    | None -> []
+
+  let getnameinfo _t _address = ("forwarding.test", "0")
+end
+
+let forwarding_net ~real ~answers ~local_port =
+  let dial ~sw =
+    (Eio.Net.connect ~sw real (`Tcp (Eio.Net.Ipaddr.V4.loopback, local_port))
+      :> [ `Generic ] Eio.Net.stream_socket_ty Eio.Resource.t)
+  in
+  let state = { Forwarding_net.dial; answers } in
+  Eio.Resource.T (state, Eio.Net.Pi.network (module Forwarding_net))
+
+let default_port_omitted_from_host_header () =
+  with_fixture (fun env sw port ->
+      let net =
+        forwarding_net ~real:env#net
+          ~answers:[ ("ocaml.test", [ "93.184.216.34" ]) ]
+          ~local_port:port
+      in
+      match
+        Policy.with_public_web ~sw ~net ~max_response_bytes:Policy.default_max_response_bytes ()
+      with
+      | Error error -> failf "public-web grant failed to build: %s" (Error.render error)
+      | Ok decision ->
+          let grant = grant_of ~env decision in
+          List.iter
+            (fun url ->
+              match request grant url with
+              | Ok response ->
+                  Alcotest.(check string)
+                    ("Host omits default port for " ^ url)
+                    "host=ocaml.test"
+                    (List.nth (String.split_on_char '\n' response.body) 0)
+              | Error error -> failf "%s failed: %s" url (Error.render error))
+            [ "http://ocaml.test/headers"; "http://ocaml.test:80/headers" ])
+
 let () =
   Alcotest.run "mcp-caps-authority-net"
     [
@@ -1114,6 +1175,8 @@ let () =
       ( "request validation",
         [
           Alcotest.test_case "owned headers, injection, method and body" `Quick request_headers;
+          Alcotest.test_case "default port is omitted from Host header" `Quick
+            default_port_omitted_from_host_header;
           Alcotest.test_case "a request body over the bound is refused" `Quick request_body_bound;
         ] );
       ( "bounds and audit",

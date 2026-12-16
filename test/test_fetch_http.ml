@@ -54,6 +54,10 @@ let fixture ~port ~clock _conn request _body =
   let base = Printf.sprintf "http://127.0.0.1:%d" port in
   match path with
   | "/page" -> respond ~headers:[ ("content-type", "text/html") ] ~status:`OK html_body
+  | "/canonical-host" ->
+      let host = Option.value ~default:"" (Http.Header.get (Http.Request.headers request) "host") in
+      if String.contains host ':' then redirect "http://ocaml.test/canonical-host"
+      else respond ~headers:[ ("content-type", "text/html") ] ~status:`OK html_body
   | "/stall" ->
       (* Answers, but late: the route the chain budget is measured against, and
          the one the outer-cancellation case cancels. *)
@@ -351,6 +355,72 @@ let test_an_outer_budget_still_cancels_a_fetch () =
           Alcotest.failf "the caller's budget expired and the fetch returned %s instead"
             (describe result))
 
+module Forwarding_net = struct
+  type t = {
+    dial : sw:Eio.Switch.t -> [ `Generic ] Eio.Net.stream_socket_ty Eio.Resource.t;
+    answers : (string * string list) list;
+  }
+
+  type tag = [ `Generic ]
+
+  let unusable () = raise (Eio.Net.err Eio.Net.Invalid_option)
+  let listen _t ~reuse_addr:_ ~reuse_port:_ ~backlog:_ ~sw:_ _address = unusable ()
+  let datagram_socket _t ~reuse_addr:_ ~reuse_port:_ ~sw:_ _address = unusable ()
+  let connect t ~bind_to:_ ~options:_ ~sw _address = t.dial ~sw
+
+  let getaddrinfo t ~service host =
+    let port = int_of_string service in
+    match List.assoc_opt host t.answers with
+    | Some addresses ->
+        List.map
+          (fun address ->
+            `Tcp (Eio.Net.Ipaddr.of_raw (Ipaddr.to_octets (Ipaddr.of_string_exn address)), port))
+          addresses
+    | None -> []
+
+  let getnameinfo _t _address = ("forwarding.test", "0")
+end
+
+let test_default_port_does_not_redirect_loop () =
+  Eio_main.run @@ fun env ->
+  Eio.Switch.run @@ fun sw ->
+  let socket = Eio.Net.listen ~backlog:16 ~sw env#net (`Tcp (Eio.Net.Ipaddr.V4.loopback, 0)) in
+  let port =
+    match Eio.Net.listening_addr socket with
+    | `Tcp (_, port) -> port
+    | _ -> A.fail "expected a tcp port"
+  in
+  let stop, trigger = Eio.Promise.create () in
+  Eio.Fiber.fork ~sw (fun () ->
+      let server = Cohttp_eio.Server.make ~callback:(fixture ~port ~clock:env#clock) () in
+      Cohttp_eio.Server.run ~stop ~on_error:(fun _ -> ()) socket server);
+  let net =
+    let dial ~sw =
+      (Eio.Net.connect ~sw env#net (`Tcp (Eio.Net.Ipaddr.V4.loopback, port))
+        :> [ `Generic ] Eio.Net.stream_socket_ty Eio.Resource.t)
+    in
+    let state = { Forwarding_net.dial; answers = [ ("ocaml.test", [ "93.184.216.34" ]) ] } in
+    Eio.Resource.T (state, Eio.Net.Pi.network (module Forwarding_net))
+  in
+  let result =
+    match
+      Policy.with_endpoints ~sw ~net ~max_response_bytes:8_388_608
+        [ { Policy.scheme = `Http; host = "ocaml.test"; port = None } ]
+    with
+    | Error err -> A.failf "grant construction failed: %s" (Error.render err)
+    | Ok confinement ->
+        let grant = Authority.Net.of_confinement ~mono_clock:env#mono_clock confinement in
+        let fetcher = F.make ~net:grant ~extractor ~capture:None () in
+        F.fetch fetcher "http://ocaml.test/canonical-host" ~offset:0 ~max_chars:None
+  in
+  Eio.Promise.resolve trigger ();
+  match result with
+  | Ok page ->
+      check_int "status 200" 200 page.status_code;
+      check_string "final url" "http://ocaml.test/canonical-host" page.url
+  | Error (F.Refusal (F.Blocked msg)) -> A.failf "unexpected redirect loop/block: %s" msg
+  | Error _ -> A.fail "unexpected fetch failure"
+
 let () =
   Alcotest.run "fetch_http"
     [
@@ -363,6 +433,8 @@ let () =
           A.test_case "a redirect is followed and the final url reported" `Quick
             test_a_redirect_is_followed_and_the_final_url_reported;
           A.test_case "too many redirects is blocked" `Quick test_too_many_redirects_is_blocked;
+          A.test_case "default port does not trigger a canonical-Host redirect loop" `Quick
+            test_default_port_does_not_redirect_loop;
           A.test_case "a redirect without a location is refused" `Quick
             test_a_redirect_without_a_usable_location_is_refused;
           A.test_case "a redirect to a blocked scheme is post-dispatch" `Quick

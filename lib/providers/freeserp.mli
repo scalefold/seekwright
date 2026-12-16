@@ -31,3 +31,7 @@ val make :
 
 val parse : snippet_chars:int -> Yojson.Safe.t -> limit:int -> Seekwright.Provider.hit list
 (** Parses hits from [results[]]. *)
+
+val probe_ok : Mcp_caps.Authority.Net.response -> bool
+(** Whether a [--check] or health-monitor response indicates a live web index. Returns [false] on
+    5xx, non-JSON 2xx bodies, or a 2xx JSON object carrying ["engine_fallback": true]. *)
