@@ -71,7 +71,7 @@ dependency build. None of it reaches the runtime layer.
 **Version labels are checked, not trusted.** `dune-project`'s `(version …)` is
 the one version owner: `lib/version.ml` is generated from it, and
 `dune build version.txt` renders it for a step that cannot read a dune file.
-`SEEKWRIGHT_VERSION` must equal that line; the build stage compares them and
+`SEEKWRIGHT_VERSION` must equal that line; the runtime stage compares them and
 fails if the `--build-arg` disagrees with the tree it is reading. Never spell
 the number anywhere else; a bump lands on `dune-project` plus the regenerated
 `.opam` files, which are committed and never hand-edited.
