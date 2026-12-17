@@ -8,7 +8,7 @@
 ; read a dune file. Do not spell the number anywhere else — the metadata suite
 ; reads this line and compares it with the two libraries' constants.
 ; x-release-please-start-version
-(version 0.2.0)
+(version 0.2.1)
 ; x-release-please-end
 
 (generate_opam_files true)

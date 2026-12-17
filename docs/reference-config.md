@@ -84,7 +84,7 @@ max_redirects = 3
 allow_private_addresses = false  # true only if you mean to fetch intranet pages
 allow_images = false        # true only where a caller can read image bytes
 # x-release-please-start-version
-user_agent = "seekwright/0.2.0 (+https://github.com/scalefold/seekwright)"
+user_agent = "seekwright/0.2.1 (+https://github.com/scalefold/seekwright)"
 # x-release-please-end
 # A fallback is one named entry in a ladder: the step a search or a fetch
 # walks when the step before it fails. A fetch fallback takes one of the
