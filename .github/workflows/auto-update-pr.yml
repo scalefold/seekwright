@@ -9,7 +9,7 @@ permissions: {}
 
 jobs:
   update:
-    uses: scalefold/.github/.github/workflows/auto-update-pr.yml@main
+    uses: scalefold/.github/.github/workflows/auto-update-pr.yml@9b885b6ef6f5d451f3b111bf74ae518b90c469f8
     with:
       app_id: ${{ vars.AUTO_UPDATE_APP_ID }}
     secrets:
