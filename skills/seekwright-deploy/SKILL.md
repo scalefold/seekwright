@@ -20,7 +20,7 @@ before making config changes:
 
 | Shape | Default for |
 | --- | --- |
-| **Local stdio** (native binary or `docker run -i --rm --read-only --cap-drop=ALL`) | Personal laptop/devbox MCP client — no open port, no bearer token. |
+| **Local stdio** (native binary or `docker run -i --rm --read-only --tmpfs /tmp --cap-drop=ALL`) | Personal laptop/devbox MCP client — no open port, no bearer token. |
 | **Single-container HTTP** (`--http --host 0.0.0.0`) | Shared/remote server, or behind a proxy/gateway (e.g. LiteLLM, Caddy, Kubernetes). |
 | **Two-role Compose** (`deploy/compose/`) | Shared host mixing paid provider keys with `fetch`, isolating credentials from arbitrary page reads. |
 

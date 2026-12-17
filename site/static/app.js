@@ -418,6 +418,7 @@
       file: "terminal",
       code: `docker run --rm -i \\
   --read-only \\
+  --tmpfs /tmp \\
   --cap-drop=ALL \\
   --security-opt=no-new-privileges:true \\
   ghcr.io/scalefold/seekwright:__SEEKWRIGHT_VERSION__`,
