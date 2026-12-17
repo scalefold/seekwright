@@ -81,6 +81,7 @@ jobs:
             ghcr.io/scalefold/seekwright:${{ env.SEEKWRIGHT_VERSION }}
           build-args: |
             SEEKWRIGHT_VERSION=${{ env.SEEKWRIGHT_VERSION }}
+            SEEKWRIGHT_APK_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

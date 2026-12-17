@@ -230,9 +230,11 @@ Two limits of that scan are worth noting:
   instead on the committed lock files and the pinned `SEEKWRIGHT_OPAM_REPOSITORY`
   snapshot, so dependency upgrades land as a lock refresh in a single commit.
 
-When the base image picks up a finding, bump `FROM alpine:3.22` (or a newer
-branch once it scans clean), re-verify `ldd`, and re-scan in the same pull
-request.
+When the base image or repository picks up a finding, bump `FROM alpine:3.22`
+(or a newer branch once it scans clean), re-verify `ldd`, and re-scan in the
+same pull request. The image job passes a per-run `SEEKWRIGHT_APK_REFRESH`
+build arg so BuildKit's cache cannot reuse an `apk upgrade` layer older than a
+repository patch.
 
 ## What the image job asserts
 
