@@ -68,15 +68,14 @@ let check_engine data =
     Error (Provider.provider_error ~provider:name "upstream index unavailable")
   else Ok ()
 
-(* Reject [engine_fallback: true] here too so [--check] and the health monitor
-   agree with [check_engine] instead of reporting reachable during a web-index outage. *)
+(* Reject non-2xx responses and [engine_fallback: true] so [--check] and the health monitor
+   agree with [check_engine] instead of closing the breaker on 403/429 or a web-index outage. *)
 let probe_ok (response : Caps.Authority.Net.response) =
-  if response.status >= 500 then false
-  else if response.status >= 200 && response.status < 300 then
+  if response.status < 200 || response.status >= 300 then false
+  else
     match Provider.decode_json_object ~provider:name response.body with
-    | Ok data -> not (Provider.Json.is_true_field "engine_fallback" data)
+    | Ok data -> Result.is_ok (check_engine data)
     | Error _ -> false
-  else true
 
 let search ~cost_for ~snippet_chars ~(now : unit -> float) (net : Provider.Net.t)
     (q : Provider.search_query) =
