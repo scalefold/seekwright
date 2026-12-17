@@ -12,10 +12,14 @@ A `v*` tag push runs `.github/workflows/publish.yml` and publishes:
 | --- | --- | --- |
 | `ghcr.io/scalefold/seekwright:<version>` (and `:latest`) | Linux `x86_64` container | `Containerfile` on `alpine:3.22` (`dune build --profile=static @install`), Trivy-scanned (`CRITICAL,HIGH`, `ignore-unfixed=false`) |
 | `seekwright-linux-x86_64.tar.gz` | Linux `x86_64` native | Static musl binary extracted from the built container image and attached to the GitHub Release |
-| `seekwright-macos-arm64.tar.gz` | macOS `arm64` native | `macos-latest` with `brew install gmp`, `ocaml/setup-ocaml`, and `dune build --release @install`, attached to the GitHub Release |
+| `seekwright-macos-arm64.tar.gz` | macOS `arm64` native | `macos-latest` via `.github/workflows/macos.yml` (`brew install gmp`, `ocaml/setup-ocaml`, `dune build --release @install`, `strip`, and ad-hoc `codesign --force --sign -`), attached to the GitHub Release |
 | `SHA256SUMS` | All release tarballs | SHA-256 digests over both tarballs on the GitHub Release |
 
 On macOS, `zarith` (pulled in by `tls`) dynamically links Homebrew's `gmp`.
+On Apple Silicon (`arm64`), `strip` invalidates the linker's ad-hoc Mach-O code
+signature and causes `SIGKILL` on launch unless the binary is re-signed, so the
+macOS build re-signs with `codesign --force --sign -` and verifies with
+`codesign --verify --strict` before running its smoke checks.
 The intended macOS install channel is a Homebrew tap formula declaring
 `depends_on "gmp"` and pointing at the GitHub Release tarball.
 
@@ -46,15 +50,47 @@ and verified by `test/test_metadata.ml` and `ci.yml`'s `version-parity` job.
 3. Before merging the Release PR, if starter docs changed, verify them from an
    empty directory containing only `README.md` and `skills/seekwright/`: check
    keyless stdio (`tools/list`), authenticated `--http` (`/healthz` +
-   `seekwright.py`), and `deploy/compose` config validity.
-4. Merge the Release PR. `scalefold-release` pushes tag `v<version>` at
-   `main`'s head and creates the GitHub Release with the generated changelog.
-5. Pushing `v<version>` automatically triggers `.github/workflows/publish.yml`,
-   which verifies the tag matches `main` and `dune-project`, builds and scans
-   the image, pushes to `ghcr.io`, smokes the pushed image and both native
-   binaries (`--check` and stdio `tools/list`), attaches the Linux and macOS
-   tarballs plus `SHA256SUMS`, and prepends the container image digest to the
-   GitHub Release notes.
+   `seekwright.py`), and `deploy/compose` config validity. Optionally add the
+   `test-macos` label to run `.github/workflows/macos.yml` on `macos-latest`
+   before cutting the tag.
+4. Merge the Release PR. Because `release-please-config.json` sets
+   `"draft": true` and `"force-tag-creation": true`, `scalefold-release`
+   creates a **draft** GitHub Release with the generated changelog and
+   immediately pushes tag `v<version>` at `main`'s head. The release stays
+   invisible to users while artifacts build.
+5. Pushing `v<version>` automatically triggers `.github/workflows/publish.yml`:
+   - `prepare` verifies the tag matches `main` and `dune-project`.
+   - `build-linux` (container build, Trivy scan, static binary extraction and
+     smoke) and `build-macos` (via reusable `.github/workflows/macos.yml`) run
+     in parallel with read-only permissions and upload short-lived workflow
+     artifacts without pushing to GHCR or editing the release.
+   - `release` runs only after both builds pass: it loads and pushes the
+     scanned container image to `ghcr.io`, smokes the pulled image, computes
+     `SHA256SUMS` over both tarballs, uploads all three assets, prepends the
+     container image digest to the release notes, and flips the draft release
+     live (`--draft=false`) atomically.
+
+## On-demand macOS CI and release backfill
+
+- **Cost-controlled macOS CI (`.github/workflows/macos.yml`)**: normal code,
+  docs, site, and rolling `release-please--*` PRs burn zero macOS runner
+  minutes. The `macos-latest` build runs automatically only on `workflow_call`
+  (from `publish.yml`), `workflow_dispatch`, PRs touching macOS build plumbing
+  (`.github/workflows/publish.yml`, `.github/workflows/macos.yml`,
+  `dune-project`, `*.opam`, `*.opam.template`), or any PR carrying the opt-in
+  `test-macos` label (including a `release-please--*` PR right before merge).
+- **Backfilling an existing release (`workflow_dispatch` on `publish.yml`)**:
+  to attach or refresh assets on an already-tagged release (for example,
+  backfilling `seekwright-macos-arm64.tar.gz` onto an older tag after fixing
+  macOS CI on `main`), dispatch `.github/workflows/publish.yml` with the
+  existing `tag` (e.g. `v0.2.2`) and `mode`:
+  - `macos-only` (default): skips the `tag == main` guard and `build-linux`,
+    builds `seekwright-macos-arm64.tar.gz` at that tag's commit, updates
+    `SHA256SUMS` while preserving the Linux digest, uploads both with
+    `--clobber`, and publishes the release only if it was a draft that already
+    has `seekwright-linux-x86_64.tar.gz` attached.
+  - `all`: runs the full Linux + macOS + GHCR publish flow for the specified
+    existing tag without requiring it to match `main`'s head.
 
 ## Native binary vs. container
 

@@ -241,6 +241,21 @@ jobs:
           out=$(SEEKWRIGHT_API_KEY=ci-smoke-token _build/install/default/bin/seekwright fetch http://127.0.0.1:18080/healthz --server http://127.0.0.1:18080 2>&1 || true)
           echo "$out" | grep -q "HTTP 400"
 
+      - name: keyless --check and stdio MCP smoke
+        run: |
+          set -eu
+          SEEKWRIGHT_CONFIG=/nonexistent/seekwright-ci.toml \
+            _build/install/default/bin/seekwright --check
+          out=$(printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+            | SEEKWRIGHT_CONFIG=/nonexistent/seekwright-ci.toml _build/install/default/bin/seekwright | tr -d '\r')
+          echo "$out" | grep -q '"serverInfo"'
+          for tool in search fetch answer; do
+            echo "$out" | grep -q "\"name\":\"$tool\"" || { echo "missing tool $tool"; exit 1; }
+          done
+
       - name: verify static site build and version parity
         run: python3 site/build.py --check
 
