@@ -1,7 +1,7 @@
 opam-version: "2.0"
 name: "seekwright"
 # x-release-please-start-version
-version: "0.2.0"
+version: "0.2.1"
 # x-release-please-end
 synopsis:
   "An MCP server fronting web-search providers behind one tool surface"
@@ -59,7 +59,7 @@ depends: [
   "lwt-dllist" {= "1.1.0"}
   "macaddr" {= "5.6.2"}
   # x-release-please-start-version
-  "mcp-caps" {= "0.2.0"}
+  "mcp-caps" {= "0.2.1"}
   # x-release-please-end
   "mcp-kit" {= "0.2.0"}
   "mcp-kit-cohttp-eio" {= "0.2.0"}
