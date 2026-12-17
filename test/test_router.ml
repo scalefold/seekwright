@@ -211,9 +211,8 @@ let resolve_search_cases =
           table ~providers:[ "exa:free"; "freeserp" ] ~default:None ~permitted:[ "serper" ]
             ~effective:[] ()
         in
-        check_refused "unnamed search"
-          "No default provider is configured; pass `provider`. Available: none." (fun () ->
-            Router.resolve_search disjoint None);
+        check_refused "unnamed search" "No permitted search provider is enabled on this server."
+          (fun () -> Router.resolve_search disjoint None);
         check_refused "permitted but unbuilt provider"
           "Provider 'serper' is not enabled on this server. Available: none." (fun () ->
             Router.resolve_search disjoint (Some "serper"));

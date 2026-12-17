@@ -132,6 +132,8 @@ let resolve_search table ?mode requested =
           | None ->
               if unnamed_walks_free table then resolve_free table
               else if empty_permitted then raise (Route_refused no_permitted_message)
+              else if table.permitted <> None && available = [] then
+                raise (Route_refused "No permitted search provider is enabled on this server.")
               else
                 raise
                   (Route_refused
