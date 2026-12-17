@@ -20,6 +20,7 @@ want OS-level isolation on top, run stdio inside Docker:
 ```bash
 docker run -i --rm \
   --read-only \
+  --tmpfs /tmp \
   --cap-drop=ALL \
   --security-opt=no-new-privileges:true \
   -v ~/.config/seekwright/config.toml:/etc/seekwright/config.toml:ro \
@@ -37,6 +38,7 @@ Omit `-v` and `-e` to run keyless on `exa:free`, `parallel:free`, and `freeserp`
 docker run -d --name seekwright \
   --restart unless-stopped \
   --read-only \
+  --tmpfs /tmp \
   --cap-drop=ALL \
   --security-opt=no-new-privileges:true \
   -p 127.0.0.1:8000:8000 \

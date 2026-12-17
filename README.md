@@ -37,6 +37,7 @@ token to manage, in-process SSRF protection, and nothing written to disk.
       "args": [
         "run", "-i", "--rm",
         "--read-only",
+        "--tmpfs", "/tmp",
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges:true",
         "ghcr.io/scalefold/seekwright:latest"
