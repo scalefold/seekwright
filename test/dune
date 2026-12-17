@@ -1037,6 +1037,8 @@
  (name test_cli_check)
  (modules test_cli_check)
  (libraries
+  mcp-caps
+  mirage-crypto-rng.unix
   seekwright
   seekwright.factory
   seekwright_cli

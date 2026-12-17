@@ -459,6 +459,14 @@ let the_adapter_dials_the_endpoint_it_declares () =
   check_bool "and the adapter dials that host" true
     (Uri.host request.uri = Uri.host Freeserp.endpoint)
 
+let probe_query_matches_search_contract () =
+  let uri = Uri.with_query Freeserp.endpoint Freeserp.probe_query in
+  check_opt_string "index" (Some "web") (Uri.get_query_param uri "index");
+  check_opt_string "query" (Some "probe") (Uri.get_query_param uri "q");
+  check_opt_string "minimal size" (Some "1") (Uri.get_query_param uri "size");
+  check_opt_string "agent" (Some Freeserp.agent) (Uri.get_query_param uri "agent");
+  check_opt_string "website" (Some Provider.project_url) (Uri.get_query_param uri "website")
+
 let probe_ok_rejects_engine_fallback_and_errors () =
   let resp ?(status = 200) body : Caps.Authority.Net.response = { status; headers = []; body } in
   check_bool "healthy live fixture" true (Freeserp.probe_ok (resp sample));
@@ -469,6 +477,8 @@ let probe_ok_rejects_engine_fallback_and_errors () =
        (resp
           {|{"ok": true, "index": "sites", "engine_fallback": true, "engine_error": "engine_unavailable"}|}));
   check_bool "non-json 200 is unhealthy" false (Freeserp.probe_ok (resp "<html>oops</html>"));
+  check_bool "empty 200 is unhealthy" false (Freeserp.probe_ok (resp ""));
+  check_bool "json array 200 is unhealthy" false (Freeserp.probe_ok (resp "[]"));
   check_bool "503 is unhealthy" false (Freeserp.probe_ok (resp ~status:503 sample));
   List.iter
     (fun status ->
@@ -519,6 +529,8 @@ let () =
               the_upstream_error_text_is_not_interpolated;
             test_case "a false or absent key maps normally" `Quick
               a_false_or_absent_key_maps_normally;
+            test_case "probe_query matches search contract" `Quick
+              probe_query_matches_search_contract;
             test_case "probe_ok rejects engine_fallback and server errors" `Quick
               probe_ok_rejects_engine_fallback_and_errors;
           ] );

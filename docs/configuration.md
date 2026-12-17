@@ -216,13 +216,18 @@ moves the exit code. **Before using `--check` as a deployment gate**: a
 keyless MCP-only deployment (`exa:free` and `parallel:free` only) prints
 `no connectivity probe` for both, prints a `probes` line naming them, omits
 `no providers ready`, and exits **0** — the same config boots and serves.
+Similarly, when no providers are explicitly configured (the implicit keyless
+default set of `exa:free`, `parallel:free`, and `freeserp`), a transient probe
+failure on `freeserp` prints `unreachable` and a `degraded` line while still
+exiting **0** because the unprobed keyless defaults remain available.
 `no providers ready -- searches would fail until configured` and exit 1 still
-fire when a build or probe actually fails: `test/check_unreachable.expected` (a
-probed name found down) and `test/check_probe_gap.expected` (an unprobed built
-name beside a probed name found down) pin both cases against a closed loopback
+fire whenever an explicitly configured provider fails its build or probe:
+`test/check_unreachable.expected` (a probed name found down) and
+`test/check_probe_gap.expected` (an unprobed built name beside an explicitly
+configured probed name found down) pin both cases against a closed loopback
 port. The startup verdict and `GET /healthz` are the authority on whether the
 process serves; treat `--check`'s exit code as "the config names something the
-binary cannot honour, or a probe failed".
+binary cannot honour, or an explicitly configured probe failed".
 
 ### Caps, agent mode, and what is not honoured
 

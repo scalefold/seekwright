@@ -219,10 +219,7 @@ let rows =
        this endpoint's default, and a probe of the wrong index proves the wrong
        thing. *)
     make_row ~name:"freeserp" ~endpoint:(Fixed_uri Freeserp.endpoint) ~requires:[]
-      ~probe:
-        (probe_at
-           ~query:[ ("index", [ "web" ]); ("q", [ "probe" ]) ]
-           ~check:Freeserp.probe_ok Freeserp.endpoint)
+      ~probe:(probe_at ~query:Freeserp.probe_query ~check:Freeserp.probe_ok Freeserp.endpoint)
       ~ocaml_live_tested:true
       ~build:
         (Adapter
