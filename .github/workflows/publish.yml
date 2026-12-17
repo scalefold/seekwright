@@ -49,7 +49,7 @@ jobs:
           echo "TAG NAMES MAIN HEAD: ${GITHUB_REF_NAME} at ${GITHUB_SHA}"
 
       # dune-project owns the version, and this runner has no dune, so it is read
-      # with the expression the Containerfile's build-stage guard compares the
+      # with the expression the Containerfile's runtime-stage guard compares the
       # --build-arg against: one field, two readers, no copy. A tag push is the
       # release path, so the ref has to be `v` plus that version.
       - name: read the version and refuse a tag that does not name it

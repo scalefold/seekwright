@@ -34,21 +34,8 @@ FROM alpine:3.22 AS build
 # An ARG does not cross a stage boundary, so each stage re-declares what it needs.
 ARG SEEKWRIGHT_COMPILER=5.3.0
 ARG SEEKWRIGHT_OPAM_REPOSITORY=https://opam.ocaml.org#a5eaafdc34c654a11462c864b3a55621e68e9ae3
-ARG SEEKWRIGHT_VERSION
 
 WORKDIR /src
-
-# Fail fast on a missing or mismatched --build-arg SEEKWRIGHT_VERSION before
-# the slow opam compiler/dependency build. The image label cannot read
-# `dune-project`, and that file is the one version owner, so the drift check
-# lives here rather than in review. The bind mount reads dune-project without
-# adding it to this layer's cache key, so dune-project edits do not rebuild the
-# toolchain and dependencies below.
-RUN --mount=type=bind,source=dune-project,target=/dune-project \
-    test -n "${SEEKWRIGHT_VERSION}" \
-      || { echo "pass --build-arg SEEKWRIGHT_VERSION=<the version in dune-project>"; exit 1; }; \
-    test "$(sed -n 's/^(version \(.*\))/\1/p' /dune-project)" = "${SEEKWRIGHT_VERSION}" \
-      || { echo "SEEKWRIGHT_VERSION=${SEEKWRIGHT_VERSION} is not dune-project's version"; exit 1; }
 
 # This stage takes the toolchain the manifests' depexts name: gmp-dev and
 # gmp-static for zarith (reached through tls -> mirage-crypto-pk; static linking
@@ -128,6 +115,21 @@ ARG SEEKWRIGHT_REVISION
 ARG SEEKWRIGHT_COMPILER=5.3.0
 ARG SEEKWRIGHT_VERSION
 ARG SEEKWRIGHT_APK_REFRESH=local
+
+# Fail fast on a missing or mismatched --build-arg SEEKWRIGHT_VERSION.
+# The image label cannot read `dune-project`, and that file is the one version
+# owner, so the drift check lives here rather than in review. Keeping it in the
+# runtime stage (not `build`) leaves the slow OCaml toolchain and opam
+# dependency cache untouched across version bumps, while BuildKit still runs
+# this stage in parallel with `build` up to `COPY --from=build` so a mismatch
+# fails immediately. The bind mount reads `dune-project` without adding it to
+# this layer's cache key.
+RUN --mount=type=bind,source=dune-project,target=/dune-project \
+    test -n "${SEEKWRIGHT_VERSION}" \
+      || { echo "pass --build-arg SEEKWRIGHT_VERSION=<the version in dune-project>"; exit 1; }; \
+    test "$(sed -n 's/^(version \(.*\))/\1/p' /dune-project)" = "${SEEKWRIGHT_VERSION}" \
+      || { echo "SEEKWRIGHT_VERSION=${SEEKWRIGHT_VERSION} is not dune-project's version"; exit 1; }
+
 # image.version travels in through --build-arg because a LABEL cannot read a dune
 # file. Version.mcp_server is deliberately NOT the value here: that is the MCP
 # serverInfo identity (0.1.0), not the release (see docs/container.md

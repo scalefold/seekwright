@@ -55,7 +55,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The version label has to equal dune-project's (version), and the
-      # Containerfile's own build-stage guard refuses a --build-arg that does
+      # Containerfile's own runtime-stage guard refuses a --build-arg that does
       # not match the tree it is reading. This step reads the same field with the
       # same expression, so the label, the build arg and the tree cannot disagree.
       - name: read the version from dune-project
