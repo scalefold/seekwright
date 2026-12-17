@@ -102,6 +102,9 @@ jobs:
           print(f"All release version files match {v}")
           PY
 
+      - name: Verify static site build and version parity
+        run: python3 site/build.py --check
+
   gate:
     if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release-please--')
     runs-on: ubuntu-latest
@@ -237,4 +240,7 @@ jobs:
 
           out=$(SEEKWRIGHT_API_KEY=ci-smoke-token _build/install/default/bin/seekwright fetch http://127.0.0.1:18080/healthz --server http://127.0.0.1:18080 2>&1 || true)
           echo "$out" | grep -q "HTTP 400"
+
+      - name: verify static site build and version parity
+        run: python3 site/build.py --check
 

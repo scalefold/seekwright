@@ -27,7 +27,7 @@
         <span class="brand-org">scalefold</span>
         <span class="brand-slash">/</span>
         <span class="brand-name">seekwright</span>
-        <span class="brand-ver">0.2</span>
+        <span class="brand-ver">__SEEKWRIGHT_MINOR_VERSION__</span>
       </a>
 
       <nav class="nav" aria-label="Primary">
@@ -293,7 +293,7 @@
         </div>
         <pre class="agent-prompt-body"><code id="agent-prompt-code">Set up seekwright (https://github.com/scalefold/seekwright) as my web search and URL fetch tool.
 
-1. Read https://seekwright.dev/docs/deploying/ (or the repo README) and install the latest static binary from GitHub Releases (or use ghcr.io/scalefold/seekwright:0.2.0 via Docker).
+1. Read https://seekwright.dev/docs/deploying/ (or the repo README) and install the latest static binary from GitHub Releases (or use ghcr.io/scalefold/seekwright:__SEEKWRIGHT_VERSION__ via Docker).
 2. Register seekwright as an MCP stdio server in my agent config (command: "seekwright"). No API keys or config file are required. Keep the default mode="free" ($0 keyless providers: exa:free, parallel:free, freeserp).
 3. If I run in a shell without MCP tool support, use the built-in CLI (`seekwright search` / `seekwright fetch` against a running `seekwright --http` server) or grab the skill from the git repository (https://github.com/scalefold/seekwright/tree/main/skills/seekwright).
 4. Verify the setup by running a keyless search and a URL fetch, and report which provider answered.</code></pre>

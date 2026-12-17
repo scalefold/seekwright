@@ -8,6 +8,8 @@ on:
       - "site/**"
       - "docs/**"
       - "lib/caps/README.md"
+      - "dune-project"
+      - ".release-please-manifest.json"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -31,7 +33,7 @@ jobs:
         uses: actions/configure-pages@v6
 
       - name: Build static site and docs
-        run: python3 site/build.py
+        run: python3 site/build.py --check
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
