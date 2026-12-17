@@ -127,6 +127,7 @@ FROM alpine:3.22
 ARG SEEKWRIGHT_REVISION
 ARG SEEKWRIGHT_COMPILER=5.3.0
 ARG SEEKWRIGHT_VERSION
+ARG SEEKWRIGHT_APK_REFRESH=local
 # image.version travels in through --build-arg because a LABEL cannot read a dune
 # file. Version.mcp_server is deliberately NOT the value here: that is the MCP
 # serverInfo identity (0.1.0), not the release (see docs/container.md
@@ -154,8 +155,11 @@ LABEL org.opencontainers.image.title="seekwright (ocaml-port)" \
 # repository has already superseded. The scan gate reads the package database and
 # refuses a finding that has a fixed version, which is a statement about this
 # tree's dependencies rather than about the date the base was built — so take the
-# repository's patch versions instead of the image's.
-RUN apk upgrade --no-cache \
+# repository's patch versions instead of the image's. CI passes a fresh
+# SEEKWRIGHT_APK_REFRESH per run so BuildKit's layer cache cannot reuse an
+# `apk upgrade` layer older than a repository patch.
+RUN test -n "${SEEKWRIGHT_APK_REFRESH}" \
+    && apk upgrade --no-cache \
     && apk add --no-cache ca-certificates \
     && addgroup -S -g 10001 seekwright \
     && adduser -S -D -u 10001 -G seekwright seekwright \
