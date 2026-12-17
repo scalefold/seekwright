@@ -1,7 +1,7 @@
 opam-version: "2.0"
 name: "mcp-caps"
 # x-release-please-start-version
-version: "0.2.1"
+version: "0.2.2"
 # x-release-please-end
 synopsis: "Capability-gated tool registration for OCaml MCP servers"
 description:
