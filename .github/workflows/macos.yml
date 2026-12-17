@@ -1,0 +1,159 @@
+name: macOS build and smoke
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to build (defaults to the triggering ref)"
+        required: false
+        default: ""
+        type: string
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to build (defaults to the caller's ref)"
+        required: false
+        default: ""
+        type: string
+      upload_artifact:
+        description: "Upload seekwright-macos-arm64.tar.gz as the macos-release artifact"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  should-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - name: checkout for path diff
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.action != 'labeled' &&
+          !contains(github.event.pull_request.labels.*.name, 'test-macos') &&
+          !startsWith(github.head_ref, 'release-please--')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: decide whether to run macOS build
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          ADDED_LABEL: ${{ github.event.label.name }}
+          HAS_TEST_MACOS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'test-macos') }}
+          IS_RELEASE_PLEASE: ${{ startsWith(github.head_ref, 'release-please--') }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          run=false
+          if [ "$EVENT_NAME" = "workflow_call" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            run=true
+          elif [ "$EVENT_NAME" = "pull_request" ]; then
+            if [ "$EVENT_ACTION" = "labeled" ]; then
+              if [ "$ADDED_LABEL" = "test-macos" ]; then
+                run=true
+              fi
+            elif [ "$HAS_TEST_MACOS_LABEL" = "true" ]; then
+              run=true
+            elif [ "$IS_RELEASE_PLEASE" = "true" ]; then
+              run=false
+            else
+              changed=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+              while IFS= read -r f; do
+                case "$f" in
+                  .github/workflows/publish.yml|.github/workflows/macos.yml|dune-project|*.opam|*.opam.template)
+                    echo "Matched macOS build plumbing: $f"
+                    run=true
+                    break
+                    ;;
+                esac
+              done <<EOF
+          $changed
+          EOF
+            fi
+          fi
+          echo "should-run=${run} (event=${EVENT_NAME}, action=${EVENT_ACTION})"
+          echo "run=${run}" >> "$GITHUB_OUTPUT"
+
+  build-macos:
+    needs: [should-run]
+    if: needs.should-run.outputs.run == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      OCAML_COMPILER: "5.3.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: install gmp and pkg-config
+        run: |
+          brew install gmp pkg-config
+          GMP_PREFIX="$(brew --prefix gmp)"
+          {
+            echo "CPATH=${GMP_PREFIX}/include"
+            echo "LIBRARY_PATH=${GMP_PREFIX}/lib"
+            echo "PKG_CONFIG_PATH=${GMP_PREFIX}/lib/pkgconfig"
+          } >> "$GITHUB_ENV"
+
+      - name: restore the local switch
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: _opam
+          key: opam-v2-${{ runner.os }}-${{ env.OCAML_COMPILER }}-${{ hashFiles('dune-project', '*.opam') }}
+          restore-keys: |
+            opam-v2-${{ runner.os }}-${{ env.OCAML_COMPILER }}-
+
+      - uses: ocaml/setup-ocaml@ff66428f72b64472e749b22e0ad4dded4b2ddca6
+        with:
+          ocaml-compiler: ${{ env.OCAML_COMPILER }}
+          cache: false
+
+      # *.opam.locked is Linux-resolved (eio_linux/uring), so macOS resolves from .opam.
+      # strip invalidates the linker's ad-hoc Mach-O signature on arm64 (SIGKILL without re-signing).
+      - name: build and smoke the macOS binary
+        run: |
+          set -eu
+          test "$(uname -m)" = "arm64"
+          opam install . --deps-only -y
+          opam exec -- dune --version
+          opam exec -- dune build --release @install
+          stage=$(mktemp -d)
+          trap 'rm -rf "$stage"' EXIT
+          cp _build/install/default/bin/seekwright "$stage/seekwright"
+          strip "$stage/seekwright"
+          codesign --force --sign - "$stage/seekwright"
+          codesign --verify --strict "$stage/seekwright"
+          chmod 0755 "$stage/seekwright"
+          otool -L "$stage/seekwright"
+          SEEKWRIGHT_CONFIG="$stage/absent.toml" "$stage/seekwright" --check
+          out=$(printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"release","version":"0"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+            | SEEKWRIGHT_CONFIG="$stage/absent.toml" "$stage/seekwright" | tr -d '\r')
+          echo "$out" | grep -q '"serverInfo"'
+          for tool in search fetch answer; do
+            echo "$out" | grep -q "\"name\":\"$tool\"" || { echo "missing tool $tool"; exit 1; }
+          done
+          tar -czf seekwright-macos-arm64.tar.gz -C "$stage" seekwright
+
+      - name: upload macOS release artifact
+        if: inputs.upload_artifact == true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-release
+          path: seekwright-macos-arm64.tar.gz
+          retention-days: 1
