@@ -148,7 +148,7 @@ let report_agent emit config problems =
     end;
   !problems
 
-let run ~env ~sw ~config ~emit ~live =
+let run_with_probe_net ~probe_net ~env ~sw ~config ~emit ~live =
   let problems = ref 0 in
   emit "seekwright check";
   emit "================";
@@ -221,12 +221,17 @@ let run ~env ~sw ~config ~emit ~live =
       problems := !problems + 1)
     built.Factory.grant_errors;
   let probe_net =
-    Factory.probe_net ~sw ~net:env#net ~mono_clock:env#mono_clock
-      ~timeout_seconds:config.Config.policy.Config.provider_timeout_seconds built.Factory.endpoints
+    match probe_net with
+    | Some net -> net
+    | None ->
+        Factory.probe_net ~sw ~net:env#net ~mono_clock:env#mono_clock
+          ~timeout_seconds:config.Config.policy.Config.provider_timeout_seconds
+          built.Factory.endpoints
   in
   let ready = ref 0 in
   let unprobed_names = ref [] in
   let failed = ref 0 in
+  let probe_failures = ref 0 in
   let lines = ref [] in
   List.iter
     (fun name ->
@@ -254,7 +259,7 @@ let run ~env ~sw ~config ~emit ~live =
               (* Unsupported probe is not a failure: the adapter is built but has no bodyless probe. *)
               unprobed_names := !unprobed_names @ [ name ]
           | _ ->
-              problems := !problems + 1;
+              incr probe_failures;
               incr failed);
           lines := !lines @ [ Printf.sprintf "  %-9s %-22s %s" name (outcome_prose outcome) price ])
     (Config.enabled_providers config);
@@ -262,6 +267,12 @@ let run ~env ~sw ~config ~emit ~live =
   else if !ready = 0 && !lines = [] then lines := [ "  (none ready)" ];
   List.iter emit !lines;
   let enabled = Config.enabled_providers config in
+  (* An implicit keyless default failing its probe while unprobed keyless providers remain built
+     is degraded, not fatal; explicit configs still fail on any failed probe (check_probe_gap). *)
+  let implicit_degraded =
+    config.Config.providers_defaulted && !probe_failures > 0 && (!ready > 0 || !unprobed_names <> [])
+  in
+  if not implicit_degraded then problems := !problems + !probe_failures;
   if !ready > 0 then
     emit (Printf.sprintf "%d of %d enabled providers ready" !ready (List.length enabled))
   else begin
@@ -271,7 +282,13 @@ let run ~env ~sw ~config ~emit ~live =
            "  probes    no connectivity probe on this port for: %s -- built here, and their \
             readiness is the MCP handshake at warmup"
            (String.concat ", " !unprobed_names));
-    if !unprobed_names = [] || !failed > 0 then begin
+    if implicit_degraded then
+      emit
+        (Printf.sprintf
+           "  degraded  %d of %d keyless default providers failed connectivity probe; remaining \
+            keyless providers are still available"
+           !probe_failures (List.length enabled))
+    else if !unprobed_names = [] || !failed > 0 then begin
       emit "no providers ready -- searches would fail until configured";
       problems := !problems + 1
     end
@@ -287,3 +304,6 @@ let run ~env ~sw ~config ~emit ~live =
   let problems = report_fetch ~cache_stats ~capture_status emit config !problems in
   let problems = report_agent emit config problems in
   if problems > 0 then 1 else 0
+
+let run ~env ~sw ~config ~emit ~live =
+  run_with_probe_net ~probe_net:None ~env ~sw ~config ~emit ~live

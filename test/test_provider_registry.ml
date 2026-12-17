@@ -991,8 +991,14 @@ let a_permission_set_narrows_routing_not_rows () =
 let freeserp_probe_rejects_engine_fallback () =
   let spec = Registry.probe_spec (row_of "freeserp") in
   let cfg = config [ ("freeserp", entry ()) ] in
-  let net_returning body =
-    { Provider.Net.request = (fun _ -> Ok { Caps.Authority.Net.status = 200; headers = []; body }) }
+  let seen = ref None in
+  let net_returning ?(status = 200) body =
+    {
+      Provider.Net.request =
+        (fun request ->
+          seen := Some request.Caps.Authority.Net.uri;
+          Ok { Caps.Authority.Net.status; headers = []; body });
+    }
   in
   let table = [ ("freeserp", spec) ] in
   A.(check string)
@@ -1002,11 +1008,29 @@ let freeserp_probe_rejects_engine_fallback () =
           ~net:(net_returning {|{"ok":true,"index":"sites","engine_fallback":true}|})
           ~table cfg "freeserp"));
   A.(check string)
+    "non-2xx is unreachable" "unreachable"
+    (Health.show_outcome
+       (Health.probe
+          ~net:(net_returning ~status:429 {|{"ok":true,"index":"web","results":[]}|})
+          ~table cfg "freeserp"));
+  A.(check string)
+    "invalid JSON is unreachable" "unreachable"
+    (Health.show_outcome (Health.probe ~net:(net_returning "not-json") ~table cfg "freeserp"));
+  A.(check string)
     "healthy web index is reachable" "reachable_no_key"
     (Health.show_outcome
        (Health.probe
           ~net:(net_returning {|{"ok":true,"index":"web","results":[]}|})
-          ~table cfg "freeserp"))
+          ~table cfg "freeserp"));
+  let uri = some !seen in
+  A.(
+    check (option string) "probe index" (Some "web") (Uri.get_query_param uri "index");
+    check (option string) "probe q" (Some "probe") (Uri.get_query_param uri "q");
+    check (option string) "probe size" (Some "1") (Uri.get_query_param uri "size");
+    check (option string) "probe agent" (Some Seekwright_providers.Freeserp.agent)
+      (Uri.get_query_param uri "agent");
+    check (option string) "probe website" (Some Provider.project_url)
+      (Uri.get_query_param uri "website"))
 
 let () =
   (* A random generator is the caller's job, and a grant's TLS connector asks

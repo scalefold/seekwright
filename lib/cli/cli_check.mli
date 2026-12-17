@@ -20,6 +20,20 @@ val report_fetch :
 
 val report_agent : (string -> unit) -> Seekwright.Config.t -> int -> int
 
+val run_with_probe_net :
+  probe_net:Seekwright.Provider.Net.t option ->
+  env:
+    < net : [> [> `Generic ] Eio.Net.ty ] Eio.Resource.t
+    ; fs : Eio.Fs.dir_ty Eio.Path.t
+    ; mono_clock : [> Eio.Time.Mono.ty ] Eio.Resource.t
+    ; .. > ->
+  sw:Eio.Switch.t ->
+  config:Seekwright.Config.t ->
+  emit:(string -> unit) ->
+  live:bool ->
+  int
+(** Like {!run}, with an optional [probe_net] override for deterministic tests. *)
+
 val run :
   env:
     < net : [> [> `Generic ] Eio.Net.ty ] Eio.Resource.t

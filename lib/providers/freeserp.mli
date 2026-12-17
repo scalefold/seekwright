@@ -32,6 +32,10 @@ val make :
 val parse : snippet_chars:int -> Yojson.Safe.t -> limit:int -> Seekwright.Provider.hit list
 (** Parses hits from [results[]]. *)
 
+val probe_query : (string * string list) list
+(** Query parameters for the connectivity probe: [index=web], [q=probe], [size=1], plus the
+    self-identifying [agent] and [website] parameters sent on live searches. *)
+
 val probe_ok : Mcp_caps.Authority.Net.response -> bool
 (** Whether a [--check] or health-monitor response indicates a live web index. Returns [false] on
     non-2xx responses, non-JSON 2xx bodies, or a 2xx JSON object carrying ["engine_fallback": true].

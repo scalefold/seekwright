@@ -19,6 +19,15 @@ let published_from (now : unit -> float) period =
 
 let size_of max_results = min (max max_results 1) max_size
 
+let probe_query =
+  [
+    ("index", [ "web" ]);
+    ("q", [ "probe" ]);
+    ("size", [ "1" ]);
+    ("agent", [ agent ]);
+    ("website", [ Provider.project_url ]);
+  ]
+
 let request_uri ~(now : unit -> float) (q : Provider.search_query) =
   let params =
     [

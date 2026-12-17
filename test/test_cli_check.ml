@@ -4,7 +4,9 @@
    built from — the default-route line and the fetch and agent blocks through the
    [emit] callback, a fetch route's state being the part worth pinning. *)
 
+module Caps = Mcp_caps
 module Config = Seekwright.Config
+module Provider = Seekwright.Provider
 
 let load text =
   let path = "test_cli_check_fixture.toml" in
@@ -380,7 +382,106 @@ let test_agent_off_is_quiet () =
       Alcotest.(check bool) "disabled in config" true (List.mem "  disabled in config" out)
   | `Error m -> Alcotest.failf "fixture: %s" m
 
+let run_check ~probe_net config =
+  let out = ref [] in
+  let code =
+    Eio_main.run @@ fun env ->
+    Eio.Switch.run (fun sw ->
+        Cli_check.run_with_probe_net ~probe_net:(Some probe_net) ~env ~sw ~config
+          ~emit:(fun line -> out := !out @ [ line ])
+          ~live:false)
+  in
+  (code, !out)
+
+let test_keyless_default_succeeds_when_freeserp_is_healthy () =
+  let seen = ref [] in
+  let probe_net : Provider.Net.t =
+    {
+      request =
+        (fun req ->
+          seen := req.Caps.Authority.Net.uri :: !seen;
+          Ok
+            {
+              Caps.Authority.Net.status = 200;
+              headers = [];
+              body = {|{"ok":true,"index":"web","results":[]}|};
+            });
+    }
+  in
+  match load {||} with
+  | `Config config ->
+      let code, out = run_check ~probe_net config in
+      Alcotest.(check int) "exits 0" 0 code;
+      Alcotest.(check bool)
+        "freeserp reachable" true
+        (mentions "freeserp  reachable (no key sent)" out);
+      Alcotest.(check bool) "1 of 3 ready" true (mentions "1 of 3 enabled providers ready" out);
+      Alcotest.(check int) "one probe sent" 1 (List.length !seen);
+      let uri = List.hd !seen in
+      Alcotest.(check (option string)) "probe size=1" (Some "1") (Uri.get_query_param uri "size");
+      Alcotest.(check (option string))
+        "probe agent" (Some "seekwright") (Uri.get_query_param uri "agent");
+      Alcotest.(check (option string))
+        "probe website" (Some Provider.project_url)
+        (Uri.get_query_param uri "website")
+  | `Error m -> Alcotest.failf "fixture: %s" m
+
+let test_keyless_default_degrades_when_freeserp_is_unreachable () =
+  let probe_net : Provider.Net.t =
+    {
+      request =
+        (fun _ ->
+          Ok
+            {
+              Caps.Authority.Net.status = 200;
+              headers = [];
+              body = {|{"ok":true,"index":"sites","engine_fallback":true}|};
+            });
+    }
+  in
+  match load {||} with
+  | `Config config ->
+      let code, out = run_check ~probe_net config in
+      Alcotest.(check int) "exits 0 while unprobed keyless defaults remain" 0 code;
+      Alcotest.(check bool) "freeserp unreachable" true (mentions "freeserp  unreachable" out);
+      Alcotest.(check bool)
+        "names unprobed keyless providers" true
+        (mentions "no connectivity probe on this port for: exa:free, parallel:free" out);
+      Alcotest.(check bool) "reports degraded" true (mentions "degraded" out);
+      Alcotest.(check bool) "omits no providers ready" false (mentions "no providers ready" out)
+  | `Error m -> Alcotest.failf "fixture: %s" m
+
+let test_explicit_config_still_fails_when_freeserp_is_unreachable () =
+  let probe_net : Provider.Net.t =
+    {
+      request =
+        (fun _ ->
+          Ok
+            {
+              Caps.Authority.Net.status = 200;
+              headers = [];
+              body = {|{"ok":true,"index":"sites","engine_fallback":true}|};
+            });
+    }
+  in
+  match load {|
+[providers."exa:free"]
+enabled = true
+
+[providers.freeserp]
+enabled = true
+|} with
+  | `Config config ->
+      let code, out = run_check ~probe_net config in
+      Alcotest.(check int) "exits 1 when explicitly configured provider fails" 1 code;
+      Alcotest.(check bool) "freeserp unreachable" true (mentions "freeserp  unreachable" out);
+      Alcotest.(check bool)
+        "prints no providers ready" true
+        (mentions "no providers ready -- searches would fail until configured" out)
+  | `Error m -> Alcotest.failf "fixture: %s" m
+
 let () =
+  Mirage_crypto_rng_unix.use_default ();
   Alcotest.run "cli check"
     [
       ( "default route",
@@ -419,5 +520,14 @@ let () =
           Alcotest.test_case "half-configured agent mode counts a problem" `Quick
             test_agent_incomplete_counts_a_problem;
           Alcotest.test_case "agent off is quiet" `Quick test_agent_off_is_quiet;
+        ] );
+      ( "keyless check",
+        [
+          Alcotest.test_case "keyless defaults succeed when freeserp is healthy" `Quick
+            test_keyless_default_succeeds_when_freeserp_is_healthy;
+          Alcotest.test_case "keyless defaults degrade without failing when freeserp is unreachable"
+            `Quick test_keyless_default_degrades_when_freeserp_is_unreachable;
+          Alcotest.test_case "explicit config still fails when freeserp is unreachable" `Quick
+            test_explicit_config_still_fails_when_freeserp_is_unreachable;
         ] );
     ]
