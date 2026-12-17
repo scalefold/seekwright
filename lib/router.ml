@@ -65,14 +65,18 @@ let not_permitted table requested =
       Printf.sprintf "Provider %s is not permitted on this server. %s" (quoted requested)
         no_permitted_message
   | permitted ->
-      let recovery =
-        match table.default with
-        | Some default when is_permitted table default ->
-            "Retry with one of those, or omit `provider` to use the default."
-        | Some _ | None -> "Retry with one of those."
-      in
-      Printf.sprintf "Provider %s is not permitted on this server. Permitted: %s. %s"
-        (quoted requested) (String.concat ", " permitted) recovery
+      if available_providers table = [] then
+        Printf.sprintf "Provider %s is not permitted on this server. Permitted: %s (none enabled)."
+          (quoted requested) (String.concat ", " permitted)
+      else
+        let recovery =
+          match table.default with
+          | Some default when is_permitted table default ->
+              "Retry with one of those, or omit `provider` to use the default."
+          | Some _ | None -> "Retry with one of those."
+        in
+        Printf.sprintf "Provider %s is not permitted on this server. Permitted: %s. %s"
+          (quoted requested) (String.concat ", " permitted) recovery
 
 let default_not_permitted table default =
   match permitted_names table with
@@ -121,13 +125,13 @@ let resolve_search table ?mode requested =
   | None -> (
       let available = available_providers table in
       let enabled = match available with [] -> "none" | names -> String.concat ", " names in
-      let none_permitted = table.permitted <> None && available = [] in
+      let empty_permitted = table.permitted = Some [] in
       match requested with
       | None -> (
           match table.default with
           | None ->
               if unnamed_walks_free table then resolve_free table
-              else if none_permitted then raise (Route_refused no_permitted_message)
+              else if empty_permitted then raise (Route_refused no_permitted_message)
               else
                 raise
                   (Route_refused
@@ -139,7 +143,13 @@ let resolve_search table ?mode requested =
               else default)
       | Some requested ->
           if not (List.mem requested table.providers) then
-            begin if none_permitted then raise (Route_refused (not_permitted table requested))
+            begin if empty_permitted || (available = [] && not (is_permitted table requested)) then
+              raise (Route_refused (not_permitted table requested))
+            else if available = [] then
+              raise
+                (Route_refused
+                   (Printf.sprintf "Provider %s is not enabled on this server. Available: none."
+                      (quoted requested)))
             else
               let recovery =
                 match table.default with
