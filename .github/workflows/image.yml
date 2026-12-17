@@ -368,7 +368,7 @@ jobs:
           cat /tmp/refuse-search.json
           test "$code" = 400
           grep -q 'is not permitted on this server' /tmp/refuse-search.json
-          grep -Fq 'Permitted: .' /tmp/refuse-search.json
+          grep -Fq 'No search providers are permitted on this server.' /tmp/refuse-search.json
           code=$(curl -s -o /tmp/refuse-fetch.json -w '%{http_code}' \
             -H "Authorization: Bearer $SEEKWRIGHT_API_KEY" \
             -H 'content-type: application/json' -d '{"url":"https://example.com/"}' \
