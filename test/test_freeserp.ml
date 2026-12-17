@@ -469,7 +469,14 @@ let probe_ok_rejects_engine_fallback_and_errors () =
        (resp
           {|{"ok": true, "index": "sites", "engine_fallback": true, "engine_error": "engine_unavailable"}|}));
   check_bool "non-json 200 is unhealthy" false (Freeserp.probe_ok (resp "<html>oops</html>"));
-  check_bool "503 is unhealthy" false (Freeserp.probe_ok (resp ~status:503 sample))
+  check_bool "503 is unhealthy" false (Freeserp.probe_ok (resp ~status:503 sample));
+  List.iter
+    (fun status ->
+      check_bool
+        (Printf.sprintf "HTTP %d is unhealthy" status)
+        false
+        (Freeserp.probe_ok (resp ~status sample)))
+    [ 199; 301; 302; 403; 404; 429 ]
 
 let () =
   A.(
