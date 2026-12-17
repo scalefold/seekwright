@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/scalefold/seekwright/compare/v0.2.1...v0.2.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **freeserp:** align probe query with search request and degrade implicit keyless --check ([#101](https://github.com/scalefold/seekwright/issues/101)) ([157709c](https://github.com/scalefold/seekwright/commit/157709c76df3f8efeb61a270cec9f59cfba6edf9))
+
 ## [0.2.1](https://github.com/scalefold/seekwright/compare/v0.2.0...v0.2.1) (2026-12-17)
 
 
