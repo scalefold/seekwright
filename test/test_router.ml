@@ -126,10 +126,8 @@ let resolve_search_cases =
         let all_free = table ~providers:[ "freeserp"; "exa:free" ] ~default:None () in
         check_string "the free walk's head" "exa:free" (Router.resolve_search all_free None));
     A.test_case "an unknown name on an empty deployment says none" `Quick (fun () ->
-        check_refused "none"
-          "Provider 'serper' is not enabled on this server. Available: none. Retry with one of \
-           those." (fun () ->
-            Router.resolve_search (table ~providers:[] ~default:None ()) (Some "serper")));
+        check_refused "none" "Provider 'serper' is not enabled on this server. Available: none."
+          (fun () -> Router.resolve_search (table ~providers:[] ~default:None ()) (Some "serper")));
     A.test_case "an unpermitted name is refused with the permitted set" `Quick (fun () ->
         check_refused "permitted set"
           "Provider 'serper' is not permitted on this server. Permitted: linkup. Retry with one of \
@@ -199,18 +197,31 @@ let resolve_search_cases =
           ("No permitted free provider is enabled on this server, so a mode=\"free\" search has \
             nothing to try. No search providers are permitted on this server. The free providers \
             are: " ^ sorted_free ^ ".")
-          (fun () -> Router.resolve_search fetch_role ~mode:Router.Free None));
-    A.test_case "disjoint permitted_providers reports no search providers permitted" `Quick
+          (fun () -> Router.resolve_search fetch_role ~mode:Router.Free None);
+        let fetch_role_with_default =
+          table ~providers:[ "freeserp" ] ~default:(Some "freeserp") ~permitted:[] ~effective:[] ()
+        in
+        check_refused "default"
+          "The default provider 'freeserp' is not permitted on this server. No search providers \
+           are permitted on this server." (fun () ->
+            Router.resolve_search fetch_role_with_default None));
+    A.test_case "disjoint permitted_providers distinguishes unbuilt from unpermitted" `Quick
       (fun () ->
         let disjoint =
           table ~providers:[ "exa:free"; "freeserp" ] ~default:None ~permitted:[ "serper" ]
             ~effective:[] ()
         in
-        check_refused "unnamed search" "No search providers are permitted on this server."
+        check_refused "unnamed search" "No permitted search provider is enabled on this server."
           (fun () -> Router.resolve_search disjoint None);
-        check_refused "named provider"
-          "Provider 'freeserp' is not permitted on this server. Permitted: serper. Retry with one \
-           of those." (fun () -> Router.resolve_search disjoint (Some "freeserp")));
+        check_refused "permitted but unbuilt provider"
+          "Provider 'serper' is not enabled on this server. Available: none." (fun () ->
+            Router.resolve_search disjoint (Some "serper"));
+        check_refused "unpermitted built provider"
+          "Provider 'freeserp' is not permitted on this server. Permitted: serper (none enabled)."
+          (fun () -> Router.resolve_search disjoint (Some "freeserp"));
+        check_refused "unpermitted unbuilt provider"
+          "Provider 'other' is not permitted on this server. Permitted: serper (none enabled)."
+          (fun () -> Router.resolve_search disjoint (Some "other")));
   ]
 
 let free_route =
