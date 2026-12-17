@@ -133,6 +133,7 @@ jobs:
           stage=$(mktemp -d)
           trap 'rm -rf "$stage"' EXIT
           cp _build/install/default/bin/seekwright "$stage/seekwright"
+          chmod 0755 "$stage/seekwright"
           strip "$stage/seekwright"
           codesign --force --sign - "$stage/seekwright"
           codesign --verify --strict "$stage/seekwright"
