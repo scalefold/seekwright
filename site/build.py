@@ -96,7 +96,13 @@ def verify_dist_no_placeholders(dist_dir: Path) -> None:
         raise RuntimeError("Unexpanded version placeholders in site/dist:\n" + "\n".join(leftovers))
 
 
-def verify_site(static_dir: Path, dist_dir: Path, version: str, minor_version: str) -> None:
+def verify_site(
+    static_dir: Path,
+    dist_dir: Path,
+    version: str,
+    minor_version: str,
+    repo_root: Path = REPO_ROOT,
+) -> None:
     errors: list[str] = []
 
     for path in sorted(static_dir.rglob("*")):
@@ -108,6 +114,17 @@ def verify_site(static_dir: Path, dist_dir: Path, version: str, minor_version: s
             errors.append(f"site/static/{rel}: hardcoded image tag {hit!r} (use {VERSION_PLACEHOLDER})")
         for hit in HARDCODED_BRAND_VER_RE.findall(text):
             errors.append(f"site/static/{rel}: hardcoded brand-ver {hit!r} (use {MINOR_VERSION_PLACEHOLDER})")
+
+    for page in DOC_PAGES:
+        src_file = repo_root / page.source
+        if not src_file.exists():
+            errors.append(f"{page.source}: missing doc source")
+            continue
+        text = src_file.read_text(encoding="utf-8")
+        for hit in HARDCODED_IMAGE_TAG_RE.findall(text):
+            errors.append(f"{page.source}: hardcoded image tag {hit!r} (use :latest or <version> in docs)")
+        for hit in HARDCODED_BRAND_VER_RE.findall(text):
+            errors.append(f"{page.source}: hardcoded brand-ver {hit!r} (do not hardcode version strings in docs)")
 
     expected_image = f"ghcr.io/scalefold/seekwright:{version}"
     expected_brand = f'<span class="brand-ver">{minor_version}</span>'
@@ -854,7 +871,7 @@ def build_site(
 
     verify_dist_no_placeholders(effective_dist_dir)
     if check:
-        verify_site(static_dir, effective_dist_dir, version, minor_version)
+        verify_site(static_dir, effective_dist_dir, version, minor_version, repo_root=repo_root)
 
     print(
         f"Built seekwright.dev v{version} into {effective_dist_dir} "
@@ -868,7 +885,7 @@ def main() -> None:
     parser.add_argument(
         "--check",
         action="store_true",
-        help="Also verify site/static has no hardcoded versions and site/dist matches dune-project.",
+        help="Also verify site/static and doc sources have no hardcoded versions and site/dist matches dune-project.",
     )
     args = parser.parse_args()
     build_site(check=args.check)
