@@ -45,14 +45,14 @@
     search: {
       grant: "search allowed",
       defaultDest: "exa:free",
-      query: 'search("ocaml eio tutorial")',
+      query: 'search("sqlite wal mode")',
       policy: "public host ok",
     },
     fetch: {
       grant: "fetch allowed",
       defaultDest: "fetch",
-      query: 'fetch("https://ocaml.org/docs")',
-      policy: "SSRF check ok",
+      query: 'fetch("https://sqlite.org/wal.html")',
+      policy: "private IPs blocked",
     },
   };
 
@@ -435,10 +435,10 @@
 export SEEKWRIGHT_API_KEY="change-me"
 
 # Keyless $0 default search
-seekwright search "ocaml eio tutorial"
+seekwright search "sqlite wal mode"
 
-# SSRF-checked page fetch
-seekwright fetch https://ocaml.org/docs`,
+# Fetch readable text from a public URL
+seekwright fetch https://sqlite.org/wal.html`,
     },
   };
 

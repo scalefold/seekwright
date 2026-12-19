@@ -14,13 +14,15 @@ owner wins and this file is the defect to fix.
   in `site/static/*`, or `docs/*`. When that skill is unavailable, keep prose
   direct and active, and avoid filler adverbs, em dashes, and formulaic
   contrasts. Use US English across public prose (for example `normalized`,
-  `serialized`, `honor`, `behavior`). On landing pages (`site/static/*`,
-  `README.md`), translate internal OCaml module names and implementation
-  invariants (such as `Policy_net`, `mcp-caps`, or serialization rules) into
-  plain English while keeping user-facing CLI flags, config keys, and env vars
-  exact; keep exact internal invariants in reference docs (`docs/architecture.md`,
-  `docs/egress.md`, `docs/testing.md`, `lib/caps/README.md`). Repo invariants,
-  frozen names, and owner facts take precedence over style edits.
+  `serialized`, `honor`, `behavior`). On `site/static/*`, write for someone
+  deciding whether to install and use `seekwright`: omit implementation details
+  (programming language, compile-time checks, logging streams, circuit breakers,
+  deployment topologies) and link to `/docs/` instead, while keeping user-facing
+  CLI flags, config keys, and env vars exact. Treat `README.md` as a slightly
+  more technical overview for GitHub visitors, and keep exact internal
+  invariants in reference docs (`docs/architecture.md`, `docs/egress.md`,
+  `docs/testing.md`, `lib/caps/README.md`). Repo invariants, frozen names, and
+  owner facts take precedence over style edits.
 
 ## Gate
 

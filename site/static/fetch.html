@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>fetch | seekwright</title>
-  <meta name="description" content="SSRF-checked URL extraction for agents. Read HTML, JSON, JSONL, CSV, Markdown, and plain text with structure inspection and path slicing." />
+  <meta name="description" content="Safe public URL extraction for agents. Read HTML, JSON, JSONL, CSV, Markdown, and plain text with structure inspection and path slicing." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -78,10 +78,10 @@
 # Set SEEKWRIGHT_API_KEY when auth is enabled
 
 # Inspect headings or JSON/CSV shape first
-seekwright fetch https://ocaml.org/docs --structure
+seekwright fetch https://sqlite.org/wal.html --structure
 
 # Pull only passages matching a topic
-seekwright fetch https://ocaml.org/docs --query "effects"
+seekwright fetch https://sqlite.org/wal.html --query "checkpoint"
 
 # Slice a JSON API response by path
 seekwright fetch https://api.github.com/repos/scalefold/seekwright \
@@ -95,9 +95,9 @@ seekwright fetch https://api.github.com/repos/scalefold/seekwright \
         <div class="editorial-copy">
           <h2>Supported formats</h2>
           <p>
-            <code>seekwright</code> parses each document inside the static OCaml binary, with no headless browser
-            container to run. HTML, JSON, CSV, and plain text each keep their own structure so you can query
-            headings, fields, or rows.
+            <code>seekwright</code> extracts readable text, JSON, and CSV directly without needing a headless browser.
+            Each format keeps its structure so your agent can query headings, fields, or rows instead of downloading
+            raw markup.
           </p>
         </div>
 
@@ -130,35 +130,35 @@ seekwright fetch https://api.github.com/repos/scalefold/seekwright \
     <section class="editorial-band">
       <div class="editorial-two-col">
         <div class="editorial-copy">
-          <h2>Network and isolation checks</h2>
+          <h2>Safe defaults for agent browsing</h2>
           <p>
-            Before opening a connection, <code>fetch</code> resolves the target host and rejects loopback,
-            link-local, private-network, and cloud metadata IP addresses. At compile time, the OCaml build restricts
-            the <code>fetch</code> tool to that checked network path so it cannot open raw sockets on its own.
+            Before connecting, <code>fetch</code> blocks requests to local, private-network, and cloud metadata
+            addresses so an agent cannot reach internal services. It writes nothing to disk by default and leaves no
+            hidden cache behind.
           </p>
           <p>
-            For shared hosts, the two-role Docker Compose setup splits the inbound HTTP proxy from the outbound
-            fetcher onto separate networks.
+            See <a href="/docs/architecture/">Architecture</a> for how tool boundaries are enforced, and
+            <a href="/docs/deploying/">Deploying</a> for isolated shared deployments.
           </p>
         </div>
 
         <div class="editorial-panel">
           <div class="panel-label">Default safeguards</div>
           <div class="tier-row">
-            <span class="tier-name">SSRF defense</span>
-            <span class="tier-val">Blocks private, loopback, and metadata IP ranges</span>
+            <span class="tier-name">Public web only</span>
+            <span class="tier-val">Blocks local, private-network, and cloud metadata addresses</span>
           </div>
           <div class="tier-row">
-            <span class="tier-name">Tool scope</span>
-            <span class="tier-val">Compile-time checks restrict tools to declared permissions</span>
+            <span class="tier-name">No browser runtime</span>
+            <span class="tier-val">Extracts text, JSON, and CSV directly with no headless browser</span>
           </div>
           <div class="tier-row">
             <span class="tier-name">Disk state</span>
             <span class="tier-val">Writes nothing to disk by default (no hidden cache)</span>
           </div>
           <div class="tier-row">
-            <span class="tier-name">Isolation</span>
-            <span class="tier-val">Optional two-role proxy / egress Compose setup</span>
+            <span class="tier-name">Shared hosts</span>
+            <span class="tier-val">Isolated deployment options in <a href="/docs/deploying/">Deploying</a></span>
           </div>
         </div>
       </div>
@@ -171,7 +171,7 @@ seekwright fetch https://api.github.com/repos/scalefold/seekwright \
       </a>
       <a class="pager-card pager-next" href="/docs/deploying/">
         <span class="pager-dir">Next →</span>
-        <span class="pager-title">Deploying &amp; two-role isolation</span>
+        <span class="pager-title">Deploying &amp; shared hosts</span>
       </a>
     </nav>
   </main>

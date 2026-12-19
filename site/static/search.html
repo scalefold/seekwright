@@ -116,13 +116,13 @@
             <button class="copy-btn code-copy-btn" type="button">Copy</button>
           </div>
           <pre class="code-body"><code>{
-  "query": "ocaml eio tutorial",
+  "query": "sqlite wal mode",
   "provider": "exa:free",
   "results": [
     {
-      "title": "Eio: Effects-based direct-style IO for OCaml",
-      "url": "https://github.com/ocaml-multicore/eio",
-      "snippet": "Direct-style concurrency primitives for OCaml 5..."
+      "title": "Write-Ahead Logging",
+      "url": "https://sqlite.org/wal.html",
+      "snippet": "Write-Ahead Logging (WAL) provides more concurrency as readers do not block writers..."
     }
   ]
 }</code></pre>
@@ -133,11 +133,11 @@
     <section class="editorial-band">
       <div class="editorial-two-col">
         <div class="editorial-copy">
-          <h2>Fallbacks and circuit breaking</h2>
+          <h2>Automatic fallbacks</h2>
           <p>
-            An in-memory circuit breaker tracks failing fallback providers so an unavailable provider does not stall your
-            agent loop. <code>seekwright</code> keeps your primary provider available even when fallbacks trip, and
-            you can pin a provider on any call with <code>--provider</code>.
+            If a fallback provider goes down or rate-limits requests, <code>seekwright</code> skips it temporarily so
+            your agent does not stall waiting on timeouts. Your primary provider stays available, and you can pin any
+            provider on a single call with <code>--provider</code>.
           </p>
         </div>
 
@@ -150,7 +150,7 @@
 # Set SEEKWRIGHT_API_KEY when auth is enabled
 
 # Keyless default search
-seekwright search "ocaml 5.3 release notes" --max-results 5
+seekwright search "sqlite wal mode" --max-results 5
 
 # Target a specific provider explicitly
 seekwright search "rfc 6839 +json" --provider exa:free</code></pre>
@@ -161,7 +161,7 @@ seekwright search "rfc 6839 +json" --provider exa:free</code></pre>
     <nav class="editorial-footer-nav" aria-label="Next steps">
       <a class="pager-card" href="/fetch/">
         <span class="pager-dir">Next tool →</span>
-        <span class="pager-title">fetch: SSRF-checked URL extraction</span>
+        <span class="pager-title">fetch: public URL extraction</span>
       </a>
       <a class="pager-card pager-next" href="/docs/configuration/">
         <span class="pager-dir">Reference →</span>
