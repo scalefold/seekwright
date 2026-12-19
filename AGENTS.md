@@ -9,6 +9,18 @@ owner wins and this file is the defect to fix.
 - `.agents/skills/ocaml/SKILL.md` before any OCaml work.
 - `.agents/skills/comment-discipline/SKILL.md` before writing, reviewing or
   trimming comments.
+- The `human-writing` skill (if available from the skills server) before
+  editing public-facing prose in `README.md`, user-visible copy or UI strings
+  in `site/static/*`, or `docs/*`. When that skill is unavailable, keep prose
+  direct and active, and avoid filler adverbs, em dashes, and formulaic
+  contrasts. Use US English across public prose (for example `normalized`,
+  `serialized`, `honor`, `behavior`). On landing pages (`site/static/*`,
+  `README.md`), translate internal OCaml module names and implementation
+  invariants (such as `Policy_net`, `mcp-caps`, or serialization rules) into
+  plain English while keeping user-facing CLI flags, config keys, and env vars
+  exact; keep exact internal invariants in reference docs (`docs/architecture.md`,
+  `docs/egress.md`, `docs/testing.md`, `lib/caps/README.md`). Repo invariants,
+  frozen names, and owner facts take precedence over style edits.
 
 ## Gate
 

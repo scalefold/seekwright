@@ -43,13 +43,13 @@
 
   const toolMeta = {
     search: {
-      grant: "grant: search",
+      grant: "search allowed",
       defaultDest: "exa:free",
       query: 'search("ocaml eio tutorial")',
-      policy: "egress allow",
+      policy: "public host ok",
     },
     fetch: {
-      grant: "grant: fetch",
+      grant: "fetch allowed",
       defaultDest: "fetch",
       query: 'fetch("https://ocaml.org/docs")',
       policy: "SSRF check ok",
@@ -60,7 +60,7 @@
     "exa:free": "exa:free",
     "parallel:free": "parallel:free",
     freeserp: "freeserp",
-    fetch: "origin https",
+    fetch: "target URL",
     keyed: "tavily / exa",
   };
 
@@ -294,7 +294,7 @@
       hubCost.textContent = "blocked";
       hubCost.className = "hub-cost is-blocked";
       traceReq.textContent = `→ ${meta.query}`;
-      traceRes.textContent = '✕ notice: mode="free" prevents silent paid escalation';
+      traceRes.textContent = '✕ blocked: mode="free" does not call paid providers';
       traceRes.classList.add("is-blocked");
     } else if (state.dest === "keyed") {
       gateModeVal.textContent = "keyed opt-in";

@@ -50,11 +50,11 @@
         <span class="tool-badge">fetch</span>
         <span>Tool overview</span>
       </div>
-      <h1>Fetch a URL without blowing<br />your context window.</h1>
+      <h1>Fetch URLs and pull only<br />the content you need</h1>
       <p class="editorial-lead">
-        Giving an agent raw <code>curl</code> dumps megabytes of nav chrome into context and opens an SSRF hole
-        into your internal network. <code>seekwright</code>'s <code>fetch</code> tool extracts structured content
-        behind compile-time capability bounds and <code>Policy_net</code> egress checks.
+        <code>seekwright</code>'s <code>fetch</code> tool extracts readable text and structured data from public
+        URLs while blocking requests to private and metadata IP ranges. You can inspect a page outline, slice a JSON
+        path, or pull matching passages so large pages do not fill your agent's context window.
       </p>
     </header>
 
@@ -63,9 +63,9 @@
         <div class="editorial-copy">
           <h2>Pull only the part you need</h2>
           <p>
-            Do not pull a whole page when one section answers the question. Inspect the outline first with
-            <code>structure=true</code>, slice a JSON field or table range with <code>path</code>, match passages
-            with <code>query</code>, or page forward with <code>offset</code>.
+            Inspect a document's headings or fields first with <code>structure=true</code>. From there, slice a
+            JSON field or CSV range with <code>path</code>, search for matching passages with <code>query</code>,
+            or page forward with <code>offset</code>.
           </p>
         </div>
 
@@ -95,9 +95,9 @@ seekwright fetch https://api.github.com/repos/scalefold/seekwright \
         <div class="editorial-copy">
           <h2>Supported formats</h2>
           <p>
-            Extraction runs in bounded worker domains inside the static OCaml binary. No headless Chromium
-            container is required. Each content type is parsed according to its format instead of flattened into
-            raw text.
+            <code>seekwright</code> parses each document inside the static OCaml binary, with no headless browser
+            container to run. HTML, JSON, CSV, and plain text each keep their own structure so you can query
+            headings, fields, or rows.
           </p>
         </div>
 
@@ -113,15 +113,15 @@ seekwright fetch https://api.github.com/repos/scalefold/seekwright \
           </div>
           <div class="tier-row">
             <span class="tier-name">CSV &amp; TSV</span>
-            <span class="tier-val">Row-aware table inspection and slicing</span>
+            <span class="tier-val">Table inspection and row slicing</span>
           </div>
           <div class="tier-row">
             <span class="tier-name">Text, Markdown &amp; XML</span>
-            <span class="tier-val">Decoded pass-through with <code>query</code> and <code>offset</code></span>
+            <span class="tier-val">Direct text access with <code>query</code> and <code>offset</code></span>
           </div>
           <div class="tier-row tier-muted">
             <span class="tier-name">PDF</span>
-            <span class="tier-val">Not supported (refused explicitly)</span>
+            <span class="tier-val">Not supported (returns an error)</span>
           </div>
         </div>
       </div>
@@ -130,35 +130,35 @@ seekwright fetch https://api.github.com/repos/scalefold/seekwright \
     <section class="editorial-band">
       <div class="editorial-two-col">
         <div class="editorial-copy">
-          <h2>SSRF checks and capability bounds</h2>
+          <h2>Network and isolation checks</h2>
           <p>
-            Every fetch resolves through <code>Policy_net</code>, rejecting loopback, link-local, private-network,
-            and cloud metadata IPs before opening a socket. In OCaml, the <code>fetch</code> tool only holds the
-            abstract <code>mcp-caps</code> grant it declares, never a raw socket.
+            Before opening a connection, <code>fetch</code> resolves the target host and rejects loopback,
+            link-local, private-network, and cloud metadata IP addresses. At compile time, the OCaml build restricts
+            the <code>fetch</code> tool to that checked network path so it cannot open raw sockets on its own.
           </p>
           <p>
-            For shared deployments, the two-role Docker Compose stack splits the inbound HTTP proxy from the
-            outbound egress runner onto separate network segments.
+            For shared hosts, the two-role Docker Compose setup splits the inbound HTTP proxy from the outbound
+            fetcher onto separate networks.
           </p>
         </div>
 
         <div class="editorial-panel">
-          <div class="panel-label">Boundary guarantees</div>
+          <div class="panel-label">Default safeguards</div>
           <div class="tier-row">
             <span class="tier-name">SSRF defense</span>
-            <span class="tier-val"><code>Policy_net</code> blocks private &amp; metadata ranges</span>
+            <span class="tier-val">Blocks private, loopback, and metadata IP ranges</span>
           </div>
           <div class="tier-row">
-            <span class="tier-name">Authority</span>
-            <span class="tier-val">Compile-time <code>mcp-caps</code> grants in <code>lib/factory/</code></span>
+            <span class="tier-name">Tool scope</span>
+            <span class="tier-val">Compile-time checks restrict tools to declared permissions</span>
           </div>
           <div class="tier-row">
             <span class="tier-name">Disk state</span>
-            <span class="tier-val">Zero disk writes by default (no hidden cache)</span>
+            <span class="tier-val">Writes nothing to disk by default (no hidden cache)</span>
           </div>
           <div class="tier-row">
             <span class="tier-name">Isolation</span>
-            <span class="tier-val">Optional two-role proxy / egress Compose stack</span>
+            <span class="tier-val">Optional two-role proxy / egress Compose setup</span>
           </div>
         </div>
       </div>
