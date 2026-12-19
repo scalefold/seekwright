@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>seekwright | scalefold</title>
-  <meta name="description" content="Local web search gateway and URL fetch for agents. One static OCaml binary routing across 18 upstream search APIs, with $0 keyless defaults." />
+  <meta name="description" content="Local web search and URL fetch gateway for agents. Single executable covering 18 search providers, starting free with no API key." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -48,15 +48,16 @@
     <!-- HERO HEADER -->
     <section class="hero-intro">
       <div class="hero-left">
-        <h1>Web search for agents.<br />Local gateway. Free by default.</h1>
+        <h1>Local web search and URL fetch<br />for agents</h1>
       </div>
       <div class="hero-right">
         <p class="hero-lead">
-          One static OCaml binary on your machine exposing three tools: <code>search</code> across 18 upstream APIs (or your own
-          <code>searxng</code>), direct SSRF-checked <code>fetch</code>, and opt-in grounded <code>answer</code> over MCP or HTTP. No account, no API key, no config file.
+          One local executable with no runtime dependencies gives your agents <code>search</code> across 18 providers,
+          <code>fetch</code> for public web pages, and opt-in <code>answer</code> over MCP, HTTP, or the CLI. Start free
+          with no API key, config file, or headless browser.
         </p>
         <div class="hero-actions">
-          <a class="btn btn-ink" href="#quickstart">Start in 60 seconds</a>
+          <a class="btn btn-ink" href="#quickstart">Get started</a>
           <a class="btn btn-subtle" href="/docs/">Read the docs</a>
         </div>
       </div>
@@ -112,7 +113,7 @@
             <div class="hub-header">
               <div class="hub-title-wrap">
                 <span class="hub-name">seekwright</span>
-                <span class="hub-spec">OCaml · 1 binary</span>
+                <span class="hub-spec">single executable</span>
               </div>
               <span class="hub-cost" id="hub-cost">$0.00</span>
             </div>
@@ -120,13 +121,13 @@
             <div class="hub-gates">
               <div class="gate-row" id="gate-caps">
                 <span class="gate-led"></span>
-                <span class="gate-name">mcp-caps</span>
-                <span class="gate-val" id="gate-caps-val">grant: search</span>
+                <span class="gate-name">tool</span>
+                <span class="gate-val" id="gate-caps-val">search allowed</span>
               </div>
               <div class="gate-row" id="gate-policy">
                 <span class="gate-led"></span>
-                <span class="gate-name">Policy_net</span>
-                <span class="gate-val" id="gate-policy-val">egress allow</span>
+                <span class="gate-name">network</span>
+                <span class="gate-val" id="gate-policy-val">public host ok</span>
               </div>
               <div class="gate-row" id="gate-mode">
                 <span class="gate-led"></span>
@@ -136,7 +137,7 @@
             </div>
 
             <div class="hub-trace" id="hub-trace">
-              <div class="trace-line" id="trace-req">→ search("ocaml eio tutorial")</div>
+              <div class="trace-line" id="trace-req">→ search("sqlite wal mode")</div>
               <div class="trace-line trace-res" id="trace-res">← 200 OK · exa:free · normalized JSON</div>
             </div>
 
@@ -152,14 +153,14 @@
 
         <!-- COLUMN 3: INTERNET DESTINATIONS -->
         <div class="net-col col-internet">
-          <div class="col-label">The Open Web · 18 providers</div>
+          <div class="col-label">Destinations · 18 providers</div>
 
           <button class="net-card dest-card active" type="button" data-node="dest-exa" data-dest="exa:free">
             <div class="card-top">
               <span class="card-title">exa:free</span>
               <span class="pill-free">keyless</span>
             </div>
-            <div class="card-sub">Neural search · default $0 route</div>
+            <div class="card-sub">Default free search provider</div>
           </button>
 
           <button class="net-card dest-card" type="button" data-node="dest-parallel" data-dest="parallel:free">
@@ -175,15 +176,15 @@
               <span class="card-title">freeserp · searxng</span>
               <span class="pill-free">keyless / self-hosted</span>
             </div>
-            <div class="card-sub">Zero-key fallback or your own instance</div>
+            <div class="card-sub">Keyless fallback or your own instance</div>
           </button>
 
           <button class="net-card dest-card" type="button" data-node="dest-fetch" data-dest="fetch">
             <div class="card-top">
               <span class="card-title">Direct URL fetch</span>
-              <span class="card-tag">Policy_net</span>
+              <span class="card-tag">public only</span>
             </div>
-            <div class="card-sub">SSRF-checked clean page extraction</div>
+            <div class="card-sub">Blocks local and private networks</div>
           </button>
 
           <button class="net-card dest-card dest-keyed" type="button" data-node="dest-keyed" data-dest="keyed">
@@ -203,31 +204,31 @@
         <div class="contrast-card">
           <div class="contrast-head">
             <span class="tool-badge">search</span>
-            <span class="contrast-role">Discover across 18 providers</span>
+            <span class="contrast-role">18 search providers</span>
           </div>
-          <h2>One query shape across 18 providers.</h2>
+          <h2>Same search interface across 18 providers</h2>
           <p>
             Start with keyless <code>exa:free</code>, <code>parallel:free</code>, <code>freeserp</code>, or your own
-            <code>searxng</code> instance. Swap providers or fallback order in <code>config.toml</code> without
-            touching agent prompts.
+            <code>searxng</code> instance. Change providers or fallback order in <code>config.toml</code> without
+            editing your agent prompts.
           </p>
           <ul class="contrast-points">
-            <li>Every result names the provider that answered</li>
+            <li>Each response names the provider that answered</li>
             <li><code>mode="free"</code> blocks paid providers even when API keys are set</li>
-            <li>Add 13+ keyed backends via <code>SEEKWRIGHT_*_API_KEY</code> env vars</li>
+            <li>Enable 13+ keyed providers with <code>SEEKWRIGHT_*_API_KEY</code> env vars</li>
           </ul>
-          <a class="pillar-link" href="/search/">Explore search →</a>
+          <a class="pillar-link" href="/search/">See search details →</a>
         </div>
 
         <div class="contrast-card">
           <div class="contrast-head">
             <span class="tool-badge">fetch</span>
-            <span class="contrast-role">Read any URL safely</span>
+            <span class="contrast-role">Public URL extraction</span>
           </div>
-          <h2>Read the page, not the chrome.</h2>
+          <h2>Extract page content and structured data</h2>
           <p>
-            Outbound requests pass through <code>Policy_net</code> and compile-time <code>mcp-caps</code> grants.
-            Inspect a page outline first, slice JSON or CSV with <code>path</code>, or pull matching passages with
+            Blocks local, private-network, and cloud metadata addresses before connecting.
+            Check a page outline with <code>structure</code>, slice JSON or CSV with <code>path</code>, or pull matching passages with
             <code>query</code> and <code>offset</code>.
           </p>
           <div class="formats-inline" aria-label="Supported fetch document types">
@@ -235,20 +236,18 @@
             <span class="fmt-chip">JSON / JSONL</span>
             <span class="fmt-chip">CSV / TSV</span>
             <span class="fmt-chip">Plain text &amp; Markdown</span>
-            <span class="fmt-chip fmt-soon">PDF · refused explicitly</span>
+            <span class="fmt-chip fmt-soon">PDF · unsupported</span>
           </div>
-          <a class="pillar-link" href="/fetch/">Explore fetch →</a>
+          <a class="pillar-link" href="/fetch/">See fetch details →</a>
         </div>
       </div>
 
       <div class="runtime-strip">
         <span>3 tools: <code>search</code>, <code>fetch</code>, opt-in <code>answer</code></span>
         <span class="strip-sep">·</span>
-        <span>Zero disk writes by default</span>
+        <span>No headless browser required</span>
         <span class="strip-sep">·</span>
-        <span>Structured <code>stderr</code> logs only</span>
-        <span class="strip-sep">·</span>
-        <span>Optional two-role Docker Compose isolation</span>
+        <span>Writes nothing to disk by default</span>
         <a class="strip-link" href="/docs/deploying/">Deploying →</a>
         <a class="strip-link" href="/docs/privacy/">Privacy →</a>
       </div>
@@ -259,9 +258,9 @@
       <div class="qs-shell">
         <div class="qs-left">
           <span class="section-eyebrow">Quickstart</span>
-          <h2>Run it locally.</h2>
+          <h2>Run it on your machine</h2>
           <p>
-            Attach to an MCP client over <code>stdio</code>, run it as an HTTP proxy, or call it from your shell.
+            Download a single executable from <a href="https://github.com/scalefold/seekwright/releases" target="_blank" rel="noreferrer">GitHub Releases</a> or use Docker, then attach to an MCP client over <code>stdio</code>, run an HTTP proxy, or query that server from your shell.
           </p>
           <div class="qs-tabs" role="tablist" aria-label="Deployment mode">
             <button class="qs-tab active" role="tab" aria-selected="true" data-qs="stdio">MCP stdio</button>
@@ -286,14 +285,14 @@
       <div class="agent-prompt-shell">
         <div class="agent-prompt-head">
           <div>
-            <h3>Or tell your agent to set it up</h3>
-            <p>Paste this into Claude Code, Cursor, Codex, or any coding agent to adopt <code>seekwright</code> automatically.</p>
+            <h3>Or have your agent set it up</h3>
+            <p>Paste this prompt into Claude Code, Cursor, Codex, or another coding agent to install and wire up <code>seekwright</code>.</p>
           </div>
           <button class="btn btn-subtle copy-prompt-btn" id="copy-agent-prompt" type="button">Copy prompt</button>
         </div>
         <pre class="agent-prompt-body"><code id="agent-prompt-code">Set up seekwright (https://github.com/scalefold/seekwright) as my web search and URL fetch tool.
 
-1. Read https://seekwright.dev/docs/deploying/ (or the repo README) and install the latest static binary from GitHub Releases (or use ghcr.io/scalefold/seekwright:__SEEKWRIGHT_VERSION__ via Docker).
+1. Read https://seekwright.dev/docs/deploying/ (or the repo README) and install the latest executable from GitHub Releases (or use ghcr.io/scalefold/seekwright:__SEEKWRIGHT_VERSION__ via Docker).
 2. Register seekwright as an MCP stdio server in my agent config (command: "seekwright"). No API keys or config file are required. Keep the default mode="free" ($0 keyless providers: exa:free, parallel:free, freeserp).
 3. If I run in a shell without MCP tool support, use the built-in CLI (`seekwright search` / `seekwright fetch` against a running `seekwright --http` server) or grab the skill from the git repository (https://github.com/scalefold/seekwright/tree/main/skills/seekwright).
 4. Verify the setup by running a keyless search and a URL fetch, and report which provider answered.</code></pre>

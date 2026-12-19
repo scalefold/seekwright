@@ -1,12 +1,11 @@
 # seekwright
 
-Self-hosted MCP server for web search. One static binary exposes three tools —
-`search`, `fetch`, and `answer` — across 18 providers (including keyless
-`exa:free`, `parallel:free`, `freeserp`, and self-hosted `searxng`) behind one
-normalised interface, with no account, API key, or config file required to start.
-It decouples web search and page extraction from your LLM provider, so coding
-agents, local models, and scripts share the same predictable routing, explicit
-provider attribution, and $0 defaults.
+Self-hosted MCP server for web search and URL fetch. One static binary exposes
+three tools (`search`, `fetch`, and `answer`) across 18 providers (including
+keyless `exa:free`, `parallel:free`, `freeserp`, and self-hosted `searxng`)
+behind one normalized interface. You can start with no API key or config file,
+so coding agents, local models, and scripts share the same routing, provider
+attribution, and free defaults without tying search to your LLM provider.
 
 ## Quick start
 
@@ -27,7 +26,7 @@ token to manage, in-process SSRF protection, and nothing written to disk.
 }
 ```
 
-**Or containerised stdio** (adds read-only rootfs and Linux capability drop):
+**Or containerized stdio** (adds read-only rootfs and Linux capability drop):
 
 ```json
 {
@@ -73,7 +72,7 @@ curl -s http://127.0.0.1:8000/healthz
 
 | Tool | What it does |
 | --- | --- |
-| `search` | One query to one provider, normalised results with provider attribution. `mode="free"` restricts to providers that cannot bill. |
+| `search` | One query to one provider, normalized results with provider attribution. `mode="free"` restricts to providers that cannot bill. |
 | `fetch` | Extracts readable text from a URL (HTML, plain text, JSON, CSV; PDFs are refused). Supports `query`, `path`, `offset`, and `structure=true`. |
 | `answer` | Fixed retrieval plan, one model call, and citations validated against fetched pages. Disabled until `[agent] enabled = true`. |
 
@@ -117,7 +116,7 @@ Full config reference, provider list, and exit codes: [`docs/configuration.md`](
 - **No accounts or per-caller quotas** — one optional shared bearer token guards HTTP.
 - **No search cache or query corpus** — every search reaches a provider; `fetch` cache/capture is opt-in and local.
 - **No silent billable escalation or guessed routing** — callers pick a provider or inherit an explicit default.
-- **No PDF text** — `fetch` refuses PDFs explicitly.
+- **No PDF text** — `fetch` returns an error on PDFs.
 - **No in-process outbound proxy** — egress is enforced at the network boundary ([`docs/egress.md`](docs/egress.md)).
 
 By default the process writes nothing to disk; see [`docs/privacy.md`](docs/privacy.md).

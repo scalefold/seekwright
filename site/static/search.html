@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>search | seekwright</title>
-  <meta name="description" content="One normalized search tool across 18 providers with $0 keyless defaults, explicit provider attribution, and zero silent billing." />
+  <meta name="description" content="One search tool across 18 providers with normalized JSON results, free keyless defaults, and explicit paid opt-in." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -50,11 +50,11 @@
         <span class="tool-badge">search</span>
         <span>Tool overview</span>
       </div>
-      <h1>Eighteen search backends.<br />One response format.</h1>
+      <h1>Search 18 providers through<br />one response format</h1>
       <p class="editorial-lead">
-        Most agent setups hardcode one paid search API into their tool schema.
-        <code>seekwright</code> puts a single <code>search</code> tool in front of 18 providers.
-        It starts at <code>$0</code> with no API key, and it never falls back to a paid backend on its own.
+        <code>seekwright</code> puts one <code>search</code> tool in front of 18 search providers so you can swap
+        backends without changing your agent's tool schema. It starts free with no API key and blocks paid
+        providers unless you opt in.
       </p>
     </header>
 
@@ -63,14 +63,14 @@
         <div class="editorial-copy">
           <h2>Keyless by default</h2>
           <p>
-            Run the binary with no config file. <code>search</code> routes to keyless providers
-            (<code>exa:free</code>, <code>parallel:free</code>, <code>freeserp</code>) or your own self-hosted
+            Run the binary with no config file. <code>seekwright</code> routes queries to keyless providers
+            (<code>exa:free</code>, <code>parallel:free</code>, <code>freeserp</code>) or to your own self-hosted
             <code>searxng</code> instance.
           </p>
           <p>
-            When you need higher rate limits or a specific index (Tavily, Exa, Serper, Parallel, Linkup, SerpApi,
-            and others), set <code>SEEKWRIGHT_&lt;BACKEND&gt;_API_KEY</code> in the environment. Keys never go
-            into <code>config.toml</code>.
+            To add higher rate limits or a specific index (Tavily, Exa, Serper, Parallel, Linkup, SerpApi,
+            and others), set <code>SEEKWRIGHT_&lt;BACKEND&gt;_API_KEY</code> in your environment. You do not put
+            API keys in <code>config.toml</code>.
           </p>
         </div>
 
@@ -90,7 +90,7 @@
           </div>
           <div class="tier-row">
             <span class="tier-name">Billing guard</span>
-            <span class="tier-val"><code>mode="free"</code> blocks paid escalation</span>
+            <span class="tier-val"><code>mode="free"</code> blocks paid providers</span>
           </div>
         </div>
       </div>
@@ -99,14 +99,14 @@
     <section class="editorial-band">
       <div class="editorial-two-col">
         <div class="editorial-copy">
-          <h2>Explicit attribution and notices</h2>
+          <h2>Know which provider answered</h2>
           <p>
-            Every response names the provider that answered. If you pass a constraint that provider cannot honor
-            (such as a date filter or domain restriction), <code>seekwright</code> reports it in the result's
-            <code>notice</code> field instead of dropping it.
+            Each response includes the name of the provider that handled the query. If that provider cannot honor a
+            filter you passed (such as a date range or domain restriction), <code>seekwright</code> returns a
+            <code>notice</code> field explaining what was skipped.
           </p>
           <p>
-            Unset fields are omitted rather than serialized as <code>null</code>, which keeps payloads small.
+            Responses leave out empty fields to keep JSON payloads small for agent context windows.
           </p>
         </div>
 
@@ -116,13 +116,13 @@
             <button class="copy-btn code-copy-btn" type="button">Copy</button>
           </div>
           <pre class="code-body"><code>{
-  "query": "ocaml eio tutorial",
+  "query": "sqlite wal mode",
   "provider": "exa:free",
   "results": [
     {
-      "title": "Eio: Effects-based direct-style IO for OCaml",
-      "url": "https://github.com/ocaml-multicore/eio",
-      "snippet": "Direct-style concurrency primitives for OCaml 5..."
+      "title": "Write-Ahead Logging",
+      "url": "https://sqlite.org/wal.html",
+      "snippet": "Write-Ahead Logging (WAL) provides more concurrency as readers do not block writers..."
     }
   ]
 }</code></pre>
@@ -133,24 +133,24 @@
     <section class="editorial-band">
       <div class="editorial-two-col">
         <div class="editorial-copy">
-          <h2>Fallbacks and circuit breaking</h2>
+          <h2>Automatic fallbacks</h2>
           <p>
-            An in-memory circuit breaker tracks failing fallback providers so a down upstream does not stall an
-            agent loop. The primary provider is never gated, and you can pin a specific provider on any call with
-            <code>--provider</code>.
+            If a fallback provider goes down or rate-limits requests, <code>seekwright</code> skips it temporarily so
+            your agent does not stall waiting on timeouts. Your primary provider stays available, and you can pin any
+            provider on a single call with <code>--provider</code>.
           </p>
         </div>
 
         <div class="code-card">
           <div class="code-card-head">
-            <span class="code-filename">CLI &amp; MCP usage</span>
+            <span class="code-filename">CLI usage</span>
             <button class="copy-btn code-copy-btn" type="button">Copy</button>
           </div>
           <pre class="code-body"><code># Requires a running `seekwright --http` server (default http://127.0.0.1:8000)
 # Set SEEKWRIGHT_API_KEY when auth is enabled
 
 # Keyless default search
-seekwright search "ocaml 5.3 release notes" --max-results 5
+seekwright search "sqlite wal mode" --max-results 5
 
 # Target a specific provider explicitly
 seekwright search "rfc 6839 +json" --provider exa:free</code></pre>
@@ -161,7 +161,7 @@ seekwright search "rfc 6839 +json" --provider exa:free</code></pre>
     <nav class="editorial-footer-nav" aria-label="Next steps">
       <a class="pager-card" href="/fetch/">
         <span class="pager-dir">Next tool →</span>
-        <span class="pager-title">fetch: SSRF-checked URL extraction</span>
+        <span class="pager-title">fetch: public URL extraction</span>
       </a>
       <a class="pager-card pager-next" href="/docs/configuration/">
         <span class="pager-dir">Reference →</span>
