@@ -128,6 +128,7 @@ By default the process writes nothing to disk; see [`docs/privacy.md`](docs/priv
 | [`docs/deploying.md`](docs/deploying.md) | Stdio, single-container HTTP (proxy/gateway), and hardened two-role Compose |
 | [`docs/configuration.md`](docs/configuration.md) | Config sections, env vars, flags, and exit codes |
 | [`docs/distribution.md`](docs/distribution.md) | Pre-built binaries, container image, and release process |
+| [`docs/release-qa.md`](docs/release-qa.md) | Clean-environment checklist for verifying a published release |
 | [`docs/container.md`](docs/container.md) | Building the image from source, mounts, secrets, read-only rootfs |
 | [`docs/egress.md`](docs/egress.md) | Outbound provider endpoints and network-layer egress policy |
 | [`docs/privacy.md`](docs/privacy.md) | Disk writes, logs, metrics, and wiping |
