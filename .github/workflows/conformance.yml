@@ -60,7 +60,7 @@ jobs:
 
       - name: application conformance gate
         id: application
-        uses: scalefold/mcp-conformance-gate@628cb5a8072a402efd2ee8b62693436cc1cede66 # v0.1.0
+        uses: scalefold/mcp-conformance-gate@efa6aad4ed25687cd006ed0e1137f5713ed85eeb # v0.2.0
         with:
           mode: applicability
           server-command: 'env -u SEEKWRIGHT_API_KEY SEEKWRIGHT_CONFIG=test/conformance/application.toml ./_build/default/bin/main.exe --http --no-auth --port "$PORT"'
@@ -71,7 +71,7 @@ jobs:
 
       - name: fixture conformance gate
         id: fixture
-        uses: scalefold/mcp-conformance-gate@628cb5a8072a402efd2ee8b62693436cc1cede66 # v0.1.0
+        uses: scalefold/mcp-conformance-gate@efa6aad4ed25687cd006ed0e1137f5713ed85eeb # v0.2.0
         with:
           mode: expected-failures
           server-command: './_build/default/test/conformance/fixture.exe --root test/conformance/root --http "$PORT"'
