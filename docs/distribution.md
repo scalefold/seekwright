@@ -69,6 +69,8 @@ and verified by `test/test_metadata.ml` and `ci.yml`'s `version-parity` job.
      `SHA256SUMS` over both tarballs, uploads all three assets, prepends the
      container image digest to the release notes, and flips the draft release
      live (`--draft=false`) atomically.
+6. Before announcing the release, run the clean-environment checklist in
+   [`release-qa.md`](release-qa.md).
 
 ## On-demand macOS CI and release backfill
 

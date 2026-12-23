@@ -230,6 +230,13 @@ DOC_PAGES: list[DocPage] = [
         summary="Static Linux/macOS binaries, GHCR images, checksums, and release channels.",
     ),
     DocPage(
+        slug="release-qa",
+        title="Release QA",
+        section="Release & Verify",
+        source="docs/release-qa.md",
+        summary="Clean-environment checklist for verifying published release artifacts and docs.",
+    ),
+    DocPage(
         slug="testing",
         title="Testing & Gates",
         section="Release & Verify",
