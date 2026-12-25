@@ -1,13 +1,12 @@
 # Configuration reference
 
-The TOML example below is loaded directly by `test/test_config.ml` on every
-test run: the suite fails if it uses an unknown key or omits a configuration
-section, so this example stays in sync with the config loader. Secrets come from
-the environment ([Secrets](#secrets)); everything else lives in TOML at
-`$SEEKWRIGHT_CONFIG` (defaulting to `~/.config/seekwright/config.toml`). A config
-that enables no provider resolves to the keyless set (`exa:free`,
-`parallel:free`, and `freeserp`), and `stdlib` is the supported extraction
-backend.
+The TOML example below is validated automatically on every build: the test suite
+fails if it uses an unknown key or omits a configuration section, so it stays in
+sync with the config loader. Secrets come from the environment
+([Secrets](#secrets)); everything else lives in TOML at `$SEEKWRIGHT_CONFIG`
+(defaulting to `~/.config/seekwright/config.toml`). A config that enables no
+provider resolves to the keyless set (`exa:free`, `parallel:free`, and
+`freeserp`), and `stdlib` is the supported extraction backend.
 
 ## The example
 
@@ -36,7 +35,7 @@ output_type = "sourcedAnswer"  # or "searchResults"
 depth = "standard"             # `deep` is ~10x the cost, so it stays server-side
 cost_per_1k = 6.00             # optional: only corrects what `--check --live` reports
 
-# Anonymous Exa. Never bills, rate-limited, needs no key. A `backend:flavour`
+# Anonymous Exa. Never bills, rate-limited, needs no key. A `backend:flavor`
 # name is quoted: `:` ends a bare TOML key, so `[providers.exa:free]` never
 # parses (`[providers.exa.free]` is a nested table, which is not the same thing).
 [providers."exa:free"]
@@ -144,7 +143,7 @@ health_cooldown_seconds = 120.0  # how long a gated fallback stays out
 [logging]
 level = "INFO"           # TRACE|DEBUG|INFO|SUCCESS|WARNING|ERROR|CRITICAL
 format = "text"          # "json" for a cluster; see container.md
-# library_level and access_log are unhonoured; non-default values are rejected at load.
+# library_level and access_log are unhonored; non-default values are rejected at load.
 log_queries = false      # opt in to full query text and fetched URLs
 log_content = false      # opt in to what the provider returned; verbose
 
@@ -159,7 +158,7 @@ enabled = true           # serve GET /dashboard/data + /dashboard/metrics under 
 # model call over what it retrieved. Off by default, because enabling it sends
 # the caller's question and the fetched page text to the endpoint below -- a
 # third party that does not exist in the two-tool path. Contract and rationale:
-# configuration.md, "Caps, agent mode, and what is not honoured".
+# configuration.md, "Caps, agent mode, and what is not honored".
 enabled = false
 # base_url = "https://api.deepseek.com/v1"  # OpenAI-compatible; `/chat/completions` is appended
 # model = "deepseek-v4.1-flash"             # the one model; also needs SEEKWRIGHT_AGENT_API_KEY

@@ -1,133 +1,63 @@
 # Container contract
 
-One `Containerfile`, one image, one binary. The container runs as UID/GID `10001`,
-reads `SEEKWRIGHT_CONFIG`, and defines a busybox `HEALTHCHECK` on `/healthz`.
+The published container image (`ghcr.io/scalefold/seekwright:latest` or
+`:<version>`) packages a single static `seekwright` binary with CA certificates.
+It runs unprivileged as UID/GID `10001`, reads config from
+`SEEKWRIGHT_CONFIG`, works with a read-only root filesystem, and defines a
+built-in `HEALTHCHECK` on `/healthz`.
 
-## Building it
+## Runtime contract
 
-```bash
-VERSION="$(sed -n 's/^(version \(.*\))/\1/p' dune-project)"
-DOCKER_BUILDKIT=1 docker build \
-  -f Containerfile \
-  --build-arg SEEKWRIGHT_VERSION="$VERSION" \
-  --build-arg SEEKWRIGHT_REVISION="$(git rev-parse HEAD)" \
-  -t seekwright-ocaml:dev .
-```
-
-BuildKit selects **`Containerfile.dockerignore`** automatically, because it
-looks for `<dockerfile>.dockerignore` before `.dockerignore`. That matters here
-more than usual: the context this build needs is `lib/`, `bin/`, the two `.opam`
-manifests with their locks, and the dune files; everything else stays out of it.
-The suites (`test/`, `live/`), the repo instruments (`tools/`) and every
-prose tree are excluded, so nothing test-only can reach a published image.
-The build context is ~18 kB, containing only `lib/`, `bin/`, the dune files, and
-the two `.opam` manifests with their locks.
-
-podman needs the flag spelled out: its default ignore file is `.containerignore`,
-which this repository does not carry, so nothing else would keep the test trees
-out of the context:
-
-```bash
-podman build --format docker -f Containerfile \
-  --ignorefile Containerfile.dockerignore \
-  --build-arg SEEKWRIGHT_VERSION="$VERSION" -t seekwright-ocaml:dev .
-```
-
-`--format docker` is not cosmetic: podman's default OCI format ignores the
-`HEALTHCHECK` instruction, so the image would carry no probe.
-
-## What the build does, and why each part is there
-
-**Base: `alpine:3.22` (both stages).** The scan gate fails on `CRITICAL` and
-`HIGH` findings with `--ignore-unfixed=false`; Debian `trixie-slim` carried
-unfixed `HIGH` CVEs (`util-linux`, `zlib`, `perl`), whereas `alpine:3.22` scanned
-clean at that severity. Both stages use Alpine because the executable is
-musl-linked, so a glibc builder would produce a binary this runtime cannot
-`exec`.
-
-**Dependencies come from the committed lock files.** `seekwright.opam.locked` and
-`mcp-caps.opam.locked` are installed with `opam install --deps-only --locked`,
-against the opam-repository snapshot they were resolved against
-(`SEEKWRIGHT_OPAM_REPOSITORY`, pinned to a commit in the URL). One row is
-rewritten, and the rewrite is guarded:
-
-- The lock files were exported from a host switch using the distribution
-  compiler, so they pin `ocaml-system 5.3.0`. A container builds its own musl
-  compiler, which opam names `ocaml-base-compiler`.
-- The build therefore rewrites that one row, refuses if the row is not there to
-  rewrite, and then rewrites it *back* and `cmp`s against the committed file. If a
-  future lock drifts, or the `sed` stops matching, the build fails instead of
-  quietly resolving 100 packages freely.
-- `--no-depexts` skips opam's system-package name matching: the `apk` line installs
-  the C libraries the `conf-*` packages probe, and those packages then check for
-  themselves, which is the stronger test.
-
-**The apk line is the toolchain the manifests need**: `gmp-dev` and `gmp-static`
-(zarith, linked statically via `dune build --profile=static`), `pkgconfig`,
-`liburing-dev` and `linux-headers` — `uring`'s vendored liburing headers include
-`linux/swab.h`, which musl does not ship, so that one missing package fails the
-dependency build. None of it reaches the runtime layer.
-
-**Version labels are checked, not trusted.** `dune-project`'s `(version …)` is
-the one version owner: `lib/version.ml` is generated from it, and
-`dune build version.txt` renders it for a step that cannot read a dune file.
-`SEEKWRIGHT_VERSION` must equal that line; the runtime stage compares them and
-fails if the `--build-arg` disagrees with the tree it is reading. Never spell
-the number anywhere else; a bump lands on `dune-project` plus the regenerated
-`.opam` files, which are committed and never hand-edited.
-`Version.mcp_server` (`0.1.0`) is deliberately never the label: that is the MCP
-`serverInfo` identity, not the release.
-
-## What the image contains
-
-| Layer content | Value |
+| Property | Value |
 | --- | --- |
-| Runtime packages | `ca-certificates` (the trust store `ca-certs` reads) and nothing else: the binary is statically linked against musl and `libgmp.a`, so neither `gmp` nor `liburing` is needed at runtime |
-| Binaries | `/usr/local/bin/seekwright` only. No `seekwright-live`, no sources, no tests, no compiler, no opam, no dune |
-| Binary linking | Stripped static musl ELF (`dune build --profile=static`); `readelf -d` reports no `NEEDED` shared libraries |
-| Image size | Minimal Alpine base + `ca-certificates` + stripped static musl binary (inspect with `docker image inspect -f '{{.Size}}' <image>`) |
-| User | `seekwright`, uid and gid **10001**, group made explicitly: busybox `adduser -S` alone puts a system user in `nogroup` |
-| Working directory | `/var/lib/seekwright`, `0755`, owned `10001:10001` — the mount point for opt-in writers |
-| Environment | `SEEKWRIGHT_CONFIG=/etc/seekwright/config.toml`; `/etc/seekwright` itself is **not** in the image |
-| `ENTRYPOINT` | `["seekwright"]` — arguments go straight to the server |
-| `HEALTHCHECK` | busybox `wget -q -O /dev/null http://127.0.0.1:8000/healthz` |
+| Runtime contents | Minimal base image, `ca-certificates`, and `/usr/local/bin/seekwright` (statically linked, no compiler or package manager at runtime) |
+| User and group | `seekwright` (UID `10001`, GID `10001`) |
+| Working directory | `/var/lib/seekwright` (`0755`, owned `10001:10001`), the mount point for optional disk writers |
+| Default config path | `SEEKWRIGHT_CONFIG=/etc/seekwright/config.toml` (`/etc/seekwright` is not baked into the image) |
+| `ENTRYPOINT` | `["seekwright"]` (arguments pass directly to the server) |
+| `HEALTHCHECK` | `wget -q -O /dev/null http://127.0.0.1:8000/healthz` |
+| Root filesystem | Read-only compatible (`--read-only --tmpfs /tmp`) when no disk writers are enabled |
 
-The config file is not baked in: it names providers and never holds a key, so
-bind-mount it. Keys come from the environment only, so a container that gets keys
-from a secret store needs no volume at all.
+No config file is baked into the image. Bind-mount your TOML config at
+`/etc/seekwright/config.toml` and pass provider keys through environment
+variables. A container that receives keys from a secret manager needs no
+mounted volumes at all.
 
-## Running it
+## Running the container
 
 ```bash
-# loopback HTTP on the host, keyless providers only — no secrets, no keys
-docker run --rm -p 127.0.0.1:8000:8000 seekwright-ocaml:dev --http --host 0.0.0.0
+# Loopback HTTP on the host with keyless defaults (no config file, no provider keys)
+docker run --rm -p 127.0.0.1:8000:8000 \
+  ghcr.io/scalefold/seekwright:latest --http --host 0.0.0.0
 
-# a keyed provider, a journal, and one shared bearer token
+# Keyed provider, persistent usage journal, and a pinned bearer token
 docker run --rm -p 127.0.0.1:8000:8000 \
   -e SEEKWRIGHT_EXA_API_KEY \
   -e SEEKWRIGHT_API_KEY \
   -v "$PWD/config:/etc/seekwright:ro" \
   -v seekwright-journal:/var/lib/seekwright \
-  seekwright-ocaml:dev --http --host 0.0.0.0
+  ghcr.io/scalefold/seekwright:latest --http --host 0.0.0.0
 ```
 
-**`--host 0.0.0.0` is what makes the published port reachable.** The default bind
-is loopback, and inside a container that is the container's own loopback: without
-the flag the server starts, the image's `HEALTHCHECK` goes `healthy` (the probe
-runs in the container's network namespace, where it is reachable), and every
-request from the host through `-p` is refused. `--http` enforces bearer-token
-authentication by default: set `SEEKWRIGHT_API_KEY` to pin the token across
-restarts, otherwise an ephemeral key is generated and printed once to stderr. Pass
-`--no-auth` only behind a trusted proxy or mesh (which logs `http.auth_disabled`).
-`--allowed-host` adds names to the Host allowlist when you publish the port under
-another name; a `421 Invalid Host header` means a name is missing there, not that
-the check should go away. Because `mcp-kit`'s adapter owns `Origin` but not
-`Host`, the allowlist is re-applied per request on a keep-alive `/mcp`
-connection. `/healthz` is deliberately outside that allowlist and
-the bearer-token check so a kubelet probe with the pod IP in `Host` and no token
-works, and it stays secret-free for that reason.
+`--host 0.0.0.0` is required to reach the published port from the host. The
+default bind address is loopback inside the container's own network namespace:
+without `--host 0.0.0.0`, the container's internal `HEALTHCHECK` turns healthy
+while every request forwarded through `-p` fails.
 
-With no config file the image starts on the keyless three and says so on stderr:
+HTTP mode enforces bearer-token authentication by default. Set
+`SEEKWRIGHT_API_KEY` to pin a token across restarts; leave it unset to generate
+an ephemeral token printed once to stderr. Pass `--no-auth` only behind a
+trusted proxy or service mesh (this logs `http.auth_disabled`).
+
+Pass `--allowed-host` for any hostname and port clients or proxies send in the
+`Host` header. A `421 Invalid Host header` response means the requested host is
+missing from that allowlist. The allowlist is checked on every request,
+including keep-alive `/mcp` connections. `GET /healthz` is exempt from both the
+`Host` allowlist and bearer-token authentication so Kubernetes probes using the
+pod IP work without a token, and it stays secret-free.
+
+With no config file, the container starts on the three keyless providers and
+logs its startup summary to stderr:
 
 ```
 INFO startup providers="exa:free,parallel:free,freeserp" unsupported=null \
@@ -135,9 +65,14 @@ INFO startup providers="exa:free,parallel:free,freeserp" unsupported=null \
   fetch_extractor="stdlib" fetch_primary="http" agent=null
 ```
 
-`GET /healthz` then answers `{"status":"ok","providers":["exa:free","parallel:free",
-"freeserp"],"default_provider":null,"uptime_s":4}`, and a REST call that names a
-provider this build did not compile is a 400 that lists what it did:
+`GET /healthz` then returns:
+
+```json
+{"status":"ok","providers":["exa:free","parallel:free","freeserp"],"default_provider":null,"uptime_s":4}
+```
+
+A REST call naming an unconfigured or unknown provider returns HTTP 400 listing
+the enabled providers:
 
 ```bash
 curl -s -X POST http://127.0.0.1:8000/api/v1/search \
@@ -148,15 +83,22 @@ curl -s -X POST http://127.0.0.1:8000/api/v1/search \
 #  Available: exa:free, parallel:free, freeserp. Retry with one of those."}
 ```
 
-(Pass the `SEEKWRIGHT_API_KEY` you configured, or the ephemeral bearer token printed to stderr on startup; omitting the `Authorization` header returns `401 Unauthorized` unless `--no-auth` is set.)
+Pass either your configured `SEEKWRIGHT_API_KEY` or the ephemeral bearer token
+printed to stderr at startup. Omitting the `Authorization` header returns
+`401 Unauthorized` unless `--no-auth` is set.
 
-Stdio works the same way: `docker run -i --rm seekwright-ocaml:dev` speaks MCP on
-stdin/stdout with the keyless defaults, and EOF closes it. Logs go to stderr
-only; stdout stays the JSON-RPC channel.
+Stdio mode works without `--http`:
 
-`SIGTERM` drains: `docker stop` on a running server logs `INFO http.stopping
-grace_seconds=10.0` and the container exits **0**, so a rollout waits for in-flight
-calls rather than cutting them.
+```bash
+docker run -i --rm ghcr.io/scalefold/seekwright:latest
+```
+
+The container speaks MCP over stdin/stdout using keyless defaults and exits
+cleanly on EOF. Logs always go to stderr so stdout stays reserved for JSON-RPC.
+
+In HTTP mode, `SIGTERM` triggers a graceful drain: `docker stop` logs
+`INFO http.stopping grace_seconds=10.0` and exits **0**, allowing in-flight
+requests to finish before shutdown.
 
 ### Mounts, and what happens when one is not writable
 
@@ -177,97 +119,56 @@ history_path = "/var/lib/seekwright/usage.jsonl"
 cache_dir = "/var/lib/seekwright/cache"
 ```
 
+Rehearse your config and mounts with `--check`:
+
 ```bash
-docker run --rm -v "$PWD/config:/etc/seekwright:ro" \
-  -v seekwright-state:/var/lib/seekwright seekwright-ocaml:dev --check
+docker run --rm \
+  -v "$PWD/config:/etc/seekwright:ro" \
+  -v seekwright-state:/var/lib/seekwright \
+  ghcr.io/scalefold/seekwright:latest --check
 ```
 
-`--check` reads the mounted file through `SEEKWRIGHT_CONFIG`, reports the names it
-built and the cache it opened, and dials nothing that bills. It is the rehearsal
-for the mount: the cache directory is created (`0700`) by the process, and the
-journal file is opened at startup — `Usage.create` opens it precisely so an
-unwritable bind mount fails at boot rather than on the first append. So with
-`history_path` set and no writable mount:
+`--check` reads the mounted file through `SEEKWRIGHT_CONFIG`, prints the
+enabled and built providers and cache status, and sends no billable requests.
+The process creates the cache directory (`0700`) and opens the usage journal at
+startup so an unwritable bind mount fails immediately at boot instead of on the
+first request. With `history_path` set on a read-only or unwritable mount:
 
 ```
 seekwright: not writable: /var/lib/seekwright/usage.jsonl (io)     # exit 1
 ```
 
-and `--check` says the same about the cache in its report
-(`cache … UNAVAILABLE: the writable root … could not be created as a directory`)
-and also exits 1. A mounted directory has to be writable by **10001:10001**; a
-named volume gets that from the image's own `install -d`.
+An unwritable `cache_dir` causes `--check` to report
+`cache ... UNAVAILABLE: the writable root ... could not be created as a directory`
+and exit 1. Any mounted state directory must be writable by UID/GID
+`10001:10001`; Docker named volumes inherit that ownership from
+`/var/lib/seekwright` in the image.
 
-Without either key the process writes nothing, so the root filesystem can be
-read-only:
+Without disk-writing keys enabled, `seekwright` writes nothing to disk and runs
+cleanly with a read-only root filesystem:
 
 ```bash
 docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8000:8000 \
-  seekwright-ocaml:dev --http --host 0.0.0.0
+  ghcr.io/scalefold/seekwright:latest --http --host 0.0.0.0
 ```
 
-Add a writable mount only where you configured a path to write.
-
-## Scanning it
-
-The CI scan gate (`.github/workflows/image.yml`) enforces:
-
-```bash
-trivy image --severity CRITICAL,HIGH --ignore-unfixed=false seekwright-ocaml:dev
-```
-
-Because `--ignore-unfixed` stays off, any unfixed `CRITICAL` or `HIGH` finding
-fails the build rather than being suppressed; the fix is a base-pin bump (or
-dependency refresh) in the same change.
-
-Two limits of that scan are worth noting:
-
-- It covers the **Alpine runtime layer** — the Alpine base, `musl`, `apk-tools`,
-  OpenSSL's `libcrypto3`/`libssl3`, `zlib`, `ca-certificates`, and the busybox
-  utilities — which is where OS-level CVEs live.
-- It does **not** cover the OCaml dependency graph. Trivy has no parser for opam
-  or `*.opam.locked` files. Reproducibility for the OCaml dependency set relies
-  instead on the committed lock files and the pinned `SEEKWRIGHT_OPAM_REPOSITORY`
-  snapshot, so dependency upgrades land as a lock refresh in a single commit.
-
-When the base image or repository picks up a finding, bump `FROM alpine:3.22`
-(or a newer branch once it scans clean), re-verify `ldd`, and re-scan in the
-same pull request. The image job passes a per-run `SEEKWRIGHT_APK_REFRESH`
-build arg so BuildKit's cache cannot reuse an `apk upgrade` layer older than a
-repository patch.
-
-## What the image job asserts
-
-`.github/workflows/image.yml` builds the image, scans it, and then runs the
-container as shipped — the point being that a green `dune runtest` says nothing
-about a static musl binary inside the minimal Alpine layer. Each step is a
-contract about the running image:
-
-| Assertion | Why it is there |
-| --- | --- |
-| `id -u` and `id -g` are 10001 | `USER` and the explicit group took effect |
-| `--help` prints `seekwright: unknown flag --help` and exits 2 | the usage stance survives packaging; there is no help screen to drift |
-| stdio `initialize` then `tools/list` names `search`, `fetch` and `answer` | the three tools are registered in the shipped binary, with the 18-name provider enum in their schemas |
-| `GET /healthz` answers 200 with `status`, `providers` and `uptime_s` | the HTTP path and its health route work in the runtime layer |
-| `POST /api/v1/search` with an unknown provider answers 400 naming it | the REST projection is wired and its refusal lists this build's names |
-| `docker stop` exits 0 after `INFO http.stopping` | SIGTERM drains rather than cutting |
-| `--read-only --tmpfs /tmp` serves `/healthz` | the no-writes default holds in a hardened container |
-| a mounted `/etc/seekwright` config plus a `/var/lib/seekwright` volume passes `--check`, then the journal file and cache directory exist | verifies mounted config and volume initialization end-to-end |
-| `ldd` reports no shared library dependencies, and no `ocaml`/`opam`/`dune`/`gcc`/`as`, no `/src`, `/opam`, `/app` | the runtime layer is the static binary plus the trust store |
-
-CI runs this sequence on every image build.
+Add a writable mount only for paths you explicitly configure.
 
 ## Upgrades and rollback
 
-The image carries OCI labels `org.opencontainers.image.version` (guaranteed to
-equal `dune-project`'s version) and `org.opencontainers.image.revision` (the
-commit passed at build time). Rollback is "run the previous tag": nothing migrates,
-there is no state to roll forward — the journal is append-only JSONL and the
-cache is disposable, so an older binary can read both. A `--check` against the
-candidate config before the swap is the whole rehearsal: it exits non-zero on
-anything this build cannot honour, including a provider whose key is missing and
-a cache root it cannot create. A deployment whose only enabled names are
-MCP-only free providers still exits **0**: those names are carried but have no
-connectivity probe, and an unprobed name is not a failed check. Exit 1 means the
-config names something this binary cannot honour or a probe failed — see
-[`configuration.md`](configuration.md#flags-combination-guards-exit-codes).
+Each published image carries OCI labels `org.opencontainers.image.version` (the
+release version) and `org.opencontainers.image.revision` (the Git commit built
+into the image).
+
+Rolling back means running the previous image tag. There are no schema
+migrations or state upgrades: the usage journal is append-only JSONL and the
+page cache is disposable, so an older version reads both cleanly.
+
+Before switching tags, run `--check` against your config with the candidate
+image. It exits non-zero on any setting the binary cannot honor, including a
+missing API key for an enabled provider, an unwritable cache root, or a failed
+provider probe. A deployment enabling only keyless MCP providers (`exa:free`
+and `parallel:free`) still exits **0** because those providers have no HTTP
+readiness probe. See
+[`configuration.md`](configuration.md#flags-combination-guards-exit-codes) for
+the full exit-code contract.

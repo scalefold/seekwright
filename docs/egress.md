@@ -1,119 +1,106 @@
 # Outbound egress
 
-What this process dials, and which symbol defines each host. Every endpoint here
-is a value in `lib/providers/`, `lib/fetch/fallback*.ml`, or
-`lib/factory/registry.ml`, and the same rows drive `--check --live` probes and
-`seekwright-live --list`. Update this page in the same commit whenever an
-endpoint changes.
-
-The generated lists under `deploy/compose/generated/` are not edited by hand:
-`tools/egress_lists.ml` renders `search-allow.txt` from `Registry.rows` and
-`fetch-allow.txt`/`fetch-deny.txt` from `Config.known_fetch_fallbacks` plus the
-operator files in `deploy/compose/egress/`. The `dune runtest` rules in
-`tools/dune` diff each committed file against a fresh render, so an out-of-sync
-endpoint fails the suite; refresh them with `dune runtest tools --auto-promote`.
-This page is the human-readable inventory; the generated files feed the host
-firewall or nftables ruleset.
+Every external host `seekwright` can contact is listed below, along with how
+outbound connections, firewalls, and TLS certificates are handled.
 
 ## Search providers
 
-| Name | Host it dials | Where the host comes from |
+| Name | Endpoint | Configuration / Override |
 | --- | --- | --- |
-| `algolia` | `https://<app_id>-dsn.algolia.net/1/indexes/<index>/query` | derived from `[providers.algolia] app_id` and `index` by `Algolia.endpoint_of_deployment` |
-| `anysearch` | `https://api.anysearch.com/v1/search` | `Anysearch.endpoint` |
-| `deepseek` | `https://api.deepseek.com/v1/tools/search` | registry row |
-| `exa` | `https://mcp.exa.ai/mcp` | `Exa.default_uri`, overridable by `[providers.exa] url` |
-| `exa:free` | `https://mcp.exa.ai/mcp` | same, overridable by `[providers."exa:free"] url` |
-| `freeserp` | `https://freeserp.ai/api.php` | `Freeserp.endpoint` |
-| `linkup` | `https://api.linkup.so/v1/search` | `Linkup.endpoint` |
-| `parallel` | `https://api.parallel.ai/v1/search` | `Parallel.endpoint` |
-| `parallel:free` | `https://search.parallel.ai/mcp` | `Parallel.mcp_uri`, overridable by `[providers."parallel:free"] url` |
-| `querit` | `https://api.querit.ai/v1/search` | registry row |
-| `scrappa` | `https://scrappa.co/api/search-light` | `Scrappa.endpoint` |
-| `search1api` | `https://api.search1api.com/search` | registry row |
-| `searxng` | your own instance | required: `[providers.searxng] url` |
-| `serpapi` | `https://serpapi.com/search` | registry row |
-| `serper` | `https://google.serper.dev/search` | `Serper.endpoint` |
-| `synthetic` | `https://api.synthetic.new/v2/search` | `Synthetic.endpoint` |
-| `tavily` | `https://api.tavily.com/search` | `Tavily.endpoint` |
-| `tinyfish` | `https://api.search.tinyfish.ai` | `Tinyfish.endpoint` |
+| `algolia` | `https://<app_id>-dsn.algolia.net/1/indexes/<index>/query` | Derived from `[providers.algolia] app_id` and `index` |
+| `anysearch` | `https://api.anysearch.com/v1/search` | Fixed endpoint |
+| `deepseek` | `https://api.deepseek.com/v1/tools/search` | Fixed endpoint |
+| `exa` | `https://mcp.exa.ai/mcp` | Overridable via `[providers.exa] url` |
+| `exa:free` | `https://mcp.exa.ai/mcp` | Overridable via `[providers."exa:free"] url` |
+| `freeserp` | `https://freeserp.ai/api.php` | Fixed endpoint |
+| `linkup` | `https://api.linkup.so/v1/search` | Fixed endpoint |
+| `parallel` | `https://api.parallel.ai/v1/search` | Fixed endpoint |
+| `parallel:free` | `https://search.parallel.ai/mcp` | Overridable via `[providers."parallel:free"] url` |
+| `querit` | `https://api.querit.ai/v1/search` | Fixed endpoint |
+| `scrappa` | `https://scrappa.co/api/search-light` | Fixed endpoint |
+| `search1api` | `https://api.search1api.com/search` | Fixed endpoint |
+| `searxng` | Your own instance | Required: `[providers.searxng] url` |
+| `serpapi` | `https://serpapi.com/search` | Fixed endpoint |
+| `serper` | `https://google.serper.dev/search` | Fixed endpoint |
+| `synthetic` | `https://api.synthetic.new/v2/search` | Fixed endpoint |
+| `tavily` | `https://api.tavily.com/search` | Fixed endpoint |
+| `tinyfish` | `https://api.search.tinyfish.ai` | Fixed endpoint |
 
-Only the names in your `[providers]` table are ever dialed, and
-`permitted_providers` narrows that further. A name you enable but do not permit
-is built and never dispatched.
+Only providers enabled in `[providers]` are dialed, and `permitted_providers`
+restricts dispatch further. A provider that is enabled but excluded from
+`permitted_providers` is never dispatched.
 
 ## Fetch
 
-`fetch` reads **whatever URL a caller passes**, so the outbound set for the
-primary route is the public web, not a fixed list. The guard is not a host
-allowlist: `Policy_net` resolves the name and refuses link-local, loopback,
-private, multicast, broadcast, and every other RFC 6890 special-use address
-before a socket opens (`Policy_net.special_use` is the table; `[fetch]
-allow_private_addresses` is the only way to widen it, and it is off). Redirects
-are re-vetted, bounded by `[fetch] max_redirects`.
+`fetch` requests **whatever URL a caller passes**, so the primary route targets
+the public web rather than a fixed host list. In-process SSRF protection
+resolves the hostname and refuses link-local, loopback, private, multicast,
+broadcast, and all other RFC 6890 special-use IP ranges before opening a socket.
+`[fetch] allow_private_addresses` is the only setting that relaxes this check,
+and it defaults to `false`. Redirects are re-validated at every hop up to
+`[fetch] max_redirects`.
 
-The fallback rungs do dial fixed hosts:
+Fetch fallback providers dial fixed hosts:
 
 | Fallback (in `[fetch] fallback`) | Host | Needs |
 | --- | --- | --- |
-| `crawl4ai` | your own instance | `[fetch] crawl4ai_url`, optional `SEEKWRIGHT_CRAWL4AI_API_KEY` |
-| `jina` | `https://r.jina.ai/` | nothing (keyless) |
+| `crawl4ai` | Your own instance | `[fetch] crawl4ai_url`, optional `SEEKWRIGHT_CRAWL4AI_API_KEY` |
+| `jina` | `https://r.jina.ai/` | Nothing (keyless) |
 | `scrappa` | `https://scrappa.co/api/web-scraper` | `SEEKWRIGHT_SCRAPPA_API_KEY` |
 | `tavily` | `https://api.tavily.com/extract` | `SEEKWRIGHT_TAVILY_API_KEY` |
 | `linkup` | `https://api.linkup.so/v1/fetch` | `SEEKWRIGHT_LINKUP_API_KEY` |
 
-`scrappa`, `tavily` and `linkup` bill, and at most one billable name may appear
-in the ladder, last.
+`scrappa`, `tavily`, and `linkup` bill per request. At most one billable entry
+may appear in `[fetch] fallback`, and it must appear last.
 
 ## Agent mode
 
-One HTTPS call to `[agent] base_url` — an OpenAI-compatible chat endpoint you
-configure, on any host. Nothing else in agent mode reaches the network: the
-retrieval plan runs through the same provider and fetch paths above.
+When `[agent] enabled = true`, `answer` makes one HTTPS request to
+`[agent] base_url` (an OpenAI-compatible chat endpoint you configure). All
+search and page retrieval steps run through the search provider and fetch routes
+listed above.
 
 ## Client verbs
 
-When run as client verbs, `search`, `fetch`, and `answer` dial the origin named
-by `--server` (default `http://127.0.0.1:8000`) — your own deployment. The dial
-goes through an endpoint-scoped grant built from that URL
-(`Policy_net.endpoint_of_uri`, then `Factory.grant_of_endpoint`), the one place
-seekwright pins a destination by name instead of by address class: loopback is
-dialable there while still refused for `fetch`. The dial carries no key and reads
-no config, and an `https://` origin verifies against the same trust anchors as
-the rows above.
+When invoked as CLI client verbs, `search`, `fetch`, and `answer` connect only
+to the `--server` origin (default `http://127.0.0.1:8000`). Loopback addresses
+are allowed for `--server` while the server's `fetch` tool continues to block
+loopback target URLs. Client verbs read no config file, need no provider API
+keys, and verify `https://` server origins against the same TLS trust anchors
+used for outbound calls.
 
-## No proxy, and what to do about that
+## Direct egress and firewalls
 
-This process has **no outbound proxy support**: it reads no `HTTPS_PROXY`,
-`HTTP_PROXY` or `NO_PROXY`, and it connects to the address its own lookup
-vetted — `Policy_net` keeps every answer, refuses the ones the policy does not
-allow, and hands the vetted address to the connection. The bundle in
-`deploy/compose/` therefore ships direct egress: two services on ordinary bridge
-networks, with nothing between them and the internet.
+`seekwright` has **no built-in HTTP proxy support**. It ignores `HTTPS_PROXY`,
+`HTTP_PROXY`, and `NO_PROXY`, resolves DNS itself, validates the resolved IP
+address against its SSRF policy, and connects directly to that validated
+address. The `deploy/compose/` bundle ships direct egress on standard Docker
+bridge networks with no proxy container in between.
 
-That places two policies on the host firewall or nftables ruleset: the sink deny
-list (callback services, upload sinks, tunnel listeners, and `metadata.*` names)
-and the lenient-versus-strict `fetch` choice. Feed the ruleset
-`deploy/compose/generated/fetch-deny.txt` for the denials, and either
-`search-allow.txt`/`fetch-allow.txt` for a strict allowlist or the deny file
-alone for the lenient shape.
+Enforce host-level egress policies in your firewall or nftables ruleset using
+the pre-generated host lists under `deploy/compose/generated/`:
 
-On a network that requires a proxy, run it at the network layer (a transparent
-Squid or an nftables redirect) rather than in-process, and allow the hosts
-above. Reference ACLs live in `deploy/compose/squid/` (`search-allow.conf` for
-the search role, `fetch-lenient.conf` and `fetch-strict.conf` for the fetch
-role), each reading the generated lists; they are not active in the default
-Compose bundle.
+- `fetch-deny.txt`: sink deny list (callback services, upload sinks, tunnel
+  listeners, and `metadata.*` hosts).
+- `search-allow.txt` and `fetch-allow.txt`: strict allowlists for the search
+  and fetch roles. Combine `fetch-deny.txt` with `search-allow.txt` and
+  `fetch-allow.txt` for a strict allowlist, or use `fetch-deny.txt` alone for a
+  lenient fetch policy.
+
+If your network requires an outbound proxy, run it transparently at the network
+layer (such as a transparent Squid proxy or nftables redirect) and allow the
+hosts above. Reference Squid ACLs live in `deploy/compose/squid/`
+(`search-allow.conf`, `fetch-lenient.conf`, and `fetch-strict.conf`) and read
+the generated lists; they are not active in the default Compose bundle.
 
 ## Trust store
 
-TLS is `tls-eio` with `x509`, and the trust anchors are whatever `ca-certs`
-finds: the operating-system store, or `SSL_CERT_FILE` when you set it. The store
-is read once, when the network grant is built, so a missing store is a startup
-failure with a message that names both places — not a handshake error, and never
-silently bypassed. There is no accept-any path and no per-call pin.
+Outbound HTTPS verifies certificates against the operating-system CA trust
+store, or the CA bundle specified by `SSL_CERT_FILE`. The trust store is loaded
+once at startup so a missing CA bundle fails startup immediately with an error
+naming both locations instead of failing mid-request or silently bypassing
+verification. There is no option to skip TLS verification.
 
-In the container image, `ca-certificates` is installed in the runtime layer for
-this reason. To add a private CA, mount it and point `SSL_CERT_FILE` at it, or
-rebuild the image with your CA installed and run `update-ca-certificates` during
-the build.
+The container image includes `ca-certificates` for this reason. To trust a
+private CA, bind-mount the CA bundle and point `SSL_CERT_FILE` at it, or build
+a derived image with your CA installed via `update-ca-certificates`.

@@ -80,8 +80,8 @@ curl -s http://127.0.0.1:8000/healthz
 
 Config path: `$SEEKWRIGHT_CONFIG` or `~/.config/seekwright/config.toml`.
 API keys come only from `SEEKWRIGHT_<BACKEND>_API_KEY` environment variables
-(for example `SEEKWRIGHT_EXA_API_KEY`, `SEEKWRIGHT_SERPER_API_KEY`) — never in
-TOML.
+(for example `SEEKWRIGHT_EXA_API_KEY` or `SEEKWRIGHT_SERPER_API_KEY`), never
+from TOML.
 
 ```toml
 default_provider = "exa:free"
@@ -110,32 +110,41 @@ Full config reference, provider list, and exit codes: [`docs/configuration.md`](
   [`skills/seekwright/`](skills/seekwright/SKILL.md) ships a zero-dependency
   Python CLI (`skills/seekwright/scripts/seekwright.py`), and
   [`skills/seekwright-deploy/`](skills/seekwright-deploy/SKILL.md) guides setup.
+  Agents can also read the plain-text index at
+  [`https://seekwright.dev/llms.txt`](https://seekwright.dev/llms.txt).
 
 ## What it will not do
 
-- **No accounts or per-caller quotas** — one optional shared bearer token guards HTTP.
-- **No search cache or query corpus** — every search reaches a provider; `fetch` cache/capture is opt-in and local.
-- **No silent billable escalation or guessed routing** — callers pick a provider or inherit an explicit default.
-- **No PDF text** — `fetch` returns an error on PDFs.
-- **No in-process outbound proxy** — egress is enforced at the network boundary ([`docs/egress.md`](docs/egress.md)).
+- **No accounts or per-caller quotas:** one optional shared bearer token guards HTTP.
+- **No search cache or query corpus:** every search reaches a provider; `fetch` cache/capture is opt-in and local.
+- **No silent billable escalation or guessed routing:** callers pick a provider or inherit an explicit default.
+- **No PDF text:** `fetch` returns an error on PDFs.
+- **No in-process outbound proxy:** egress is enforced at the network boundary ([`docs/egress.md`](docs/egress.md)).
 
 By default the process writes nothing to disk; see [`docs/privacy.md`](docs/privacy.md).
 
 ## Docs
 
+### User & Operator Docs
+
+Published at [`https://seekwright.dev/docs/`](https://seekwright.dev/docs/):
+
 | Page | Covers |
 | --- | --- |
 | [`docs/deploying.md`](docs/deploying.md) | Stdio, single-container HTTP (proxy/gateway), and hardened two-role Compose |
 | [`docs/configuration.md`](docs/configuration.md) | Config sections, env vars, flags, and exit codes |
-| [`docs/distribution.md`](docs/distribution.md) | Pre-built binaries, container image, and release process |
-| [`docs/dev/release-qa.md`](docs/dev/release-qa.md) | Clean-environment checklist for verifying a published release |
-| [`docs/container.md`](docs/container.md) | Building the image from source, mounts, secrets, read-only rootfs |
-| [`docs/egress.md`](docs/egress.md) | Outbound provider endpoints and network-layer egress policy |
+| [`docs/reference-config.md`](docs/reference-config.md) | Complete annotated `config.toml` reference and secrets checklist |
+| [`docs/container.md`](docs/container.md) | Container runtime contract, mounts, health checks, and upgrades |
+| [`docs/distribution.md`](docs/distribution.md) | Pre-built binaries, container image, checksums, and install channels |
+| [`docs/egress.md`](docs/egress.md) | Outbound provider endpoints, firewalls, and TLS trust store |
 | [`docs/privacy.md`](docs/privacy.md) | Disk writes, logs, metrics, and wiping |
 | [`docs/vision.md`](docs/vision.md) | Product scope, precedence, and non-goals |
-| [`docs/dev/testing.md`](docs/dev/testing.md) | Hermetic test suite, goldens, and property tests |
-| [`docs/dev/live-tests.md`](docs/dev/live-tests.md) | Running the live provider harness |
 
-Building from source and contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md).
-Frozen tool/config manifest: [`tools/surface.expected`](tools/surface.expected).
+### Contributing & Internals
+
+- Building from source, architecture, capability grants, testing gates, and
+  frozen surface manifests: [`CONTRIBUTING.md`](CONTRIBUTING.md),
+  [`docs/dev/`](docs/dev/), [`lib/caps/README.md`](lib/caps/README.md), and
+  [`tools/surface.expected`](tools/surface.expected).
+
 Licensed under Apache-2.0 ([`LICENSE`](LICENSE)).
