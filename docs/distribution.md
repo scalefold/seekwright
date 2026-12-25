@@ -30,19 +30,22 @@ repository.
 ## Cutting a release
 
 Releases are automated by `release-please`
-(`.github/workflows/release-please.yml`, `release-please-config.json`,
-`.release-please-manifest.json`) via the org-wide `scalefold-release` GitHub
-App. `dune-project` owns the package version, and every derived
-version pin (`*.opam`, `*.opam.template`, `*.opam.locked`,
-`deploy/compose/compose.yaml`, `deploy/compose/.env.example`,
+(`.woodpecker/release-please.yaml`, `release-please-config.json`,
+`.release-please-manifest.json`), with primary CI running on Woodpecker and
+Dagger (`.woodpecker/ci.yaml`, `.dagger/`) and GitHub receiving mirrored `main`
+commits and `v*` tags for public release artifacts. `dune-project` owns the
+package version, and every derived version pin (`*.opam`, `*.opam.template`,
+`*.opam.locked`, `deploy/compose/compose.yaml`, `deploy/compose/.env.example`,
 `docs/reference-config.md`) is kept in lockstep via `x-release-please` markers
-and verified by `test/test_metadata.ml` and `ci.yml`'s `version-parity` job.
+and verified by `test/test_metadata.ml` and `dagger call check-versions`
+(`.dagger/src/seekwright/checks.py`).
 
 1. Merge feature and fix PRs to `main` using Conventional Commit PR titles
    (`fix:` / `feat:` bump patch in `0.x`; `feat!:` / `BREAKING CHANGE:` bump
    minor in `0.x`; `chore:`, `docs:`, `ci:`, `refactor:`, `test:` do not
    trigger a release on their own). Never bump release versions in feature or
-   fix PRs — `.github/workflows/ci.yml`'s `version-guard` rejects them.
+   fix PRs: `version-guard` in `.woodpecker/ci.yaml` and
+   `.github/workflows/ci.yml` rejects them.
 2. `release-please` opens or updates a rolling `chore(main): release <version>`
    PR carrying the bumped version files and `CHANGELOG.md`. To force a specific
    version (such as a prerelease or `1.0.0`), merge a commit with a
@@ -50,14 +53,13 @@ and verified by `test/test_metadata.ml` and `ci.yml`'s `version-parity` job.
 3. Before merging the Release PR, if starter docs changed, verify them from an
    empty directory containing only `README.md` and `skills/seekwright/`: check
    keyless stdio (`tools/list`), authenticated `--http` (`/healthz` +
-   `seekwright.py`), and `deploy/compose` config validity. Optionally add the
-   `test-macos` label to run `.github/workflows/macos.yml` on `macos-latest`
-   before cutting the tag.
+   `seekwright.py`), and `deploy/compose` config validity. Optionally run
+   `.github/workflows/macos.yml` on `macos-latest` before cutting the tag.
 4. Merge the Release PR. Because `release-please-config.json` sets
-   `"draft": true` and `"force-tag-creation": true`, `scalefold-release`
-   creates a **draft** GitHub Release with the generated changelog and
-   immediately pushes tag `v<version>` at `main`'s head. The release stays
-   invisible to users while artifacts build.
+   `"draft": true` and `"force-tag-creation": true`, `release-please`
+   creates a **draft** release with the generated changelog and pushes tag
+   `v<version>` at `main`'s head. When `main` and `v<version>` mirror to
+   GitHub, no public GitHub Release is published until all artifacts pass.
 5. Pushing `v<version>` automatically triggers `.github/workflows/publish.yml`:
    - `prepare` verifies the tag matches `main` and `dune-project`.
    - `build-linux` (container build, Trivy scan, static binary extraction and
@@ -66,9 +68,9 @@ and verified by `test/test_metadata.ml` and `ci.yml`'s `version-parity` job.
      artifacts without pushing to GHCR or editing the release.
    - `release` runs only after both builds pass: it loads and pushes the
      scanned container image to `ghcr.io`, smokes the pulled image, computes
-     `SHA256SUMS` over both tarballs, uploads all three assets, prepends the
-     container image digest to the release notes, and flips the draft release
-     live (`--draft=false`) atomically.
+     `SHA256SUMS` over both tarballs, and creates the GitHub Release (or
+     updates an existing draft with `--draft=false`) atomically with all three
+     assets and the container image digest in the release notes.
 6. Before announcing the release, run the clean-environment checklist in
    [`release-qa.md`](release-qa.md).
 

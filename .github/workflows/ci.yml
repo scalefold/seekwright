@@ -13,8 +13,6 @@ name: CI (OCaml)
 # frozen-vocabulary case beside the provider registry and routing suites pins the six
 # value sets.
 on:
-  push:
-    branches: [main, ocaml-port]
   pull_request:
   workflow_dispatch:
 
@@ -30,11 +28,7 @@ env:
 
 jobs:
   version-guard:
-    if: >-
-      github.event_name == 'pull_request' &&
-      !startsWith(github.head_ref, 'release-please--') &&
-      !contains(github.event.pull_request.labels.*.name, 'autorelease: pending') &&
-      !contains(github.event.pull_request.labels.*.name, 'release')
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -59,54 +53,7 @@ jobs:
             exit 1
           fi
 
-  version-parity:
-    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-please--')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Verify release version lockstep across all manifests
-        run: |
-          python3 - <<'PY'
-          import json, pathlib, re, sys
-
-          manifest = json.loads(pathlib.Path(".release-please-manifest.json").read_text("utf-8"))
-          v = manifest["."]
-          errors = []
-
-          def check_exact(path, pattern, expected_count=1):
-              text = pathlib.Path(path).read_text("utf-8")
-              hits = re.findall(pattern, text, re.MULTILINE)
-              if len(hits) != expected_count:
-                  errors.append(f"{path}: expected {expected_count} match(es) for {pattern!r}, found {len(hits)}")
-
-          ev = re.escape(v)
-          check_exact("dune-project", rf"^\(version {ev}\)$")
-          for opam in (
-              "mcp-caps.opam",
-              "mcp-caps.opam.template",
-              "mcp-caps.opam.locked",
-              "seekwright.opam",
-              "seekwright.opam.template",
-              "seekwright.opam.locked",
-          ):
-              check_exact(opam, rf'^version: "{ev}"$')
-          check_exact("seekwright.opam.locked", rf'^  "mcp-caps" \{{= "{ev}"\}}$')
-          check_exact("deploy/compose/.env.example", rf"^SEEKWRIGHT_TAG={ev}$")
-          check_exact("deploy/compose/compose.yaml", rf"\$\{{SEEKWRIGHT_TAG:-{ev}\}}", expected_count=3)
-          check_exact("docs/reference-config.md", rf'^user_agent = "seekwright/{ev} ')
-
-          if errors:
-              print("Version parity failed:\n" + "\n".join(errors), file=sys.stderr)
-              sys.exit(1)
-          print(f"All release version files match {v}")
-          PY
-
-      - name: Verify static site build and version parity
-        run: python3 site/build.py --check
-
   gate:
-    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release-please--')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

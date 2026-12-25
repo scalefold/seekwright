@@ -1,0 +1,18 @@
+when:
+  - event: push
+    branch: main
+
+skip_clone: true
+
+steps:
+  - name: release-pleasejo
+    image: registry.hub.selfhosted/fleet/release-pleasejo:v1.1.0@sha256:f23d416551dc1b371daaf9151260c6bf42aafaa52af8ffa3650f4928372d4fd2
+    environment:
+      FORGEJO_HOST: https://forge.w.leoschwarz.com
+      FORGEJO_OWNER: ${CI_REPO_OWNER}
+      FORGEJO_REPO: ${CI_REPO_NAME}
+      FORGEJO_TOKEN:
+        from_secret: forgejo_release_token
+    commands:
+      - release-pleasejo release
+      - release-pleasejo release-pr

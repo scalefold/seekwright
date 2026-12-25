@@ -44,12 +44,30 @@ let () =
   Unix.symlink "notes" (path "inner-dir");
   Unix.symlink "nothing-here" (path "broken")
 
+(* Default container seccomp profiles block io_uring_setup; probe once so the
+   linux-backend cases skip there without hiding regressions on io_uring hosts. *)
+let io_uring_available =
+  let previous = Option.value ~default:"" (Sys.getenv_opt "EIO_BACKEND") in
+  Unix.putenv "EIO_BACKEND" "linux";
+  Fun.protect
+    ~finally:(fun () -> Unix.putenv "EIO_BACKEND" previous)
+    (fun () ->
+      try
+        Eio_main.run (fun _env -> ());
+        true
+      with Failure _ -> false)
+
+let require_backend = function
+  | Some "linux" when not io_uring_available -> Alcotest.skip ()
+  | _ -> ()
+
 (* Each case runs its own loop and its own switch, so a case cannot inherit
    another case's handle. [backend] picks the Eio loop runner, which is how the
    same table is asked of io_uring and of posix: [Eio_main.run] reads
    [$EIO_BACKEND], and [Some ""] is its "choose for me" case, which is how an
    unset variable is put back. *)
 let with_grant ?max_read_bytes ?max_entries ?backend f =
+  require_backend backend;
   let previous = Option.value ~default:"" (Sys.getenv_opt "EIO_BACKEND") in
   Unix.putenv "EIO_BACKEND" (Option.value ~default:previous backend);
   Fun.protect
@@ -243,6 +261,7 @@ let starting_with prefix names =
 (* [dir] is the absolute path an operator would write: the operator's path is not
    itself confined, it is what defines the confinement. *)
 let with_written_grant ?max_read_bytes ?max_write_bytes ?max_entries ?backend dir f =
+  require_backend backend;
   let previous = Option.value ~default:"" (Sys.getenv_opt "EIO_BACKEND") in
   Unix.putenv "EIO_BACKEND" (Option.value ~default:"" backend);
   Fun.protect

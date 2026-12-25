@@ -1,0 +1,62 @@
+when:
+  - event: pull_request
+  - event: push
+    branch: main
+
+steps:
+  - name: version-guard
+    depends_on: []
+    image: alpine/git:v2.49.1@sha256:c0280cf9572316299b08544065d3bf35db65043d5e3963982ec50647d2746e26
+    when:
+      - event: pull_request
+    commands:
+      - |
+        set -eu
+        case "${CI_COMMIT_SOURCE_BRANCH:-}" in
+          release-please--*)
+            echo "Skipping version-guard on release-please branch: ${CI_COMMIT_SOURCE_BRANCH}"
+            exit 0
+            ;;
+        esac
+        files="$${CI_PIPELINE_FILES:-}"
+        if [ -z "$$files" ]; then
+          echo "ERROR: CI_PIPELINE_FILES is empty; cannot verify release version files." >&2
+          exit 1
+        fi
+        if printf '%s\n' "$$files" | grep -qE '"\.release-please-manifest\.json"'; then
+          echo "ERROR: Feature/fix PRs must not modify .release-please-manifest.json (release-please owns releases)." >&2
+          printf '%s\n' "$$files" >&2
+          exit 1
+        fi
+        manifest_ver=$$(sed -n 's/^[[:space:]]*"\."[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' .release-please-manifest.json)
+        head_ver=$$(sed -n 's/^(version \(.*\))/\1/p' dune-project)
+        if [ -z "$$manifest_ver" ] || [ -z "$$head_ver" ]; then
+          echo "ERROR: Could not read release version from .release-please-manifest.json or dune-project." >&2
+          exit 1
+        fi
+        if [ "$$manifest_ver" != "$$head_ver" ]; then
+          echo "ERROR: Feature/fix PRs must not change dune-project (version) ($$manifest_ver -> $$head_ver); release-please owns releases." >&2
+          exit 1
+        fi
+        echo "OK: release version files untouched ($$head_ver)."
+
+  - name: build-test-scan
+    depends_on: []
+    image: registry.dagger.io/engine:v0.21.12@sha256:b4a1a7b7b663e0da98d7f4c675762d40d78d7e507a5756c4f1015a0e1dd6380a
+    environment:
+      _EXPERIMENTAL_DAGGER_RUNNER_HOST:
+        from_secret: dagger_runner_host
+      DAGGER_NO_NAG: "1"
+    commands:
+      - |
+        set -eu
+        if [ "${CI_PIPELINE_EVENT:-}" = "pull_request" ]; then
+          case "${CI_COMMIT_SOURCE_BRANCH:-}" in
+            release-please--*)
+              echo "Running fast version parity check on release-please PR..."
+              dagger call --progress=plain check-versions
+              exit 0
+              ;;
+          esac
+        fi
+        dagger call --progress=plain ci --git-rev="${CI_COMMIT_SHA}"

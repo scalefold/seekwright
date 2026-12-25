@@ -39,3 +39,9 @@ docs/internal/
 
 # Generated static site output (built by site/build.py)
 site/dist/
+
+# Dagger Python SDK generated artifacts and local venv
+.dagger/sdk/
+.dagger/.venv/
+dist/
+*.pyc

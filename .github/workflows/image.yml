@@ -11,7 +11,7 @@ name: CI (OCaml image)
 # is never set.
 on:
   push:
-    branches: [main, ocaml-port]
+    branches: [main]
     paths:
       - "bin/**"
       - "lib/**"
