@@ -6,8 +6,8 @@ on:
       - main
     paths:
       - "site/**"
-      - "docs/**"
-      - "lib/caps/README.md"
+      - "docs/*.md"
+      - "skills/**"
       - "dune-project"
       - ".release-please-manifest.json"
       - ".github/workflows/pages.yml"

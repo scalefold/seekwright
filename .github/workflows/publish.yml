@@ -3,7 +3,7 @@ name: publish
 # A release is a tag push (or workflow_dispatch backfill): Linux and macOS build
 # in parallel without side effects, and the final release job publishes GHCR,
 # attaches all tarballs + SHA256SUMS, and flips the draft release live atomically
-# (see docs/distribution.md).
+# (see docs/dev/releasing.md).
 
 on:
   push:

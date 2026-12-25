@@ -72,20 +72,47 @@ opam exec -- dune build @doc
 python3 -m py_compile skills/seekwright/scripts/seekwright.py
 python3 - <<'PY'
 import pathlib, re, sys
+
+root = pathlib.Path(".")
 docs = [
-    pathlib.Path("README.md"),
-    pathlib.Path("docs/deploying.md"),
-    pathlib.Path("skills/seekwright/SKILL.md"),
-    pathlib.Path("skills/seekwright-deploy/SKILL.md"),
+    root / "README.md",
+    root / "AGENTS.md",
+    root / "CONTRIBUTING.md",
+    root / "SECURITY.md",
+    *sorted(root.glob("docs/*.md")),
+    *sorted(root.glob("docs/dev/*.md")),
+    *sorted(root.glob("docs/dev/studies/*.md")),
+    *sorted(root.glob("skills/*/SKILL.md")),
 ]
+fence_re = re.compile(r"^\s*(`{3,}|~{3,})")
+link_re = re.compile(
+    r"(?<!`)(`+)(?!`)[^\n]+?(?<!`)\1(?!`)|\[((?:`[^`\n]+`|[^\]`\n])+)\]\(([^)\s]+)\)"
+)
 missing = []
 for doc in docs:
-    text = doc.read_text(encoding="utf-8")
-    for target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", text):
-        if target.startswith(("http://", "https://", "#", "mailto:")):
+    lines = []
+    fence = None
+    for line in doc.read_text(encoding="utf-8").splitlines():
+        m = fence_re.match(line)
+        if fence is None:
+            if m and not (m.group(1)[0] == "`" and "`" in line[m.end():]):
+                fence = m.group(1)
+            else:
+                lines.append(line)
+        elif (
+            m
+            and m.group(1)[0] == fence[0]
+            and len(m.group(1)) >= len(fence)
+            and not line[m.end():].strip()
+        ):
+            fence = None
+    text = "\n".join(lines)
+    for m in link_re.finditer(text):
+        target = m.group(3)
+        if not target or target.startswith(("http://", "https://", "#", "mailto:")):
             continue
         rel = target.split("#", 1)[0]
-        if not (doc.parent / rel).exists():
+        if not rel or not (doc.parent / rel).exists():
             missing.append(f"{doc}: {target}")
 if missing:
     print("Broken relative links:\n" + "\n".join(missing), file=sys.stderr)
