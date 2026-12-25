@@ -144,19 +144,83 @@ class TestDigestPinsAndDaggerLayout(unittest.TestCase):
         )
         self.assertTrue(any("must not use private image" in err for err in errors))
 
+    def test_is_public_image_hygiene(self) -> None:
+        public_refs = (
+            "alpine/git:v2.49.1@sha256:" + "0" * 64,
+            "alpine:3.21@sha256:" + "0" * 64,
+            "docker.io/ocaml/opam:debian-13-ocaml-5.3@sha256:" + "0" * 64,
+            "registry.dagger.io/engine:v0.21.12@sha256:" + "0" * 64,
+            "ghcr.io/org/app:v1.0.0@sha256:" + "0" * 64,
+            "quay.io/org/app:v1.0.0@sha256:" + "0" * 64,
+            "gcr.io/org/app:v1.0.0@sha256:" + "0" * 64,
+            "mcr.microsoft.com/dotnet/runtime:8.0@sha256:" + "0" * 64,
+            "DOCKER.IO/OCAML/OPAM:DEBIAN-13-OCAML-5.3@sha256:" + "0" * 64,
+        )
+        for ref in public_refs:
+            with self.subTest(public_ref=ref):
+                self.assertTrue(checks.is_public_image(ref))
+
+        private_refs = (
+            "",
+            "registry.hub.selfhosted/fleet/app:v1@sha256:" + "0" * 64,
+            "registry.cluster.local/org/app:v1@sha256:" + "0" * 64,
+            "registry.internal/org/app:v1@sha256:" + "0" * 64,
+            "registry.lan:5000/org/app:v1@sha256:" + "0" * 64,
+            "localhost:5000/org/app:v1@sha256:" + "0" * 64,
+            "localhost/org/app:v1@sha256:" + "0" * 64,
+            "registry.example.com/org/app:v1@sha256:" + "0" * 64,
+            "registry.example.com@sha256:" + "0" * 64,
+            "registry.example.com:5000@sha256:" + "0" * 64,
+        )
+        for ref in private_refs:
+            with self.subTest(private_ref=ref):
+                self.assertFalse(checks.is_public_image(ref))
+
     def test_hardcoded_internal_runner_host_in_ci_yaml_fails(self) -> None:
         ci_text = (
             "steps:\n"
             "  - image: registry.dagger.io/engine:v0.21.12"
             "@sha256:b4a1a7b7b663e0da98d7f4c675762d40d78d7e507a5756c4f1015a0e1dd6380a\n"
             "    environment:\n"
-            "      _EXPERIMENTAL_DAGGER_RUNNER_HOST: tcp://dagger-engine.dagger.svc.cluster.local:1234\n"
+            "      _EXPERIMENTAL_DAGGER_RUNNER_HOST: tcp://dagger-engine.ns.svc.cluster.local:1234\n"
         )
         errors = checks.check_digest_pins_from_texts(
             woodpecker_files={".woodpecker/ci.yaml": ci_text},
             dagger_images={"OCAML_BUILDER_IMAGE": checks.OCAML_BUILDER_IMAGE},
         )
-        self.assertTrue(any("internal endpoint" in err for err in errors))
+        self.assertTrue(any(".svc.cluster.local" in err for err in errors))
+        self.assertTrue(any("tcp://" in err for err in errors))
+
+    def test_hardcoded_forgejo_host_in_release_please_yaml_fails(self) -> None:
+        rp_img = (
+            "registry.hub.selfhosted/fleet/release-pleasejo:v1.1.0"
+            "@sha256:f23d416551dc1b371daaf9151260c6bf42aafaa52af8ffa3650f4928372d4fd2"
+        )
+        for bad_host in ("https://git.internal.example", "'http://git.internal.example'"):
+            with self.subTest(bad_host=bad_host):
+                rp_text = (
+                    "steps:\n"
+                    f"  - image: {rp_img}\n"
+                    "    environment:\n"
+                    f"      FORGEJO_HOST: {bad_host}\n"
+                )
+                errors = checks.check_digest_pins_from_texts(
+                    woodpecker_files={".woodpecker/release-please.yaml": rp_text},
+                    dagger_images={"OCAML_BUILDER_IMAGE": checks.OCAML_BUILDER_IMAGE},
+                )
+                self.assertTrue(any("FORGEJO_HOST" in err for err in errors))
+
+        ok_text = (
+            "steps:\n"
+            f"  - image: {rp_img}\n"
+            "    environment:\n"
+            "      FORGEJO_HOST: ${CI_FORGE_URL}\n"
+        )
+        errors = checks.check_digest_pins_from_texts(
+            woodpecker_files={".woodpecker/release-please.yaml": ok_text},
+            dagger_images={"OCAML_BUILDER_IMAGE": checks.OCAML_BUILDER_IMAGE},
+        )
+        self.assertEqual(errors, [])
 
     def test_external_dagger_dependency_fails(self) -> None:
         bad_dagger_json = json.dumps(
@@ -165,7 +229,7 @@ class TestDigestPinsAndDaggerLayout(unittest.TestCase):
                 "engineVersion": "v0.21.12",
                 "sdk": {"source": "python"},
                 "source": ".dagger",
-                "dependencies": [{"name": "guard", "source": "https://forge.w.leoschwarz.com/scalefold/ci-modules.git/guard"}],
+                "dependencies": [{"name": "guard", "source": "https://git.internal.example/org/ci-modules.git/guard"}],
             }
         )
         errors = checks.check_digest_pins_from_texts(
@@ -230,7 +294,8 @@ class TestWoodpeckerAndReleaseConfig(unittest.TestCase):
         self.assertIn('DAGGER_NO_NAG: "1"', ci_text)
         self.assertNotIn("forgejo_release_token", ci_text)
         self.assertNotIn("zot_push", ci_text)
-        self.assertNotIn("dagger-engine.dagger.svc.cluster.local", ci_text)
+        self.assertNotIn(".svc.cluster.local", ci_text)
+        self.assertNotIn("tcp://", ci_text)
 
         # Expected Dagger entrypoints and release-please fast path.
         self.assertIn("dagger call --progress=plain check-versions", ci_text)
@@ -254,7 +319,8 @@ class TestWoodpeckerAndReleaseConfig(unittest.TestCase):
             "@sha256:f23d416551dc1b371daaf9151260c6bf42aafaa52af8ffa3650f4928372d4fd2",
             rp_text,
         )
-        self.assertIn("FORGEJO_HOST: https://forge.w.leoschwarz.com", rp_text)
+        self.assertIn("FORGEJO_HOST: ${CI_FORGE_URL}", rp_text)
+        self.assertIsNone(re.search(r"FORGEJO_HOST:\s*['\"]?https?://", rp_text, re.IGNORECASE))
         self.assertIn("FORGEJO_OWNER: ${CI_REPO_OWNER}", rp_text)
         self.assertIn("FORGEJO_REPO: ${CI_REPO_NAME}", rp_text)
         self.assertRegex(

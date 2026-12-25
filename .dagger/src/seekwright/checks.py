@@ -47,10 +47,29 @@ VERSION_PARITY_FILES: tuple[str, ...] = (
 
 _DIGEST_RE = re.compile(r"@sha256:[0-9a-f]{64}$")
 _WOODPECKER_IMAGE_RE = re.compile(r"^\s*(?:-\s+)?image:\s*([^\s#]+)", re.MULTILINE)
-_PRIVATE_HOST_MARKERS: tuple[str, ...] = (
-    "registry.hub.selfhosted/",
-    "forge.w.leoschwarz.com/",
-    "dagger-engine.dagger.svc.cluster.local",
+_HARDCODED_FORGEJO_HOST_RE = re.compile(
+    r"^[ \t]*(?:-\s+)?FORGEJO_HOST:[ \t]*['\"]?https?://",
+    re.MULTILINE | re.IGNORECASE,
+)
+_PRIVATE_IMAGE_HOST_MARKERS: tuple[str, ...] = (
+    ".selfhosted",
+    ".local",
+    ".internal",
+    ".lan",
+    "localhost",
+)
+_PUBLIC_REGISTRY_PREFIXES: tuple[str, ...] = (
+    "docker.io/",
+    "registry.dagger.io/",
+    "ghcr.io/",
+    "quay.io/",
+    "gcr.io/",
+    "mcr.microsoft.com/",
+)
+_CI_PRIVATE_ENDPOINT_MARKERS: tuple[str, ...] = (
+    ".svc.cluster.local",
+    ".selfhosted",
+    "tcp://",
 )
 
 
@@ -60,9 +79,20 @@ def is_digest_pinned(image_ref: str) -> bool:
 
 
 def is_public_image(image_ref: str) -> bool:
-    """Return True if an OCI image reference does not point to an internal host."""
+    """Return True if an OCI image reference points to a public upstream registry."""
     ref = image_ref.strip()
-    return not any(marker in ref for marker in _PRIVATE_HOST_MARKERS)
+    if not ref:
+        return False
+    ref_lower = ref.lower()
+    first_seg, sep, _ = ref_lower.partition("/")
+    if not sep:
+        # In an unscoped reference a colon starts the tag, not a registry port.
+        first_seg = first_seg.split("@", 1)[0].split(":", 1)[0]
+    if any(marker in first_seg for marker in _PRIVATE_IMAGE_HOST_MARKERS):
+        return False
+    if sep and any(ref_lower.startswith(prefix) for prefix in _PUBLIC_REGISTRY_PREFIXES):
+        return True
+    return "." not in first_seg and ":" not in first_seg
 
 
 def check_version_parity_from_texts(texts: dict[str, str]) -> str:
@@ -155,9 +185,16 @@ def check_digest_pins_from_texts(
                 if not is_public_image(img):
                     errors.append(f"{rel_path}: public CI workflow must not use private image: {img}")
         if rel_path.endswith("/ci.yaml") or rel_path == "ci.yaml":
-            for marker in _PRIVATE_HOST_MARKERS:
-                if marker in content:
+            content_lower = content.lower()
+            for marker in _CI_PRIVATE_ENDPOINT_MARKERS:
+                if marker in content_lower:
                     errors.append(f"{rel_path}: public CI workflow must not hardcode internal endpoint {marker!r}")
+        if rel_path.endswith("/release-please.yaml") or rel_path == "release-please.yaml":
+            if _HARDCODED_FORGEJO_HOST_RE.search(content):
+                errors.append(
+                    f"{rel_path}: FORGEJO_HOST must not be a hardcoded http(s):// URL "
+                    "(use ${CI_FORGE_URL} or a secret)"
+                )
 
     for name, img in sorted(dagger_images.items()):
         if not is_digest_pinned(img):

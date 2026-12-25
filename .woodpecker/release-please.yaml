@@ -8,7 +8,7 @@ steps:
   - name: release-pleasejo
     image: registry.hub.selfhosted/fleet/release-pleasejo:v1.1.0@sha256:f23d416551dc1b371daaf9151260c6bf42aafaa52af8ffa3650f4928372d4fd2
     environment:
-      FORGEJO_HOST: https://forge.w.leoschwarz.com
+      FORGEJO_HOST: ${CI_FORGE_URL}
       FORGEJO_OWNER: ${CI_REPO_OWNER}
       FORGEJO_REPO: ${CI_REPO_NAME}
       FORGEJO_TOKEN:
