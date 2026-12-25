@@ -68,6 +68,31 @@
     });
   });
 
+  // Copy buttons for agent setup prompts and [data-copy-target] blocks
+  document.querySelectorAll(".copy-prompt-btn, [data-copy-target]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const targetId = btn.getAttribute("data-copy-target");
+      const target = targetId
+        ? document.getElementById(targetId)
+        : btn.closest(".agent-prompt-shell")?.querySelector("code, pre");
+      if (!target) return;
+      const defaultLabel = btn.dataset.defaultLabel || btn.textContent.trim();
+      btn.dataset.defaultLabel = defaultLabel;
+      try {
+        await navigator.clipboard.writeText(target.textContent.trim());
+        btn.textContent = "Copied";
+        setTimeout(() => {
+          btn.textContent = defaultLabel;
+        }, 1500);
+      } catch {
+        btn.textContent = "Copy failed";
+        setTimeout(() => {
+          btn.textContent = defaultLabel;
+        }, 1500);
+      }
+    });
+  });
+
   // Cmd+K / Ctrl+K instant client-side docs search
   const trigger = document.getElementById("search-trigger");
   const backdrop = document.getElementById("search-backdrop");

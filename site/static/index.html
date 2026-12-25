@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>seekwright | scalefold</title>
   <meta name="description" content="Local web search and URL fetch gateway for agents. Single executable covering 18 search providers, starting free with no API key." />
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="LLMs index" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -34,6 +35,7 @@
         <a href="/search/">Search</a>
         <a href="/fetch/">Fetch</a>
         <a href="/docs/">Docs</a>
+        <a href="/agents/">For Agents</a>
         <a href="https://github.com/scalefold/seekwright/releases" target="_blank" rel="noreferrer">Releases</a>
         <a class="nav-cta" href="https://github.com/scalefold/seekwright" target="_blank" rel="noreferrer">GitHub ↗</a>
         <button class="search-trigger" id="search-trigger" type="button" aria-label="Search docs">
@@ -281,21 +283,19 @@
         </div>
       </div>
 
-      <!-- TELL YOUR AGENT -->
-      <div class="agent-prompt-shell">
-        <div class="agent-prompt-head">
-          <div>
-            <h3>Or have your agent set it up</h3>
-            <p>Paste this prompt into Claude Code, Cursor, Codex, or another coding agent to install and wire up <code>seekwright</code>.</p>
-          </div>
-          <button class="btn btn-subtle copy-prompt-btn" id="copy-agent-prompt" type="button">Copy prompt</button>
+      <!-- AGENT HANDOFF CARD -->
+      <div class="agent-handoff-card">
+        <div class="agent-handoff-copy">
+          <h3>Or have your agent set it up</h3>
+          <p>
+            Point Claude Code, Cursor, or Codex at <a href="/llms.txt"><code>https://seekwright.dev/llms.txt</code></a>
+            for raw Markdown docs and skills, or grab the copy-paste setup prompt on <a href="/agents/">For Agents</a>.
+          </p>
         </div>
-        <pre class="agent-prompt-body"><code id="agent-prompt-code">Set up seekwright (https://github.com/scalefold/seekwright) as my web search and URL fetch tool.
-
-1. Read https://seekwright.dev/docs/deploying/ (or the repo README) and install the latest executable from GitHub Releases (or use ghcr.io/scalefold/seekwright:__SEEKWRIGHT_VERSION__ via Docker).
-2. Register seekwright as an MCP stdio server in my agent config (command: "seekwright"). No API keys or config file are required. Keep the default mode="free" ($0 keyless providers: exa:free, parallel:free, freeserp).
-3. If I run in a shell without MCP tool support, use the built-in CLI (`seekwright search` / `seekwright fetch` against a running `seekwright --http` server) or grab the skill from the git repository (https://github.com/scalefold/seekwright/tree/main/skills/seekwright).
-4. Verify the setup by running a keyless search and a URL fetch, and report which provider answered.</code></pre>
+        <div class="agent-handoff-actions">
+          <a class="btn btn-ink" href="/agents/">For Agents →</a>
+          <a class="btn btn-subtle" href="/llms.txt">llms.txt</a>
+        </div>
       </div>
     </section>
   </main>
@@ -323,6 +323,9 @@
         <a href="/docs/vision/">Vision</a>
         <a href="/docs/deploying/">Deploying</a>
         <a href="/docs/privacy/">Privacy</a>
+        <a href="/agents/">For Agents</a>
+        <a href="/llms.txt">llms.txt</a>
+        <a href="https://github.com/scalefold/seekwright/blob/main/CONTRIBUTING.md" target="_blank" rel="noreferrer">Contributing</a>
         <a href="https://github.com/scalefold/seekwright" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </div>

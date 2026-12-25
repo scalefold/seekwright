@@ -142,12 +142,26 @@ rm -f search.env
 ## Phase D: Links and website drift
 
 - Check that every internal and external URL in `README.md`,
-  `seekwright.dev/`, `seekwright.dev/docs/`, `seekwright.dev/search/`, and
-  `seekwright.dev/fetch/` returns HTTP `200`.
-- Check that `seekwright.dev/sitemap.xml` returns `200` and lists every doc
-  page.
-- Check that the `seekwright.dev/app.js` quickstart snippets match the current
-  release tag, default port (`8000`), and auth flags.
+  `seekwright.dev/`, `seekwright.dev/docs/`, `seekwright.dev/search/`,
+  `seekwright.dev/fetch/`, and `seekwright.dev/agents/` returns HTTP `200`.
+- Check that `seekwright.dev/sitemap.xml` returns `200`, lists `/agents/` and
+  all 8 user/operator doc pages, and excludes the 5 redirect stubs.
+- Check that `seekwright.dev/app.js` and `seekwright.dev/agents/` match the
+  current release container tag, default port (`8000`), and auth flags.
+- Check that the agent surface endpoints return HTTP `200`, are non-empty, and
+  match the current release version:
+  - `seekwright.dev/llms.txt` and `seekwright.dev/llms-full.txt`
+  - All 8 raw Markdown docs (`seekwright.dev/docs/<slug>.md` for `vision`,
+    `distribution`, `configuration`, `reference-config`, `deploying`,
+    `container`, `egress`, and `privacy`)
+  - Published skills: `seekwright.dev/skills/seekwright/SKILL.md`,
+    `seekwright.dev/skills/seekwright/scripts/seekwright.py`, and
+    `seekwright.dev/skills/seekwright-deploy/SKILL.md`
+- Check that the 5 legacy contributor redirect stubs
+  (`/docs/architecture/`, `/docs/capabilities/`, `/docs/release-qa/`,
+  `/docs/testing/`, `/docs/live-tests/`) return HTTP `200` with
+  `<meta name="robots" content="noindex" />` redirecting to GitHub, and do not
+  appear in `sitemap.xml`, `search-index.json`, or `llms.txt`.
 
 ## Teardown and reporting
 

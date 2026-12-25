@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>For Agents | seekwright</title>
+  <meta name="description" content="Machine-readable documentation, llms.txt, raw Markdown endpoints, agent skills, and setup prompt for seekwright." />
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="LLMs index" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script>
+    (() => {
+      const t = localStorage.getItem("sw-theme");
+      if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="scalefold seekwright">
+        <svg class="brand-mark" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <path d="M2 5.5L9 2L16 5.5V12.5L9 16L2 12.5V5.5Z" stroke="currentColor" stroke-width="1.35" />
+          <path d="M2 5.5L9 9L16 5.5M9 9V16" stroke="currentColor" stroke-width="1.35" />
+        </svg>
+        <span class="brand-org">scalefold</span>
+        <span class="brand-slash">/</span>
+        <span class="brand-name">seekwright</span>
+        <span class="brand-ver">__SEEKWRIGHT_MINOR_VERSION__</span>
+      </a>
+
+      <nav class="nav" aria-label="Primary">
+        <a href="/search/">Search</a>
+        <a href="/fetch/">Fetch</a>
+        <a href="/docs/">Docs</a>
+        <a class="nav-active" href="/agents/">For Agents</a>
+        <a href="https://github.com/scalefold/seekwright/releases" target="_blank" rel="noreferrer">Releases</a>
+        <a class="nav-cta" href="https://github.com/scalefold/seekwright" target="_blank" rel="noreferrer">GitHub ↗</a>
+        <button class="search-trigger" id="search-trigger" type="button" aria-label="Search docs">
+          <span>Search</span><kbd>⌘K</kbd>
+        </button>
+        <button class="theme-btn" id="theme-toggle" type="button" aria-label="Theme: system" title="Theme: system (click to switch)">◐</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="editorial-page">
+    <header class="editorial-hero">
+      <div class="editorial-kicker">
+        <span class="tool-badge">agents</span>
+        <span>Machine-readable docs &amp; skills</span>
+      </div>
+      <h1>Give your agent seekwright<br />in one fetch</h1>
+      <p class="editorial-lead">
+        Coding agents do not need to scrape HTML to install or call <code>seekwright</code>. Point them at
+        <code>/llms.txt</code> for the compact index, <code>/llms-full.txt</code> for the complete Markdown bundle,
+        or copy the setup prompt below.
+      </p>
+      <div class="hero-actions agents-hero-actions">
+        <a class="btn btn-ink" href="/llms.txt">Open llms.txt</a>
+        <a class="btn btn-subtle" href="/llms-full.txt">Open llms-full.txt</a>
+      </div>
+    </header>
+
+    <section class="editorial-band">
+      <div class="agent-prompt-shell agents-prompt-block">
+        <div class="agent-prompt-head">
+          <div>
+            <h2>Copy-paste setup prompt</h2>
+            <p>Paste this into Claude Code, Cursor, Codex, or another coding agent to install and verify <code>seekwright</code>.</p>
+          </div>
+          <button
+            class="btn btn-subtle copy-prompt-btn"
+            id="copy-agent-prompt"
+            type="button"
+            data-copy-target="agent-setup-prompt"
+          >Copy prompt</button>
+        </div>
+        <pre class="agent-prompt-body"><code id="agent-setup-prompt">Set up seekwright (https://github.com/scalefold/seekwright) as my web search and URL fetch tool.
+
+1. Start from https://seekwright.dev/llms.txt and follow https://seekwright.dev/skills/seekwright-deploy/SKILL.md.
+2. Install the latest binary from GitHub Releases or run ghcr.io/scalefold/seekwright:__SEEKWRIGHT_VERSION__ via Docker.
+3. Register seekwright as an MCP stdio server (command: "seekwright"). No API keys or config file are required; keep the default mode="free" keyless providers (exa:free, parallel:free, freeserp).
+4. In shell-only runtimes without MCP support, run `seekwright --http` and call it through `seekwright search` / `seekwright fetch` or https://seekwright.dev/skills/seekwright/scripts/seekwright.py.
+5. Verify the setup with one keyless search and one public URL fetch, and report which provider answered.</code></pre>
+      </div>
+    </section>
+
+    <section class="editorial-band">
+      <div class="editorial-copy agents-section-head">
+        <h2>Machine-readable endpoints</h2>
+        <p>Every endpoint below is plain text or raw Markdown, generated directly from the repository documentation and skills.</p>
+      </div>
+
+      <div class="endpoint-table-wrap">
+        <table class="endpoint-table">
+          <thead>
+            <tr>
+              <th>Endpoint</th>
+              <th>Format</th>
+              <th>What it provides</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><a href="/llms.txt"><code>/llms.txt</code></a></td>
+              <td>Plain text</td>
+              <td>Compact index with quick reference, release version, agent skills, and links to all raw docs.</td>
+            </tr>
+            <tr>
+              <td><a href="/llms-full.txt"><code>/llms-full.txt</code></a></td>
+              <td>Markdown</td>
+              <td>Single-fetch bundle combining <code>llms.txt</code>, both agent skills, and all 8 documentation pages.</td>
+            </tr>
+            <tr>
+              <td><code>/docs/&lt;slug&gt;.md</code></td>
+              <td>Markdown</td>
+              <td>
+                Raw Markdown for each documentation page:
+                <div class="endpoint-chips">
+                  <a href="/docs/vision.md">vision.md</a>
+                  <a href="/docs/distribution.md">distribution.md</a>
+                  <a href="/docs/configuration.md">configuration.md</a>
+                  <a href="/docs/reference-config.md">reference-config.md</a>
+                  <a href="/docs/deploying.md">deploying.md</a>
+                  <a href="/docs/container.md">container.md</a>
+                  <a href="/docs/egress.md">egress.md</a>
+                  <a href="/docs/privacy.md">privacy.md</a>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td><a href="/skills/seekwright/SKILL.md"><code>/skills/seekwright/SKILL.md</code></a></td>
+              <td>Skill</td>
+              <td>Instructions for calling a running <code>seekwright</code> HTTP server for <code>search</code>, <code>fetch</code>, and <code>answer</code>.</td>
+            </tr>
+            <tr>
+              <td><a href="/skills/seekwright/scripts/seekwright.py"><code>/skills/seekwright/scripts/seekwright.py</code></a></td>
+              <td>Python CLI</td>
+              <td>Stdlib-only Python 3 CLI bundled with the <code>seekwright</code> skill.</td>
+            </tr>
+            <tr>
+              <td><a href="/skills/seekwright-deploy/SKILL.md"><code>/skills/seekwright-deploy/SKILL.md</code></a></td>
+              <td>Skill</td>
+              <td>Procedure and safety checklist for installing, configuring, verifying, and troubleshooting deployments.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="editorial-band">
+      <div class="editorial-copy agents-section-head">
+        <h2>Which skill should your agent load?</h2>
+        <p>Keep calling a server separate from installing or changing it so day-to-day browsing agents never touch config or provider keys.</p>
+      </div>
+
+      <div class="skill-grid">
+        <div class="skill-card">
+          <div class="contrast-head">
+            <span class="tool-badge">seekwright</span>
+            <span class="contrast-role">Use an existing deployment</span>
+          </div>
+          <h3>Call a running HTTP server</h3>
+          <p>
+            Give this skill to agents that search the web or read URLs through an existing <code>seekwright --http</code>
+            listener. It uses <code>scripts/seekwright.py</code> with <code>SEEKWRIGHT_URL</code> and
+            <code>SEEKWRIGHT_API_KEY</code>, installs nothing, holds no upstream provider keys, and never edits server config.
+          </p>
+          <div class="skill-card-links">
+            <a class="pillar-link" href="/skills/seekwright/SKILL.md">Read SKILL.md →</a>
+            <a class="pillar-link" href="/skills/seekwright/scripts/seekwright.py">Download seekwright.py →</a>
+          </div>
+        </div>
+
+        <div class="skill-card">
+          <div class="contrast-head">
+            <span class="tool-badge">seekwright-deploy</span>
+            <span class="contrast-role">Install and configure</span>
+          </div>
+          <h3>Stand up or troubleshoot a deployment</h3>
+          <p>
+            Give this skill to an operator or setup agent installing the binary or container, configuring
+            <code>config.toml</code> and <code>SEEKWRIGHT_*_API_KEY</code> env vars, registering MCP stdio, checking
+            <code>--check</code> and <code>/healthz</code>, or fixing <code>401</code> and <code>421</code> errors.
+          </p>
+          <div class="skill-card-links">
+            <a class="pillar-link" href="/skills/seekwright-deploy/SKILL.md">Read SKILL.md →</a>
+            <a class="pillar-link" href="/docs/deploying/">Human deploying guide →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <nav class="editorial-footer-nav" aria-label="Next steps">
+      <a class="pager-card" href="/docs/">
+        <span class="pager-dir">← Human docs</span>
+        <span class="pager-title">Browse documentation</span>
+      </a>
+      <a class="pager-card pager-next" href="/docs/deploying/">
+        <span class="pager-dir">Next →</span>
+        <span class="pager-title">Deploying &amp; configuration</span>
+      </a>
+    </nav>
+  </main>
+
+  <div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+    <div class="search-modal">
+      <div class="search-input-wrap">
+        <input class="search-input" id="search-input" type="search" placeholder="Search documentation..." autocomplete="off" />
+      </div>
+      <div class="search-results" id="search-results"></div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-left">
+        <span class="footer-org">scalefold</span>
+        <span class="footer-dot">·</span>
+        <span>seekwright</span>
+        <span class="footer-dot">·</span>
+        <span>Apache-2.0</span>
+      </div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/search/">Search</a>
+        <a href="/fetch/">Fetch</a>
+        <a href="/docs/">Docs</a>
+        <a href="/agents/">For Agents</a>
+        <a href="/llms.txt">llms.txt</a>
+        <a href="https://github.com/scalefold/seekwright/blob/main/CONTRIBUTING.md" target="_blank" rel="noreferrer">Contributing</a>
+        <a href="https://github.com/scalefold/seekwright" target="_blank" rel="noreferrer">GitHub ↗</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/docs.js"></script>
+</body>
+</html>

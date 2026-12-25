@@ -57,7 +57,7 @@ anything here).
    Pass **at most one** of `--match`, `--path`, `--offset`, or `--structure`
    (combining them returns `400`).
 
-3. **Synthesised answer (optional, most expensive):**
+3. **Synthesized answer (optional, most expensive):**
 
    ```bash
    python3 scripts/seekwright.py answer "what changed in Dune 3.21" --depth brief

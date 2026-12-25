@@ -6,14 +6,16 @@ description: Install, start, verify, or debug a seekwright deployment (local std
 # Deploying seekwright
 
 This skill is a procedural router and safety checklist. Do not duplicate or
-invent flags/config keys from memory — read the canonical docs in the repo
-before making config changes:
+invent flags/config keys from memory — read the canonical docs before making
+config changes (index: `https://seekwright.dev/llms.txt`):
 
-- Deployment shapes & Compose: `https://github.com/scalefold/seekwright/blob/main/docs/deploying.md`
-- Config, env vars, flags & exit codes: `https://github.com/scalefold/seekwright/blob/main/docs/configuration.md`
-- Container image & building from source: `https://github.com/scalefold/seekwright/blob/main/docs/container.md`
-- Pre-built binaries & releases: `https://github.com/scalefold/seekwright/blob/main/docs/distribution.md`
-- Outbound endpoints & egress policy: `https://github.com/scalefold/seekwright/blob/main/docs/egress.md`
+- Deployment shapes & Compose: `https://seekwright.dev/docs/deploying.md`
+- Config, env vars, flags & exit codes: `https://seekwright.dev/docs/configuration.md`
+- Complete annotated `config.toml` reference: `https://seekwright.dev/docs/reference-config.md`
+- Container image, mounts & runtime contract: `https://seekwright.dev/docs/container.md`
+- Pre-built binaries & releases: `https://seekwright.dev/docs/distribution.md`
+- Outbound endpoints & egress policy: `https://seekwright.dev/docs/egress.md`
+- Privacy, storage & metrics: `https://seekwright.dev/docs/privacy.md`
 - Two-role Compose files: `https://github.com/scalefold/seekwright/tree/main/deploy/compose`
 
 ## 1. Pick the smallest shape
@@ -65,5 +67,5 @@ and `freeserp`.
 - **Never put API keys in TOML**, in `fetch.toml`, or in the `fetch` container.
 - **Never set `fetch.allow_private_addresses = true`** to silence an SSRF refusal.
 - **Never hand-edit `deploy/compose/generated/`** — those egress lists are
-  generated and pinned by `dune runtest`.
+  generated from the provider registry.
 - **Never create a second `docker-compose.yml` at repo root** — use `deploy/compose/compose.yaml`.

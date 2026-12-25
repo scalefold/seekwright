@@ -476,25 +476,6 @@ seekwright fetch https://sqlite.org/wal.html`,
     }
   });
 
-  const copyPromptBtn = document.getElementById("copy-agent-prompt");
-  const promptCode = document.getElementById("agent-prompt-code");
-  if (copyPromptBtn && promptCode) {
-    copyPromptBtn.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(promptCode.textContent.trim());
-        copyPromptBtn.textContent = "Copied";
-        setTimeout(() => {
-          copyPromptBtn.textContent = "Copy prompt";
-        }, 1500);
-      } catch {
-        copyPromptBtn.textContent = "Copy failed";
-        setTimeout(() => {
-          copyPromptBtn.textContent = "Copy prompt";
-        }, 1500);
-      }
-    });
-  }
-
   setQs("stdio");
   syncUI();
   requestAnimationFrame(() => {
