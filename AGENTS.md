@@ -20,8 +20,9 @@ owner wins and this file is the defect to fix.
   deployment topologies) and link to `/docs/` instead, while keeping user-facing
   CLI flags, config keys, and env vars exact. Treat `README.md` as a slightly
   more technical overview for GitHub visitors, and keep exact internal
-  invariants in reference docs (`docs/architecture.md`, `docs/egress.md`,
-  `docs/testing.md`, `lib/caps/README.md`). Repo invariants, frozen names, and
+  invariants in contributor engineering docs (`docs/dev/architecture.md`,
+  `docs/dev/testing.md`, `docs/dev/container-build.md`, `docs/dev/releasing.md`,
+  `lib/caps/README.md`). Repo invariants, frozen names, and
   owner facts take precedence over style edits.
 
 ## Gate
@@ -36,31 +37,56 @@ dune runtest --force
 dune build @doc
 ```
 
-`docs/testing.md` owns what the gate pins and how to re-pin a golden you
+When `docs/`, `skills/`, or `site/` change, also run:
+
+```bash
+python3 site/build.py --check
+```
+
+`docs/dev/testing.md` owns what the gate pins and how to re-pin a golden you
 meant to move. `CONTRIBUTING.md` owns the contribution workflow and PR rules.
 
 ## Where the authority lives
 
+### User & Operator Docs (`docs/*.md`, published on `seekwright.dev`)
+
 |Task|Owner|
 |---|---|
-|Product scope, precedence, non-goals|`docs/vision.md`|
 |What the thing is, how to run it, user-facing summary|`README.md`|
+|Product scope, precedence, non-goals|`docs/vision.md`|
+|Configuration, flags and `--check` exit codes|`docs/configuration.md`|
+|Complete annotated `config.toml` reference|`docs/reference-config.md`|
+|Deployment roles and secrets|`docs/deploying.md`|
+|Container runtime contract, mounts and upgrades|`docs/container.md`|
+|Published binaries, images and install channels|`docs/distribution.md`|
+|Outbound endpoints and egress policy|`docs/egress.md`|
+|Disk, logs and privacy|`docs/privacy.md`|
+|Release and disclosure caveats|`SECURITY.md`|
+
+### Agent Consumer & Operator Skills (`skills/*/`, published on `seekwright.dev`)
+
+|Task|Owner|
+|---|---|
+|Calling a running `seekwright` HTTP server from a shell or agent|`skills/seekwright/SKILL.md`|
+|Installing, configuring and troubleshooting a deployment|`skills/seekwright-deploy/SKILL.md`|
+
+### Contributor & Engineering Docs (`docs/dev/*.md`, GitHub-only)
+
+|Task|Owner|
+|---|---|
 |Contribution workflow, PR rules, AI policy|`CONTRIBUTING.md`|
-|Toolchain, dune, mcp-kit and build traps|`.agents/skills/ocaml/SKILL.md`|
+|Toolchain, dune, `mcp-kit` and build traps|`.agents/skills/ocaml/SKILL.md`|
 |Comment rules|`.agents/skills/comment-discipline/SKILL.md`|
 |Capability boundary and grants|`lib/caps/README.md`|
-|Module map and library direction|`docs/architecture.md`|
-|Gate pins and test suites|`docs/testing.md`|
-|Live evidence and recorded runs|`docs/live-tests.md`, `live/README.md`|
-|Configuration, flags and `--check` exit codes|`docs/configuration.md`|
-|Image, version labels and container contract|`docs/container.md`|
-|Release artifacts, binaries and channels|`docs/distribution.md`|
-|Pre-share release QA|`docs/release-qa.md`|
-|Deployment roles and secrets|`docs/deploying.md`|
-|Outbound endpoints|`docs/egress.md`|
-|Disk, logs and privacy|`docs/privacy.md`|
+|Module map, library direction and egress generation|`docs/dev/architecture.md`|
+|Gate pins and test suites|`docs/dev/testing.md`|
+|Live evidence and recorded runs|`docs/dev/live-tests.md`, `live/README.md`|
+|Container build internals, lockfile rewrite, Trivy scan and image assertions|`docs/dev/container-build.md`|
+|Release engineering, `release-please` and macOS backfill|`docs/dev/releasing.md`|
+|Pre-share release QA|`docs/dev/release-qa.md`|
+|MCP conformance runner and scores|`test/conformance/README.md`|
+|Prompt and search-format studies|`docs/dev/studies/`|
 |Frozen counts and names|`tools/surface.expected`|
-|Release and disclosure caveats|`SECURITY.md`|
 
 ## Invariants that are easy to miss
 
@@ -74,11 +100,14 @@ meant to move. `CONTRIBUTING.md` owns the contribution workflow and PR rules.
 - Logs go to stderr only; stdout is the JSON-RPC channel. Event names are
   constants, values ride named fields, and exceptions become finite
   `Log.classify_exn` constants, never tracebacks or exception objects.
-- An unset field never serialises as `null`.
-- An unhonourable constraint is reported in the result's `notice`, not dropped.
+- An unset field never serializes as `null`.
+- An unhonorable constraint is reported in the result's `notice`, not dropped.
+- Never add OCaml module/symbol names, `dune` commands, golden file paths,
+  `docs/dev/` links, or maintainer release-CI mechanics to `docs/*.md` or
+  `site/static/*`; place those in `docs/dev/*.md`.
 - `dune-project` is the package version owner, and `release-please` owns all
   release bumps, `CHANGELOG.md`, `v*` tags, and GitHub Releases
-  (`docs/distribution.md`). Never modify `.release-please-manifest.json` or
+  (`docs/dev/releasing.md`). Never modify `.release-please-manifest.json` or
   `(version …)` in `dune-project` (or other `x-release-please` version-pinned
   files) in feature/fix PRs — `ci.yml`'s `version-guard` enforces this. Write
   PR titles and commits in Conventional Commits format (`feat:`, `fix:`,

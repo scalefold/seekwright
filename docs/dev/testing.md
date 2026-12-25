@@ -27,6 +27,7 @@ transcript, embedded prose, and check reports.
 | Negative compilation | `test/should_not_compile/` | code that forges a capability grant, or a `.mli` that leaks one |
 | The `--check` report | `bin/check_unbuilt*.expected`, and `test/check_transitional*.expected`, `test/check_unreachable*.expected`, `test/check_probe_gap*.expected` — each pinned with its allowed exit code | a route misreported as ready or faulted: an unbuilt name probed as built, a missing probe counted against the deployment, or an uncounted failed probe |
 | Client usage | `test/cli_usage_*.expected`, `test/cli_startup_*.expected` | a flag or startup line changing shape |
+| Site and docs build | `python3 site/build.py --check` | missing canonical doc sources, hardcoded version tags, or unexpanded version placeholders in `site/dist/` |
 
 When an intentional change breaks a diff rule, `dune promote` updates the golden
 flagged by `dune runtest` (a bare `dune build <target>` reports nothing to

@@ -60,7 +60,7 @@ variable name. Keyless names such as `exa:free` never read a key. Agent mode rea
 `SEEKWRIGHT_AGENT_API_KEY`. `algolia` additionally reads `app_id` and `index`
 from `[providers.algolia]`, and `searxng` reads `url` from `[providers.searxng]`
 — the environment is never a source for those two (see
-[`live-tests.md`](live-tests.md)).
+[`dev/live-tests.md`](dev/live-tests.md)).
 
 Nothing else is read from the environment except three operational variables:
 `SEEKWRIGHT_CONFIG` (the path above), `SEEKWRIGHT_API_KEY` (the optional HTTP
@@ -116,7 +116,7 @@ What `--check` reports is the *built* set, not the configured one:
 means the credential to construct it was absent. `untested` lists enabled
 providers whose live verification against the real endpoint has not run in this
 build — a reachability probe does not count, and a provider leaves that line
-only after a live run passes (see [`live-tests.md`](live-tests.md)).
+only after a live run passes (see [`dev/live-tests.md`](dev/live-tests.md)).
 
 ## The ladders, and what is refused
 

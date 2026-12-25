@@ -31,7 +31,7 @@ Fixtures the harness reads from the environment (and the server does not):
 and for the agent cases `SEEKWRIGHT_AGENT_BASE_URL`, `SEEKWRIGHT_AGENT_MODEL`,
 `SEEKWRIGHT_AGENT_API_KEY`, optionally `SEEKWRIGHT_AGENT_MODEL_TIMEOUT_SECONDS`.
 Provider keys are read by the same adapter construction the server uses, named as
-in [`configuration.md`](configuration.md).
+in [`../configuration.md`](../configuration.md).
 
 ## Recorded live runs
 

@@ -13,8 +13,8 @@ One rule, two forms:
   still type-checks.
 
 Everything else is prose. Prose has owners: the code itself (a name, a type, an
-assertion), the test, the `.mli`, or `docs/`. The implementation file
-is not one of them.
+assertion), the test, the `.mli`, or `docs/` (`docs/dev/` for engineering
+rationale). The implementation file is not one of them.
 
 This file is the operational form of `AGENTS.md`'s "a comment states a
 constraint". When the two disagree, this file is the calibration.
@@ -83,10 +83,10 @@ sections are odoc navigation and are allowed; `.ml` banners are not.
 |---|---|
 | Restates a name, signature or obvious branch | delete |
 | Section banners in `.ml` | delete |
-| Python/oracle narration | the differential test or `docs/` |
+| Python/oracle narration | the differential test or `docs/dev/` |
 | Design history, alternatives, review IDs, plan phases | git, or the page that owns the fact |
 | Caller contract: units, errors, allowed values | `.mli`, once |
-| A paragraph of rationale | `docs/`; code gets at most a one-line pointer |
+| A paragraph of rationale | `docs/` (operator rationale) or `docs/dev/` (engineering/internal rationale); code gets at most a one-line pointer |
 
 ## Red flags
 

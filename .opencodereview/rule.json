@@ -3,7 +3,7 @@
   "rules": [
     {
       "path": "**/*",
-      "rule": "Repository conventions (seekwright): no line-number cites anywhere — name the symbol or page and section instead; logs go to stderr only with constant dotted event names; an unset wire field never serialises as null; documentation changes must land on the docs/ page that owns the fact, in the same change as the code.",
+      "rule": "Repository conventions (seekwright): no line-number cites anywhere — name the symbol or page and section instead; logs go to stderr only with constant dotted event names; an unset wire field never serializes as null; documentation changes must land on the owning page in docs/, docs/dev/, or skills/ in the same change as the code.",
       "merge_system_rule": true
     }
   ]

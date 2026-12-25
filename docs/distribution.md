@@ -72,7 +72,7 @@ and verified by `test/test_metadata.ml` and `dagger call check-versions`
      updates an existing draft with `--draft=false`) atomically with all three
      assets and the container image digest in the release notes.
 6. Before announcing the release, run the clean-environment checklist in
-   [`release-qa.md`](release-qa.md).
+   [`dev/release-qa.md`](dev/release-qa.md).
 
 ## On-demand macOS CI and release backfill
 

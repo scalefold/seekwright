@@ -7,7 +7,7 @@ description: Load this skill for any OCaml work on the ocaml-port branch — the
 
 Verified toolchain and API facts for this branch. This file records only what a
 build already proved: what the server is built to do is `docs/vision.md`, the module
-map is `docs/architecture.md`, and the capability layer's own contract is
+map is `docs/dev/architecture.md`, and the capability layer's own contract is
 `lib/caps/README.md`. See "How to append" at the end.
 
 One implementation lives here: the dune workspace (`lib/`, `bin/`, `test/`,
@@ -536,7 +536,7 @@ Each entry cost a build; one or two lines, dated. Group by the tool that bit.
   find its declaration reports `unknown tool:`/`unknown prompt:` even when the
   behaviour is fine. An ordinary three-tool server therefore scores **8/37**
   without doing anything; the port's scores live in
-  `test/conformance/README.md` and `docs/testing.md`. (2026-11-11, 2026-11-13)
+  `test/conformance/README.md` and `docs/dev/testing.md`. (2026-11-11, 2026-11-13)
 - The npm runner, pinned manifest, and fail-closed comparators live in
   `scalefold/mcp-conformance-gate` and run via `.github/workflows/conformance.yml`;
   `test/conformance/` keeps only `fixture.ml`, the repo baselines, and the
@@ -566,7 +566,7 @@ Each entry cost a build; one or two lines, dated. Group by the tool that bit.
   State the constraint, not the story.
 - If a fact is **milestone-sized** — a phase landed, a suite count moved, a
   conformance number changed — it goes to the page that owns the fact:
-  `docs/testing.md` for the gate and the suites, `test/conformance/README.md`
+  `docs/dev/testing.md` for the gate and the suites, `test/conformance/README.md`
   for a runner number, `lib/caps/README.md` for the capability layer. This file
   gets at most a pointer.
 - If a line no longer changes a decision, delete it. A reference that only grows

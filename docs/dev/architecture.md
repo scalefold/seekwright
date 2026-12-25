@@ -34,12 +34,51 @@ owner of the behaviour, not a complete inventory of its files.
 |`test/`|the suites, one per module it exercises; `support/` (`Test_support`, `Binary_harness` — the one copy of each helper), `test_properties.ml` (QCheck properties), `should_not_compile/`, `log_guard/`, `conformance/`, `corpus_html/`, `fetch_support/`|
 |`live/`|`seekwright-live`: the explicit live runner, its case inventory (`Cases`), its per-case assertions (`Checks`) and its own hermetic suite|
 |`tools/`|tree-reading instruments: `surface.ml` (the frozen manifest), `resources.ml` (the prose pins), `egress_lists.ml` (the deployment's host lists), `extract_bench/` (the extraction corpus bench and its digests)|
-|`docs/`|the operator's pages; every page describes this tree only|
+|`docs/`|user and operator documentation published on `seekwright.dev`|
+|`docs/dev/`|contributor and maintainer engineering docs (architecture, testing, live tests, container build internals, releasing, release QA, studies)|
 |`deploy/compose/`|the two-role unit set: `compose.yaml`, one config per role, the egress inputs under `egress/`, the rendered lists under `generated/`, reference Squid ACLs under `squid/`|
 |`examples/`|four runnable servers, the layer's own audit surface: `echo.ml` (mcp-kit directly with no capability layer), `caps_echo.ml` (the same tool registered through `mcp-caps`, no power), `read_source.ml` (a filesystem grant), `gated_search.ml` (a network grant)|
 |`skills/`|the operator-facing agent skills (`seekwright`, `seekwright-deploy`); the engineering skills are under `.agents/skills/`|
 
 The capability boundary is the audit surface. A grant has no constructor outside
 `mcp-caps`'s policy functions, so a test cannot hand-wire an I/O-capable app; it
-builds the app through the factory and injects at the seam instead. [`lib/caps/README.md`](../lib/caps/README.md)
+builds the app through the factory and injects at the seam instead. [`lib/caps/README.md`](../../lib/caps/README.md)
 owns that contract, and `test/should_not_compile/` pins the refusals.
+
+## Egress host generation
+
+Every outbound endpoint documented in [`../egress.md`](../egress.md) is defined
+in `lib/providers/`, `lib/fetch/fallback*.ml`, or `lib/factory/registry.ml`, and
+the same rows drive `--check --live` probes and `seekwright-live --list`:
+
+- **Provider hosts:** declared in `Registry.rows` and provider modules
+  (`Algolia.endpoint_of_deployment` derived from `[providers.algolia] app_id`
+  and `index`, `Anysearch.endpoint`, `Exa.default_uri` for `exa`/`exa:free`,
+  `Freeserp.endpoint`, `Linkup.endpoint`, `Parallel.endpoint`,
+  `Parallel.mcp_uri` for `parallel:free`, `Scrappa.endpoint`, `Serper.endpoint`,
+  `Synthetic.endpoint`, `Tavily.endpoint`, `Tinyfish.endpoint`, registry rows
+  for `deepseek`, `querit`, `search1api`, `serpapi`, and required config `url`
+  for `searxng`).
+- **Generated firewall lists:** `tools/egress_lists.ml` renders
+  `deploy/compose/generated/search-allow.txt` from `Registry.rows` and
+  `fetch-allow.txt`/`fetch-deny.txt` from `Config.known_fetch_fallbacks` plus
+  the operator files in `deploy/compose/egress/`. The `dune runtest` rules in
+  `tools/dune` diff each committed file against a fresh render so an
+  out-of-sync endpoint fails the suite. Never edit `deploy/compose/generated/`
+  by hand; refresh with `dune runtest tools --auto-promote`.
+- **Network vetting and client dial grants:** `Policy_net` resolves hostnames
+  and refuses link-local, loopback, private, multicast, broadcast, and other
+  RFC 6890 special-use addresses before a socket opens
+  (`Policy_net.special_use`, widened only when `[fetch] allow_private_addresses`
+  is enabled), re-vetting redirects up to `[fetch] max_redirects`. Because
+  `Policy_net` connects directly to the vetted address, the process ignores
+  `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY`. Client verbs (`search`, `fetch`,
+  `answer` against `--server`) instead build an endpoint-scoped grant via
+  `Policy_net.endpoint_of_uri` and `Factory.grant_of_endpoint`, pinning the
+  destination by name rather than address class so loopback is dialable for
+  `--server` while still refused by `fetch`.
+- **TLS and trust store:** TLS uses `tls-eio` with `x509`, and trust anchors
+  come from `ca-certs` (the OS store or `SSL_CERT_FILE`). The store is loaded
+  once when the network grant is constructed, making a missing trust store a
+  startup failure rather than a handshake error, with no accept-any path and no
+  per-call pin.

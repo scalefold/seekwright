@@ -110,7 +110,7 @@ from what `--check` reports.
 
 A live run is evidence only once its facts are in the plan. After a run:
 
-1. add a row to the live-run table in `docs/live-tests.md` with the
+1. add a row to the live-run table in `docs/dev/live-tests.md` with the
    date, case, branch commit, result and any inconclusive reason;
 2. when a provider passes, flip `ocaml_live_tested` for its `Registry` row in the
    change that records the run — a name leaves the OCaml-untested set only

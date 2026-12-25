@@ -4,7 +4,7 @@ What this project is for, what it will refuse, and which good wins when two coll
 Every task and decision steers by this page; if a task cannot be reconciled with it, the
 reconciliation is a change to this page in the same pull request: either the task is
 refused, or this page states which goal yields and why. The mechanism is the
-module map in [`docs/architecture.md`](architecture.md), the
+module map in [`docs/dev/architecture.md`](dev/architecture.md), the
 open work is the draft pull requests, and every name a caller may depend on is
 printed by `tools/surface.ml` and pinned in
 [`tools/surface.expected`](../tools/surface.expected).

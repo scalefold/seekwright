@@ -198,7 +198,7 @@ DOC_PAGES: list[DocPage] = [
         slug="architecture",
         title="Architecture",
         section="Security & Design",
-        source="docs/architecture.md",
+        source="docs/dev/architecture.md",
         summary="Module map, adapter layout, and library boundaries.",
     ),
     DocPage(
@@ -233,21 +233,21 @@ DOC_PAGES: list[DocPage] = [
         slug="release-qa",
         title="Release QA",
         section="Release & Verify",
-        source="docs/release-qa.md",
+        source="docs/dev/release-qa.md",
         summary="Clean-environment checklist for verifying published release artifacts and docs.",
     ),
     DocPage(
         slug="testing",
         title="Testing & Gates",
         section="Release & Verify",
-        source="docs/testing.md",
+        source="docs/dev/testing.md",
         summary="Unit suites, golden pins, and the local verification gate.",
     ),
     DocPage(
         slug="live-tests",
         title="Live Tests",
         section="Release & Verify",
-        source="docs/live-tests.md",
+        source="docs/dev/live-tests.md",
         summary="Recorded live provider verification and the seekwright-live harness.",
     ),
 ]

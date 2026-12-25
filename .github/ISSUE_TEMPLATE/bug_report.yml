@@ -12,10 +12,11 @@ body:
         send it.
 
         Before filing, it is worth knowing what is a known non-feature rather
-        than a bug: there is no search cache, the HTTP listener has no
-        authentication, `robots.txt` is not consulted, and fetched text is
-        untrusted by design. `docs/privacy.md` records what lands on disk
-        and when.
+        than a bug: there is no search cache, the HTTP listener uses one shared
+        bearer token by default (`SEEKWRIGHT_API_KEY`, or an ephemeral token
+        when unset; `--no-auth` opts out) with no user accounts or per-caller
+        quotas, `robots.txt` is not consulted, and fetched text is untrusted by
+        design. `docs/privacy.md` records what lands on disk and when.
   - type: textarea
     id: what-happened
     attributes:
@@ -40,11 +41,12 @@ body:
         state and price, then the fetch stack and the cache. It never prints a
         key: a provider it cannot use is reported as having no API key. From a
         source checkout the binary is
-        `_build/install/default/bin/seekwright`. It dials no provider;
-        `--check --live` is the variant that probes them and can spend, so paste
-        that only if you are willing to. If the server will not start at all,
-        paste the startup refusal instead — it names the missing environment
-        variable, never its value.
+        `_build/install/default/bin/seekwright`. It runs keyless, bodyless
+        readiness probes against built providers that support them and never
+        bills; `--check --live` is the variant that runs real searches and can
+        spend, so paste that only if you are willing to. If the server will not
+        start at all, paste the startup refusal instead — it names the missing
+        environment variable, never its value.
       render: shell
     validations:
       required: true
