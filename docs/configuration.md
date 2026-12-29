@@ -256,14 +256,10 @@ after each retrieval step and once all fetched material is collected, before
 sending the model request. Leaving `cost_per_1k_in` or `cost_per_1k_out` unset
 leaves the model call's own cost unbounded rather than counting it as zero.
 
-`[safety]` is off by default (`enabled = false`). Server startup refuses
-`enabled = true` until request-path screening is wired, so the server never
-serves unscreened responses while safety is enabled. Use `seekwright --check` to
-validate `[safety]` settings and probe the configured endpoint.
-
-Enabling `[safety]` requires `endpoint` (an `http://` or `https://` URL with a
-host); `SEEKWRIGHT_SAFETY_API_KEY` is optional, and `model` is optional (at most
-256 bytes). Configuration validates `timeout_seconds` in `(0, 60]`,
+`[safety]` is off by default (`enabled = false`). Enabling it requires
+`endpoint` (an `http://` or `https://` URL with a host); `SEEKWRIGHT_SAFETY_API_KEY`
+is optional, and `model` is optional (at most 256 bytes). Configuration
+validates `timeout_seconds` in `(0, 60]`,
 `0 < warn_threshold <= block_threshold <= 1`, `chunk_chars` in `[128, 8000]`,
 `chunk_overlap_chars` in `[0, chunk_chars - 1]`, `max_chunks` in `[1, 128]`,
 and `max_batch_size` in `[1, 64]`. `default_mode` accepts `off`, `warn`,

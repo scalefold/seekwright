@@ -6,6 +6,12 @@ type recency = Day | Week | Month | Year
 type depth = Brief | Report
 type mode = Free
 
+type safety_mode = Config.safety_mode =
+  | Safety_off
+  | Safety_warn
+  | Safety_quarantine
+  | Safety_block
+
 type search_query = {
   query : string;
   max_results : int;
@@ -66,6 +72,7 @@ type search_request = {
   recency : recency option;
   language : string option;
   safe_search : bool option;
+  safety : safety_mode option;
 }
 
 type fetch_request = {
@@ -75,6 +82,7 @@ type fetch_request = {
   path : string option;
   structure : bool;
   provider : string option;
+  safety : safety_mode option;
 }
 
 type answer_request = {
@@ -87,6 +95,7 @@ type answer_request = {
   recency : recency option;
   language : string option;
   safe_search : bool option;
+  safety : safety_mode option;
 }
 
 type answer_source = { source_title : string; source_url : string; source_provider : string }
@@ -281,6 +290,20 @@ let mode_of_yojson = function
   | `String "free" -> Ok Free
   | json -> Error (type_error "\"free\"" json)
 
+let safety_mode_of_yojson = function
+  | `String "off" -> Ok Safety_off
+  | `String "warn" -> Ok Safety_warn
+  | `String "quarantine" -> Ok Safety_quarantine
+  | `String "block" -> Ok Safety_block
+  | json -> Error (type_error "one of off|warn|quarantine|block" json)
+
+let opt_safety_mode name kvs =
+  match find name kvs with
+  | None | Some `Null -> Ok None
+  | Some json ->
+      let* value = safety_mode_of_yojson json in
+      Ok (Some value)
+
 let opt_recency name kvs =
   match find name kvs with
   | None | Some `Null -> Ok None
@@ -372,14 +395,16 @@ let search_request_to_yojson (r : search_request) : Yojson.Safe.t =
     @ field_words "exclude_domains" r.exclude_domains
     @ field_value "recency" (fun v -> `String (string_of_recency v)) r.recency
     @ field_str "language" r.language
-    @ field_bool "safe_search" r.safe_search)
+    @ field_bool "safe_search" r.safe_search
+    @ field_value "safety" (fun v -> `String (Config.show_safety_mode v)) r.safety)
 
 let fetch_request_to_yojson (r : fetch_request) : Yojson.Safe.t =
   `Assoc
     ([ ("url", `String r.url) ]
     @ field_int "offset" r.offset @ field_str "query" r.query @ field_str "path" r.path
     @ [ ("structure", `Bool r.structure) ]
-    @ field_str "provider" r.provider)
+    @ field_str "provider" r.provider
+    @ field_value "safety" (fun v -> `String (Config.show_safety_mode v)) r.safety)
 
 let answer_source_to_yojson (s : answer_source) : Yojson.Safe.t =
   `Assoc
@@ -399,7 +424,8 @@ let answer_request_to_yojson (r : answer_request) : Yojson.Safe.t =
     @ field_words "exclude_domains" r.exclude_domains
     @ field_value "recency" (fun v -> `String (string_of_recency v)) r.recency
     @ field_str "language" r.language
-    @ field_bool "safe_search" r.safe_search)
+    @ field_bool "safe_search" r.safe_search
+    @ field_value "safety" (fun v -> `String (Config.show_safety_mode v)) r.safety)
 
 let answer_response_to_yojson (r : answer_response) : Yojson.Safe.t =
   `Assoc
@@ -586,6 +612,7 @@ let search_request_allowed =
     "recency";
     "language";
     "safe_search";
+    "safety";
   ]
 
 let search_request_of_yojson (json : Yojson.Safe.t) =
@@ -623,6 +650,7 @@ let search_request_of_yojson (json : Yojson.Safe.t) =
         Ok (Some s)
   in
   let* safe_search = opt_bool "safe_search" kvs in
+  let* safety = opt_safety_mode "safety" kvs in
   Ok
     {
       query;
@@ -634,12 +662,13 @@ let search_request_of_yojson (json : Yojson.Safe.t) =
       recency;
       language;
       safe_search;
+      safety;
     }
 
 (* In the order the request schema declares them: the order is not read by the
    decoder, which only asks membership, but it is what keeps the schema's key
    order pinned. *)
-let fetch_request_allowed = [ "url"; "offset"; "query"; "path"; "provider"; "structure" ]
+let fetch_request_allowed = [ "url"; "offset"; "query"; "path"; "provider"; "structure"; "safety" ]
 
 let fetch_request_of_yojson (json : Yojson.Safe.t) =
   let* kvs = as_assoc json in
@@ -672,7 +701,8 @@ let fetch_request_of_yojson (json : Yojson.Safe.t) =
   in
   let* structure = default_bool "structure" kvs false in
   let* provider = opt_string "provider" kvs in
-  Ok { url; offset; query; path; structure; provider }
+  let* safety = opt_safety_mode "safety" kvs in
+  Ok { url; offset; query; path; structure; provider; safety }
 
 let answer_request_allowed =
   [
@@ -685,6 +715,7 @@ let answer_request_allowed =
     "recency";
     "language";
     "safe_search";
+    "safety";
   ]
 
 let answer_request_of_yojson (json : Yojson.Safe.t) =
@@ -736,6 +767,7 @@ let answer_request_of_yojson (json : Yojson.Safe.t) =
         Ok (Some s)
   in
   let* safe_search = opt_bool "safe_search" kvs in
+  let* safety = opt_safety_mode "safety" kvs in
   Ok
     {
       query;
@@ -747,6 +779,7 @@ let answer_request_of_yojson (json : Yojson.Safe.t) =
       recency;
       language;
       safe_search;
+      safety;
     }
 
 let answer_source_allowed = [ "title"; "url"; "provider" ]

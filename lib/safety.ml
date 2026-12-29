@@ -81,14 +81,15 @@ type t = {
   config : Config.safety_config;
   net : Provider.Net.t;
   api_key : string option;
+  usage : Usage.t option;
   log : log;
   clock : unit -> float;
 }
 
 let normalize_key = function Some k when k <> "" -> Some k | _ -> None
 
-let create config ~net ?api_key ?(log = quiet) ~clock () =
-  { config; net; api_key = normalize_key api_key; log; clock }
+let create config ~net ?api_key ?usage ?(log = quiet) ~clock () =
+  { config; net; api_key = normalize_key api_key; usage; log; clock }
 
 let resolve_for_call ~safety config requested =
   let* mode = resolve_mode config requested in
@@ -593,7 +594,12 @@ let skipped_notice skipped =
     ]
   else []
 
-let screen_search (t : t) ~mode ~results ~answer =
+let record_metric ~usage (t : t) ~tool ~action ~ms =
+  match match usage with Some _ as u -> u | None -> t.usage with
+  | None -> ()
+  | Some u -> Usage.record_safety u ~tool ~action ~ms
+
+let screen_search ?usage (t : t) ~mode ~results ~answer =
   if mode = Safety_off then
     Screened { results; answer; notice = None; flagged = 0; removed = 0; max_score = 0.0 }
   else
@@ -623,17 +629,20 @@ let screen_search (t : t) ~mode ~results ~answer =
     let all_chunks = List.rev !chunk_items in
     let total_items = List.length !logical_ids in
     if all_chunks = [] then begin
+      let ms = elapsed_ms t.clock started in
+      record_metric ~usage t ~tool:"search" ~action:"pass" ~ms;
       log_verdict t ~surface:"search" ~mode ~verdict:Clean ~action:"pass" ~items:total_items
-        ~chunks:0 ~batches:0 ~flagged:0 ~removed:0 ~max_score:0.0 ~skipped_chars:0
-        ~ms:(elapsed_ms t.clock started);
+        ~chunks:0 ~batches:0 ~flagged:0 ~removed:0 ~max_score:0.0 ~skipped_chars:0 ~ms;
       Screened { results; answer; notice = None; flagged = 0; removed = 0; max_score = 0.0 }
     end
     else
       match classify_batches t all_chunks with
       | Error err -> (
-          log_error t ~surface:"search" ~mode ~err ~ms:(elapsed_ms t.clock started);
+          let ms = elapsed_ms t.clock started in
+          log_error t ~surface:"search" ~mode ~err ~ms;
           match t.config.on_error with
           | Fail_open ->
+              record_metric ~usage t ~tool:"search" ~action:"error_open" ~ms;
               Screened
                 {
                   results;
@@ -644,6 +653,7 @@ let screen_search (t : t) ~mode ~results ~answer =
                   max_score = 0.0;
                 }
           | Fail_closed ->
+              record_metric ~usage t ~tool:"search" ~action:"error_closed" ~ms;
               Unavailable (Printf.sprintf "safety screening failed (%s)" (show_error_kind err.kind))
           )
       | Ok (scores, batch_count) -> (
@@ -661,6 +671,7 @@ let screen_search (t : t) ~mode ~results ~answer =
           let skipped_chars = !skipped_total in
           match mode with
           | Safety_block when has_high_risk ->
+              record_metric ~usage t ~tool:"search" ~action:"block" ~ms;
               log_verdict t ~surface:"search" ~mode ~verdict:overall_verdict ~action:"block"
                 ~items:total_items ~chunks:(List.length all_chunks) ~batches:batch_count ~flagged
                 ~removed:total_items ~max_score ~skipped_chars ~ms;
@@ -702,6 +713,7 @@ let screen_search (t : t) ~mode ~results ~answer =
                  else [])
                 @ skipped_notice skipped_chars
               in
+              record_metric ~usage t ~tool:"search" ~action ~ms;
               log_verdict t ~surface:"search" ~mode ~verdict:overall_verdict ~action
                 ~items:total_items ~chunks:(List.length all_chunks) ~batches:batch_count ~flagged
                 ~removed:!removed ~max_score ~skipped_chars ~ms;
@@ -725,13 +737,14 @@ let screen_search (t : t) ~mode ~results ~answer =
                  else [])
                 @ skipped_notice skipped_chars
               in
+              record_metric ~usage t ~tool:"search" ~action ~ms;
               log_verdict t ~surface:"search" ~mode ~verdict:overall_verdict ~action
                 ~items:total_items ~chunks:(List.length all_chunks) ~batches:batch_count ~flagged
                 ~removed:0 ~max_score ~skipped_chars ~ms;
               Screened
                 { results; answer; notice = join_notices notices; flagged; removed = 0; max_score })
 
-let screen_fetch (t : t) ~mode ~title ~text ~matches =
+let screen_fetch ?usage (t : t) ~mode ~title ~text ~matches =
   if mode = Safety_off then
     Screened { title; text; matches; notice = None; flagged = 0; removed = 0; max_score = 0.0 }
   else
@@ -759,17 +772,20 @@ let screen_fetch (t : t) ~mode ~title ~text ~matches =
     let all_chunks = List.rev !chunk_items in
     let total_items = List.length !logical_ids in
     if all_chunks = [] then begin
+      let ms = elapsed_ms t.clock started in
+      record_metric ~usage t ~tool:"fetch" ~action:"pass" ~ms;
       log_verdict t ~surface:"fetch" ~mode ~verdict:Clean ~action:"pass" ~items:total_items
-        ~chunks:0 ~batches:0 ~flagged:0 ~removed:0 ~max_score:0.0 ~skipped_chars:0
-        ~ms:(elapsed_ms t.clock started);
+        ~chunks:0 ~batches:0 ~flagged:0 ~removed:0 ~max_score:0.0 ~skipped_chars:0 ~ms;
       Screened { title; text; matches; notice = None; flagged = 0; removed = 0; max_score = 0.0 }
     end
     else
       match classify_batches t all_chunks with
       | Error err -> (
-          log_error t ~surface:"fetch" ~mode ~err ~ms:(elapsed_ms t.clock started);
+          let ms = elapsed_ms t.clock started in
+          log_error t ~surface:"fetch" ~mode ~err ~ms;
           match t.config.on_error with
           | Fail_open ->
+              record_metric ~usage t ~tool:"fetch" ~action:"error_open" ~ms;
               Screened
                 {
                   title;
@@ -781,6 +797,7 @@ let screen_fetch (t : t) ~mode ~title ~text ~matches =
                   max_score = 0.0;
                 }
           | Fail_closed ->
+              record_metric ~usage t ~tool:"fetch" ~action:"error_closed" ~ms;
               Unavailable (Printf.sprintf "safety screening failed (%s)" (show_error_kind err.kind))
           )
       | Ok (scores, batch_count) -> (
@@ -798,6 +815,7 @@ let screen_fetch (t : t) ~mode ~title ~text ~matches =
           let skipped_chars = !skipped_total in
           match mode with
           | Safety_block when has_high_risk ->
+              record_metric ~usage t ~tool:"fetch" ~action:"block" ~ms;
               log_verdict t ~surface:"fetch" ~mode ~verdict:overall_verdict ~action:"block"
                 ~items:total_items ~chunks:(List.length all_chunks) ~batches:batch_count ~flagged
                 ~removed:total_items ~max_score ~skipped_chars ~ms;
@@ -853,6 +871,7 @@ let screen_fetch (t : t) ~mode ~title ~text ~matches =
                  else [])
                 @ skipped_notice skipped_chars
               in
+              record_metric ~usage t ~tool:"fetch" ~action ~ms;
               log_verdict t ~surface:"fetch" ~mode ~verdict:overall_verdict ~action
                 ~items:total_items ~chunks:(List.length all_chunks) ~batches:batch_count ~flagged
                 ~removed:!removed ~max_score ~skipped_chars ~ms;
@@ -877,6 +896,7 @@ let screen_fetch (t : t) ~mode ~title ~text ~matches =
                  else [])
                 @ skipped_notice skipped_chars
               in
+              record_metric ~usage t ~tool:"fetch" ~action ~ms;
               log_verdict t ~surface:"fetch" ~mode ~verdict:overall_verdict ~action
                 ~items:total_items ~chunks:(List.length all_chunks) ~batches:batch_count ~flagged
                 ~removed:0 ~max_score ~skipped_chars ~ms;

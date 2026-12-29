@@ -276,6 +276,8 @@ type t = {
   fetch : money;
   answers : answer_totals;
   mutable runs : (string * (string * int) list) list;
+  mutable safety_checks : ((string * string) * int) list;
+  mutable safety_duration : (string * (int * int)) list;
 }
 
 let day_totals () : day_totals =
@@ -777,6 +779,8 @@ let create ~now ?log ?history_path ?(recent = recent_default) ?(keep_days = keep
       fetch = money ();
       answers = answer_totals ();
       runs = [];
+      safety_checks = [];
+      safety_duration = [];
     }
   in
   match history_path with
@@ -827,6 +831,31 @@ let record_answer (t : t) ~(run : string) (m : answer_metrics) ?error () : unit 
   Eio.Mutex.use_ro t.lock (fun () ->
       ignore (apply t entry);
       append t entry)
+
+let normalize_safety_tool = function "search" -> "search" | "fetch" -> "fetch" | _ -> "other"
+
+let normalize_safety_action = function
+  | ("pass" | "warn" | "quarantine" | "block" | "error_open" | "error_closed") as a -> a
+  | _ -> "other"
+
+let set_pair (key : string * string) (value : 'a) (fields : ((string * string) * 'a) list) :
+    ((string * string) * 'a) list =
+  if List.mem_assoc key fields then
+    List.map (fun (k, v) -> (k, if k = key then value else v)) fields
+  else fields @ [ (key, value) ]
+
+let record_safety (t : t) ~(tool : string) ~(action : string) ~(ms : int) : unit =
+  let tool = normalize_safety_tool tool in
+  let action = normalize_safety_action action in
+  let ms = max 0 ms in
+  Eio.Mutex.use_ro t.lock (fun () ->
+      let key = (tool, action) in
+      let prev = Option.value ~default:0 (List.assoc_opt key t.safety_checks) in
+      t.safety_checks <- set_pair key (prev + 1) t.safety_checks;
+      let prev_sum, prev_count =
+        Option.value ~default:(0, 0) (List.assoc_opt tool t.safety_duration)
+      in
+      t.safety_duration <- set tool (prev_sum + ms, prev_count + 1) t.safety_duration)
 
 (* The two figures an off-proxy bound has to see: what the search providers charged
    this process, and what the fetch rungs charged for the pages they read. An
@@ -1157,6 +1186,35 @@ let to_prometheus_unlocked ?uptime_s (t : t) : string =
     add "seekwright_duration_ms_count{tool=\"fetch\",provider=\"fetch\"} %d\n" t.fetches;
   if t.answers.calls > 0 then
     add "seekwright_duration_ms_count{tool=\"answer\",provider=\"agent\"} %d\n" t.answers.calls;
+  add "# HELP seekwright_safety_checks_total Total content safety screening checks.\n";
+  add "# TYPE seekwright_safety_checks_total counter\n";
+  let safety_checks =
+    List.sort
+      (fun ((t1, a1), _) ((t2, a2), _) ->
+        let c = String.compare t1 t2 in
+        if c <> 0 then c else String.compare a1 a2)
+      t.safety_checks
+  in
+  List.iter
+    (fun ((tool, action), count) ->
+      add "seekwright_safety_checks_total{tool=\"%s\",action=\"%s\"} %d\n" (prom_escape_label tool)
+        (prom_escape_label action) count)
+    safety_checks;
+  add
+    "# HELP seekwright_safety_duration_ms_sum Cumulative content safety screening duration in \
+     milliseconds.\n";
+  add "# TYPE seekwright_safety_duration_ms_sum counter\n";
+  let safety_duration = List.sort (fun (t1, _) (t2, _) -> String.compare t1 t2) t.safety_duration in
+  List.iter
+    (fun (tool, (ms_sum, _)) ->
+      add "seekwright_safety_duration_ms_sum{tool=\"%s\"} %d\n" (prom_escape_label tool) ms_sum)
+    safety_duration;
+  add "# HELP seekwright_safety_duration_ms_count Count of timed content safety screening checks.\n";
+  add "# TYPE seekwright_safety_duration_ms_count counter\n";
+  List.iter
+    (fun (tool, (_, count)) ->
+      add "seekwright_safety_duration_ms_count{tool=\"%s\"} %d\n" (prom_escape_label tool) count)
+    safety_duration;
   (match uptime_s with
   | Some u ->
       add "# HELP seekwright_process_uptime_seconds Process uptime in seconds.\n";

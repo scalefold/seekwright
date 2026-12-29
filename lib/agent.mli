@@ -16,6 +16,11 @@ val temperature : float
 val answer_system_prompt : string
 (** System prompt requiring strict citation against numbered material. *)
 
+type error =
+  | Refused of string  (** nothing billed; the caller can act (REST 400) *)
+  | Blocked of string  (** content safety rejected retrieved material (REST 422) *)
+  | Failed of string  (** retrieval or model completion failed (REST 502) *)
+
 type t
 (** Agent mode engine. *)
 
@@ -44,7 +49,8 @@ val answer :
   ?recency:Model.recency ->
   ?language:string ->
   ?safe_search:bool ->
+  ?safety:Model.safety_mode ->
   unit ->
-  (Model.answer_response, string) result
+  (Model.answer_response, error) result
 (** Answers [query] using the fixed retrieval plan, executing one model call and returning verified
-    sources. *)
+    sources. [?safety] overrides [safety.default_mode] for retrieval when permitted by config. *)

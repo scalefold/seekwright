@@ -1,6 +1,7 @@
 ../lib/agent.cmo : \
     ../lib/usage.cmi \
     ../lib/sanitize.cmi \
+    ../lib/safety.cmi \
     ../lib/provider.cmi \
     ../lib/model.cmi \
     ../lib/engine.cmi \
@@ -9,6 +10,7 @@
 ../lib/agent.cmx : \
     ../lib/usage.cmx \
     ../lib/sanitize.cmx \
+    ../lib/safety.cmx \
     ../lib/provider.cmx \
     ../lib/model.cmx \
     ../lib/engine.cmx \
@@ -35,6 +37,7 @@
 ../lib/engine.cmo : \
     ../lib/usage.cmi \
     ../lib/sanitize.cmi \
+    ../lib/safety.cmi \
     ../lib/router.cmi \
     ../lib/provider.cmi \
     ../lib/model.cmi \
@@ -45,6 +48,7 @@
 ../lib/engine.cmx : \
     ../lib/usage.cmx \
     ../lib/sanitize.cmx \
+    ../lib/safety.cmx \
     ../lib/router.cmx \
     ../lib/provider.cmx \
     ../lib/model.cmx \
@@ -54,6 +58,7 @@
     ../lib/engine.cmi
 ../lib/engine.cmi : \
     ../lib/usage.cmi \
+    ../lib/safety.cmi \
     ../lib/router.cmi \
     ../lib/provider.cmi \
     ../lib/model.cmi \
@@ -87,11 +92,14 @@
     ../lib/config.cmi
 ../lib/model.cmo : \
     ../lib/sanitize.cmi \
+    ../lib/config.cmi \
     ../lib/model.cmi
 ../lib/model.cmx : \
     ../lib/sanitize.cmx \
+    ../lib/config.cmx \
     ../lib/model.cmi
-../lib/model.cmi :
+../lib/model.cmi : \
+    ../lib/config.cmi
 ../lib/prompts.cmo : \
     ../lib/agent.cmi \
     ../lib/prompts.cmi
@@ -113,18 +121,21 @@
     ../lib/router.cmi
 ../lib/router.cmi :
 ../lib/safety.cmo : \
+    ../lib/usage.cmi \
     ../lib/provider.cmi \
     ../lib/model.cmi \
     ../lib/log.cmi \
     ../lib/config.cmi \
     ../lib/safety.cmi
 ../lib/safety.cmx : \
+    ../lib/usage.cmx \
     ../lib/provider.cmx \
     ../lib/model.cmx \
     ../lib/log.cmx \
     ../lib/config.cmx \
     ../lib/safety.cmi
 ../lib/safety.cmi : \
+    ../lib/usage.cmi \
     ../lib/provider.cmi \
     ../lib/model.cmi \
     ../lib/log.cmi \

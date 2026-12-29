@@ -63,9 +63,20 @@ let build_app ~sw
               ~failure_threshold:config.Config.search.Config.health_failure_threshold
               ~cooldown_seconds:config.Config.search.Config.health_cooldown_seconds ~log ()
           in
+          let* safety =
+            if not config.Config.safety.Config.enabled then Ok None
+            else
+              match safety_net ~sw ~net:env#net ~mono_clock ~audit config with
+              | Error message -> Error message
+              | Ok net ->
+                  Ok
+                    (Some
+                       (Safety.create config.Config.safety ~net:(Provider.Net.of_grant net)
+                          ?api_key:(Config.safety_api_key ()) ~usage ~log ~clock:mono_now ()))
+          in
           let search =
-            Engine.Search.create config ~health:board ~usage ~log built.built ~clock:mono_now ~now
-              ()
+            Engine.Search.create config ~health:board ~usage ?safety ~log built.built
+              ~clock:mono_now ~now ()
           in
           let* capture_state =
             Fetch_stack.build_capture ~sw ~mono_clock ~now ~audit ~fs:env#fs ~log config
@@ -83,8 +94,8 @@ let build_app ~sw
                 | Error message -> Error message
                 | Ok cache -> (
                     match
-                      Engine.Fetch.create config local ~readers ?cache ~usage ~log ~fallbacks
-                        ~clock:mono_now ~now ()
+                      Engine.Fetch.create config local ~readers ?cache ~usage ?safety ~log
+                        ~fallbacks ~clock:mono_now ~now ()
                     with
                     | Ok engine -> Ok (Some engine)
                     | Error message -> Error message))
@@ -99,22 +110,6 @@ let build_app ~sw
                     (Some
                        (Agent.create config ~net:(Provider.Net.of_grant net) search
                           ?fetch_engine:fetch ~usage ~log ~clock:mono_now ~now ()))
-          in
-          let* () =
-            if not config.Config.safety.Config.enabled then Ok ()
-            else
-              match safety_net ~sw ~net:env#net ~mono_clock ~audit config with
-              | Error message -> Error message
-              | Ok net ->
-                  (* Fail closed until request-path screening is wired: never boot unscreened. *)
-                  let _screener =
-                    Safety.create config.Config.safety ~net:(Provider.Net.of_grant net)
-                      ?api_key:(Config.safety_api_key ()) ~log ~clock:mono_now ()
-                  in
-                  Error
-                    "safety.enabled = true cannot start yet: runtime safety screening is not yet \
-                     wired in server request paths (use `seekwright --check` to validate and probe \
-                     [safety] config)"
           in
           Ok
             ( {

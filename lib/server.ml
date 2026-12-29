@@ -7,13 +7,13 @@ module Utf8 = Seekwright_text.Utf8
 
 let ( let* ) = Result.bind
 
-let obj ?(additional = true) properties required =
+let obj ?(additional = false) properties required =
   `Assoc
     [
       ("type", `String "object");
       ("properties", `Assoc properties);
       ("required", `List (List.map (fun name -> `String name) required));
-      ("additionalProperties", `Bool (not additional));
+      ("additionalProperties", `Bool additional);
     ]
 
 let str ?min ?max () =
@@ -49,6 +49,7 @@ let string_list ?max_items () =
 
 let provider_enum = enum Config.known_providers
 let recency_enum = enum [ "day"; "week"; "month"; "year" ]
+let safety_enum = enum [ "off"; "warn"; "quarantine"; "block" ]
 
 (* The property tables. Each name comes from the wire model's own key list and
    the schema for it from the table beside the list, so a wire field is spelled
@@ -77,6 +78,7 @@ let search_properties =
       ("recency", recency_enum);
       ("language", str ~min:2 ~max:2 ());
       ("safe_search", bool ());
+      ("safety", safety_enum);
     ]
 
 let fetch_properties =
@@ -88,6 +90,7 @@ let fetch_properties =
       ("path", str ~min:1 ~max:400 ());
       ("provider", str ());
       ("structure", bool ~default:false ());
+      ("safety", safety_enum);
     ]
 
 let answer_properties =
@@ -104,6 +107,7 @@ let answer_properties =
       ("recency", recency_enum);
       ("language", str ~min:2 ~max:2 ());
       ("safe_search", bool ());
+      ("safety", safety_enum);
     ]
 
 (* The response schemas: the wire models as objects. Only the fields the
@@ -358,17 +362,18 @@ let search_output (r : Model.search_response) =
    and 502, and a disabled verb is 404 on REST only. *)
 let dispatch_search app (req : Model.search_request) =
   Engine.Search.search app.search ?provider:req.Model.provider ?mode:(mode_of req.Model.mode)
-    (search_query_of req)
+    ?safety:req.Model.safety (search_query_of req)
 
 let dispatch_fetch engine (req : Model.fetch_request) =
   Engine.Fetch.fetch engine ?offset:req.Model.offset ?query:req.Model.query ?path:req.Model.path
-    ~structure:req.Model.structure ?provider:req.Model.provider req.Model.url
+    ~structure:req.Model.structure ?provider:req.Model.provider ?safety:req.Model.safety
+    req.Model.url
 
 let dispatch_answer agent (req : Model.answer_request) =
   Agent.answer agent ~query:req.Model.query ?extra_queries:req.Model.extra_queries
     ?depth:req.Model.depth ?provider:req.Model.provider ?include_domains:req.Model.include_domains
     ?exclude_domains:req.Model.exclude_domains ?recency:req.Model.recency
-    ?language:req.Model.language ?safe_search:req.Model.safe_search ()
+    ?language:req.Model.language ?safe_search:req.Model.safe_search ?safety:req.Model.safety ()
 
 let search_tool =
   Tool.make ~title:"Web Search" ~description:Prompts.search_description
@@ -379,6 +384,7 @@ let search_tool =
       match dispatch_search app req with
       | Ok response -> Ok (search_output response)
       | Error (Engine.Search.Refused message) -> Error (Error.make Error.Invalid ~message)
+      | Error (Engine.Search.Blocked message) -> Error (Error.make Error.Denied ~message)
       | Error (Engine.Search.Failed message) -> Error (Error.make Error.Failed ~message))
     "search"
 
@@ -398,6 +404,7 @@ let fetch_tool =
                  exactly as the REST route carries it. *)
               Ok (output_of (Model.fetch_response_to_yojson response))
           | Error (Engine.Fetch.Refused message) -> Error (Error.make Error.Invalid ~message)
+          | Error (Engine.Fetch.Blocked message) -> Error (Error.make Error.Denied ~message)
           | Error (Engine.Fetch.Failed message) -> Error (Error.make Error.Failed ~message)))
     "fetch"
 
@@ -418,7 +425,9 @@ let answer_tool =
           | Ok _ -> (
               match dispatch_answer agent req with
               | Ok response -> Ok (output_of (Model.answer_response_to_yojson response))
-              | Error message -> Error (Error.make Error.Failed ~message))))
+              | Error (Agent.Refused message) -> Error (Error.make Error.Invalid ~message)
+              | Error (Agent.Blocked message) -> Error (Error.make Error.Denied ~message)
+              | Error (Agent.Failed message) -> Error (Error.make Error.Failed ~message))))
     "answer"
 
 let registry app =
@@ -542,6 +551,7 @@ let api_search app ~stopping body =
             match dispatch_search app req with
             | Ok response -> json_response 200 (Model.search_response_to_yojson response)
             | Error (Engine.Search.Refused message) -> error_response 400 message
+            | Error (Engine.Search.Blocked message) -> error_response 422 message
             | Error (Engine.Search.Failed message) -> error_response 502 message))
 
 let api_fetch app ~stopping body =
@@ -559,6 +569,7 @@ let api_fetch app ~stopping body =
                 match dispatch_fetch engine req with
                 | Ok response -> json_response 200 (Model.fetch_response_to_yojson response)
                 | Error (Engine.Fetch.Refused message) -> error_response 400 message
+                | Error (Engine.Fetch.Blocked message) -> error_response 422 message
                 | Error (Engine.Fetch.Failed message) -> error_response 502 message)))
 
 let api_answer app ~stopping body =
@@ -580,7 +591,9 @@ let api_answer app ~stopping body =
                 | Ok _ -> (
                     match dispatch_answer agent req with
                     | Ok response -> json_response 200 (Model.answer_response_to_yojson response)
-                    | Error message -> error_response 502 message))))
+                    | Error (Agent.Refused message) -> error_response 400 message
+                    | Error (Agent.Blocked message) -> error_response 422 message
+                    | Error (Agent.Failed message) -> error_response 502 message))))
 
 let dashboard_enabled app = app.config.Config.dashboard.Config.enabled
 

@@ -11,7 +11,7 @@ fields included.
 
 ## MCP tools (3)
 
-### `answer` (9 arguments)
+### `answer` (10 arguments)
 
 - `query`
 - `extra_queries`
@@ -22,8 +22,9 @@ fields included.
 - `recency`
 - `language`
 - `safe_search`
+- `safety`
 
-### `fetch` (6 arguments)
+### `fetch` (7 arguments)
 
 - `url`
 - `offset`
@@ -31,8 +32,9 @@ fields included.
 - `path`
 - `provider`
 - `structure`
+- `safety`
 
-### `search` (9 arguments)
+### `search` (10 arguments)
 
 - `query`
 - `provider`
@@ -43,10 +45,11 @@ fields included.
 - `recency`
 - `language`
 - `safe_search`
+- `safety`
 
 ## REST routes (3)
 
-### `POST /api/v1/answer` (`AnswerRequest`, 9 body keys)
+### `POST /api/v1/answer` (`AnswerRequest`, 10 body keys)
 
 - `depth`
 - `exclude_domains`
@@ -57,17 +60,19 @@ fields included.
 - `query`
 - `recency`
 - `safe_search`
+- `safety`
 
-### `POST /api/v1/fetch` (`FetchRequest`, 6 body keys)
+### `POST /api/v1/fetch` (`FetchRequest`, 7 body keys)
 
 - `offset`
 - `path`
 - `provider`
 - `query`
+- `safety`
 - `structure`
 - `url`
 
-### `POST /api/v1/search` (`SearchRequest`, 9 body keys)
+### `POST /api/v1/search` (`SearchRequest`, 10 body keys)
 
 - `exclude_domains`
 - `include_domains`
@@ -78,6 +83,7 @@ fields included.
 - `query`
 - `recency`
 - `safe_search`
+- `safety`
 
 ## Routes outside the frozen projection (4)
 

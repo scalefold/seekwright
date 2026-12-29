@@ -178,8 +178,6 @@ max_cost_usd = 0.25           # per-call abort: this call's priced search money 
 # Content safety screening against an operator-configured classifier endpoint.
 # Off by default; enabling it requires `endpoint` and optionally reads
 # SEEKWRIGHT_SAFETY_API_KEY from the environment.
-# Server startup refuses `enabled = true` until request-path screening is wired;
-# use `seekwright --check` to validate settings and probe `endpoint`.
 enabled = false
 default_mode = "warn"            # "off", "warn", "quarantine", or "block"
 # endpoint = "http://safety.internal:8081"  # required when enabled = true

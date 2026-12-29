@@ -8,6 +8,12 @@ type depth = Brief | Report
 type mode =
   | Free  (** [mode] is the [search] tool's [Literal["free"]]; [Free] is its only value. *)
 
+type safety_mode = Config.safety_mode =
+  | Safety_off
+  | Safety_warn
+  | Safety_quarantine
+  | Safety_block  (** Per-call content safety mode override. *)
+
 type search_query = {
   query : string;
   max_results : int;
@@ -80,6 +86,7 @@ type search_request = {
   recency : recency option;
   language : string option;
   safe_search : bool option;
+  safety : safety_mode option;
 }
 (** The [search] tool's parameter set, as a REST body spells it. [provider] is a plain string, not a
     vocabulary: which names a deployment serves is config, a key and a permission set. Omitting it
@@ -92,6 +99,7 @@ type fetch_request = {
   path : string option;
   structure : bool;
   provider : string option;
+  safety : safety_mode option;
 }
 (** The [fetch] tool's parameter set. Omitting [provider] *is* the local read. *)
 
@@ -105,6 +113,7 @@ type answer_request = {
   recency : recency option;
   language : string option;
   safe_search : bool option;
+  safety : safety_mode option;
 }
 (** The [answer] tool's parameter set. [depth = None] means the plan applies the tool's default,
     exactly as [Some Brief] does. *)

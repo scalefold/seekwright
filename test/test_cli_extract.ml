@@ -129,7 +129,42 @@ let test_search_unset_fields_absent () =
   let body = search "qq" in
   List.iter
     (fun key -> Alcotest.(check bool) (key ^ " absent") false (has key body))
-    [ "provider"; "include_domains"; "exclude_domains"; "recency"; "language"; "safe_search" ]
+    [
+      "provider";
+      "include_domains";
+      "exclude_domains";
+      "recency";
+      "language";
+      "safe_search";
+      "safety";
+    ]
+
+let test_safety_flag_across_verbs () =
+  List.iter
+    (fun mode ->
+      let sb = search "qq" ~extra:[ "--safety"; mode ] in
+      Alcotest.(check string)
+        ("search safety " ^ mode) mode
+        (Option.value ~default:"" (str "safety" sb));
+      let fb = fetch "http://x.example/a" ~extra:[ "--safety"; mode ] in
+      Alcotest.(check string)
+        ("fetch safety " ^ mode) mode
+        (Option.value ~default:"" (str "safety" fb));
+      let ab = answer "why" ~extra:[ "--safety"; mode ] in
+      Alcotest.(check string)
+        ("answer safety " ^ mode) mode
+        (Option.value ~default:"" (str "safety" ab)))
+    [ "off"; "warn"; "quarantine"; "block" ]
+
+let test_bad_safety () =
+  match Extract.scan_args [ "qq"; "--safety"; "strict" ] with
+  | Error message ->
+      Alcotest.(check string) "sentence" "--safety needs off, warn, quarantine or block" message
+  | Ok scanned -> (
+      match Extract.search_body scanned with
+      | Error message ->
+          Alcotest.(check string) "sentence" "--safety needs off, warn, quarantine or block" message
+      | Ok _ -> Alcotest.fail "a bogus safety mode was accepted")
 
 let test_search_recency_values () =
   List.iter
@@ -270,12 +305,14 @@ let () =
             test_fetch_structure_absent_when_unset;
           Alcotest.test_case "answer: extra queries and depth" `Quick
             test_answer_extra_queries_repeat;
+          Alcotest.test_case "all verbs: --safety values" `Quick test_safety_flag_across_verbs;
         ] );
       ( "usage errors",
         [
           Alcotest.test_case "needs a QUERY" `Quick test_needs_a_query;
           Alcotest.test_case "exactly one QUERY" `Quick test_exactly_one_query;
           Alcotest.test_case "bad recency" `Quick test_bad_recency;
+          Alcotest.test_case "bad safety" `Quick test_bad_safety;
           Alcotest.test_case "bad max-results" `Quick test_bad_max_results;
           Alcotest.test_case "flag needs a value" `Quick test_flag_needs_value;
           Alcotest.test_case "bad depth" `Quick test_bad_depth;

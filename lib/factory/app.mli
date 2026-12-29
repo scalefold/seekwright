@@ -28,7 +28,7 @@ val build_app :
     [dashboard.history_path] is a config problem and reads as one), the shared health board, the
     search engine over the built providers, the fetch engine when enabled, and the agent engine when
     enabled (its model endpoint gets its own endpoint-scoped grant over [[agent] base_url]). When
-    [[safety] enabled = true], validates the safety grant via {!safety_net} and returns [Error]
-    until runtime safety screening is wired in server request paths. The
-    {!Providers_build.providers} pass travels back with the app so the startup line can bind the
-    names this build skipped, and so [/healthz] and the engines all read one built set. *)
+    [[safety] enabled = true], builds the safety screener via {!safety_net} and wires it into the
+    search and fetch engines. The {!Providers_build.providers} pass travels back with the app so the
+    startup line can bind the names this build skipped, and so [/healthz] and the engines all read
+    one built set. *)

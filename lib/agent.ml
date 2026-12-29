@@ -86,9 +86,14 @@ type completion = {
 
 type citations = { cited : int; cited_invalid : int; sources : Model.answer_source list }
 
+type error = Refused of string | Blocked of string | Failed of string
+
 type failure =
   | Agent_failed of string
+  | Safety_blocked of string
   | Timed_out of string  (** the phase the call died in: "retrieving" / "calling the model" *)
+
+type page_material = Text of string | Use_snippet | Quarantined
 
 type t = {
   config : Config.t;
@@ -121,10 +126,13 @@ let new_run () =
   done;
   Buffer.contents buffer
 
-let failure_class = function Agent_failed _ -> "AgentFailed" | Timed_out _ -> "TimeoutError"
+let failure_class = function
+  | Agent_failed _ -> "AgentFailed"
+  | Safety_blocked _ -> "SafetyBlocked"
+  | Timed_out _ -> "TimeoutError"
 
 let failure_message (settings : Config.agent_config) = function
-  | Agent_failed message -> message
+  | Agent_failed message | Safety_blocked message -> message
   | Timed_out phase ->
       Printf.sprintf "The answer call exceeded %gs while %s; no answer was produced."
         settings.Config.timeout_seconds phase
@@ -189,8 +197,10 @@ let partial_notice total failed empty =
     total
     (String.concat "; " (List.rev detail))
 
-let read_pages t hits ~run ~tally ~notices =
-  let texts = Array.make (List.length hits) None in
+let append_unique notices items =
+  List.iter (fun item -> if not (List.mem item !notices) then notices := !notices @ [ item ]) items
+
+let read_pages t hits ~run ~tally ~notices ?safety () : (page_material list, failure) result =
   match t.fetch_engine with
   | None ->
       notices :=
@@ -199,40 +209,54 @@ let read_pages t hits ~run ~tally ~notices =
             "no pages could be read (this server has the fetch tool disabled), so the answer is \
              grounded in search snippets alone";
           ];
-      Array.to_list texts
-  | Some engine ->
+      Ok (List.map (fun _ -> Use_snippet) hits)
+  | Some engine -> (
       let attempts = ref 0 in
       let skipped = ref 0 in
-      List.iteri
-        (fun index ((result : Model.result), _provider) ->
-          match result.Model.text with
-          | Some text when text <> "" -> texts.(index) <- Some text
-          | _ ->
-              if !attempts < pages_per_report then begin
-                incr attempts;
-                match
-                  Engine.Fetch.fetch engine ~auto_fallback:true ~run ~step:!attempts
-                    result.Model.url
-                with
-                | Error _ -> incr skipped
-                | Ok page -> (
-                    match page.Model.text with
-                    | Some text when text <> "" && Utf8.strip text <> "" ->
-                        texts.(index) <- Some text;
-                        tally.fetched <- tally.fetched + 1
-                    | _ -> incr skipped)
-              end)
-        hits;
-      if !skipped > 0 then
-        notices :=
-          !notices
-          @ [
-              Printf.sprintf
-                "%d of %d pages could not be read; the answer is grounded in the rest of the \
-                 material"
-                !skipped !attempts;
-            ];
-      Array.to_list texts
+      let rec go acc = function
+        | [] -> Ok (List.rev acc)
+        | ((result : Model.result), _provider) :: rest -> (
+            match result.Model.text with
+            | Some text when text <> "" -> go (Text text :: acc) rest
+            | _ ->
+                if !attempts >= pages_per_report then go (Use_snippet :: acc) rest
+                else begin
+                  incr attempts;
+                  match
+                    Engine.Fetch.fetch engine ~auto_fallback:true ?safety ~run ~step:!attempts
+                      result.Model.url
+                  with
+                  | Error (Engine.Fetch.Blocked message) -> Error (Safety_blocked message)
+                  | Error (Engine.Fetch.Refused _) | Error (Engine.Fetch.Failed _) ->
+                      incr skipped;
+                      go (Use_snippet :: acc) rest
+                  | Ok page -> (
+                      append_unique notices (Safety.extract_safety_notices page.Model.notice);
+                      match (page.Model.text, page.Model.image) with
+                      | None, None ->
+                          (* Quarantined page: exclude completely rather than falling back to snippet. *)
+                          go (Quarantined :: acc) rest
+                      | Some text, _ when text <> "" && Utf8.strip text <> "" ->
+                          tally.fetched <- tally.fetched + 1;
+                          go (Text text :: acc) rest
+                      | _ ->
+                          incr skipped;
+                          go (Use_snippet :: acc) rest)
+                end)
+      in
+      match go [] hits with
+      | Error _ as e -> e
+      | Ok materials ->
+          if !skipped > 0 then
+            notices :=
+              !notices
+              @ [
+                  Printf.sprintf
+                    "%d of %d pages could not be read; the answer is grounded in the rest of the \
+                     material"
+                    !skipped !attempts;
+                ];
+          Ok materials)
 
 let assemble t hits texts =
   let cap = t.config.Config.agent.Config.max_material_chars in
@@ -241,44 +265,46 @@ let assemble t hits texts =
   let used = ref 0 in
   let rec go hits texts =
     match (hits, texts) with
-    | ((result : Model.result), provider) :: hrest, text :: trest ->
-        let body =
-          match text with
-          | Some text -> text
-          | None -> (
+    | ((result : Model.result), provider) :: hrest, material :: trest -> (
+        match material with
+        | Quarantined -> go hrest trest
+        | Text text -> push result provider text hrest trest
+        | Use_snippet ->
+            let body =
               match result.Model.text with
               | Some text when text <> "" -> text
-              | _ -> ( match result.Model.snippet with Some snippet -> snippet | None -> ""))
-        in
-        let header =
-          Printf.sprintf "[%d] %s\n%s\n"
-            (List.length !items + 1)
-            result.Model.title result.Model.url
-        in
-        let room = cap - !used - Utf8.count header in
-        if room <= 0 then ()
-        else begin
-          let clipped = Utf8.take room body in
-          items :=
-            {
-              index = List.length !items + 1;
-              title = result.Model.title;
-              url = result.Model.url;
-              provider;
-              text = clipped;
-            }
-            :: !items;
-          blocks := (header ^ clipped) :: !blocks;
-          used := !used + Utf8.count header + Utf8.count clipped;
-          if Utf8.count clipped < Utf8.count body then () else go hrest trest
-        end
+              | _ -> ( match result.Model.snippet with Some snippet -> snippet | None -> "")
+            in
+            push result provider body hrest trest)
     | _ -> ()
+  and push result provider body hrest trest =
+    let header =
+      Printf.sprintf "[%d] %s\n%s\n" (List.length !items + 1) result.Model.title result.Model.url
+    in
+    let room = cap - !used - Utf8.count header in
+    if room <= 0 then ()
+    else begin
+      let clipped = Utf8.take room body in
+      items :=
+        {
+          index = List.length !items + 1;
+          title = result.Model.title;
+          url = result.Model.url;
+          provider;
+          text = clipped;
+        }
+        :: !items;
+      blocks := (header ^ clipped) :: !blocks;
+      used := !used + Utf8.count header + Utf8.count clipped;
+      if Utf8.count clipped < Utf8.count body then () else go hrest trest
+    end
   in
   go hits texts;
   { items = List.rev !items; rendered = String.concat "\n\n" (List.rev !blocks); notices = [] }
 
 let retrieve t ~run ~tally ~started ~spend_at_start ~depth ~query ~extra_queries ~provider
-    ~include_domains ~exclude_domains ~recency ~language ~safe_search : (plan, failure) result =
+    ~include_domains ~exclude_domains ~recency ~language ~safe_search ?safety () :
+    (plan, failure) result =
   let settings = t.config.Config.agent in
   let queries =
     match depth with
@@ -311,7 +337,8 @@ let retrieve t ~run ~tally ~started ~spend_at_start ~depth ~query ~extra_queries
                 safe_search;
               }
             in
-            match Engine.Search.search t.engine ?provider ~run ~step search_query with
+            match Engine.Search.search t.engine ?provider ?safety ~run ~step search_query with
+            | Error (Engine.Search.Blocked message) -> Error (Safety_blocked message)
             | Error (Engine.Search.Refused sentence) | Error (Engine.Search.Failed sentence) ->
                 failed := step :: !failed;
                 if !first_failure = None then first_failure := Some sentence;
@@ -348,10 +375,16 @@ let retrieve t ~run ~tally ~started ~spend_at_start ~depth ~query ~extra_queries
       else if not (List.exists (fun (r : Model.search_response) -> r.Model.results <> []) responses)
       then zero_results
       else begin
-        let notices =
-          if failed <> [] || empty <> [] then [ partial_notice (List.length queries) failed empty ]
-          else []
+        let notices_ref =
+          ref
+            (if failed <> [] || empty <> [] then
+               [ partial_notice (List.length queries) failed empty ]
+             else [])
         in
+        List.iter
+          (fun (r : Model.search_response) ->
+            append_unique notices_ref (Safety.extract_safety_notices r.Model.notice))
+          responses;
         let hits =
           List.concat_map
             (fun (r : Model.search_response) ->
@@ -359,32 +392,60 @@ let retrieve t ~run ~tally ~started ~spend_at_start ~depth ~query ~extra_queries
             responses
         in
         tally.results <- List.length hits;
-        let notices_ref = ref notices in
-        let texts =
+        let texts_result =
           match depth with
-          | Model.Report -> read_pages t hits ~run ~tally ~notices:notices_ref
-          | Model.Brief -> List.map (fun _ -> None) hits
+          | Model.Report -> read_pages t hits ~run ~tally ~notices:notices_ref ?safety ()
+          | Model.Brief -> Ok (List.map (fun _ -> Use_snippet) hits)
         in
-        let plan = assemble t hits texts in
-        plan.notices <- !notices_ref;
-        if plan.items = [] || not (List.exists (fun item -> Utf8.strip item.text <> "") plan.items)
-        then
-          Error
-            (Agent_failed
-               "The retrieval returned nothing usable to ground an answer in; retry, or rephrase \
-                the question.")
-        else
-          (* The pages are read, and priced, before the model is dialed: this is the
-             last point where a run whose fetch rungs billed can still be stopped. *)
-          match
-            over_ceiling settings
-              ~spent:(spent t -. spend_at_start)
-              ~phase:"after reading the material" depth
-          with
-          | Some failure -> Error failure
-          | None ->
-              tally.material_chars <- Utf8.count plan.rendered;
-              Ok plan
+        match texts_result with
+        | Error failure -> Error failure
+        | Ok texts -> (
+            let plan = assemble t hits texts in
+            plan.notices <- !notices_ref;
+            if
+              plan.items = []
+              || not (List.exists (fun item -> Utf8.strip item.text <> "") plan.items)
+            then
+              let any_quarantined =
+                List.exists (function Quarantined -> true | _ -> false) texts
+              in
+              if any_quarantined then
+                let quarantine_notices =
+                  List.filter (String.starts_with ~prefix:"safety quarantine:") !notices_ref
+                in
+                let safety_notices =
+                  if quarantine_notices <> [] then quarantine_notices
+                  else List.filter (String.starts_with ~prefix:"safety ") !notices_ref
+                in
+                let detail =
+                  match safety_notices with
+                  | [] ->
+                      "safety quarantine: all retrieved material was withheld; no answer was \
+                       produced."
+                  | first :: _ ->
+                      Printf.sprintf
+                        "All retrieved material was withheld by content safety (%s); no answer was \
+                         produced."
+                        first
+                in
+                Error (Agent_failed detail)
+              else
+                Error
+                  (Agent_failed
+                     "The retrieval returned nothing usable to ground an answer in; retry, or \
+                      rephrase the question.")
+            else
+              (* The pages are read, and priced, before the model is dialed: this is the
+                 last point where a run whose fetch rungs billed can still be stopped. *)
+              match
+                over_ceiling settings
+                  ~spent:(spent t -. spend_at_start)
+                  ~phase:"after reading the material" depth
+              with
+              | Some failure -> Error failure
+              | None ->
+                  tally.material_chars <- Utf8.count plan.rendered;
+                  Ok plan)
       end
 
 let user_message material query depth =
@@ -601,85 +662,95 @@ let log_content t prose ~run ~depth =
       ]
 
 let answer t ~query ?extra_queries ?depth ?provider ?include_domains ?exclude_domains ?recency
-    ?language ?safe_search () =
+    ?language ?safe_search ?safety () =
   let settings = t.config.Config.agent in
   match Config.missing_agent_settings t.config with
-  | [] -> begin
-      let selected = match depth with None -> Model.Brief | Some depth -> depth in
-      let run = new_run () in
-      let started = t.clock () in
-      let spend_at_start = spent t in
-      let tally =
-        {
-          searches = 0;
-          results = 0;
-          fetched = 0;
-          material_chars = 0;
-          prompt_tokens = None;
-          completion_tokens = None;
-          answer_chars = 0;
-          cited = 0;
-          cited_invalid = 0;
-          sources = 0;
-        }
-      in
-      let abort failure =
-        record t ~tally ~run ~depth:selected ~started ~error:(failure_class failure) ();
-        Error (failure_message settings failure)
-      in
-      match
-        retrieve t ~run ~tally ~started ~spend_at_start ~depth:selected ~query ~extra_queries
-          ~provider ~include_domains ~exclude_domains ~recency ~language ~safe_search
-      with
-      | Error failure -> abort failure
-      | Ok plan -> (
-          match timeout_failure t settings ~started "retrieving" with
-          | Some failure -> abort failure
-          | None -> (
-              match complete t ~material:plan.rendered ~query ~depth:selected with
-              | Error failure -> abort failure
-              | Ok completion -> (
-                  match timeout_failure t settings ~started "calling the model" with
-                  | Some failure -> abort failure
-                  | None ->
-                      tally.prompt_tokens <- completion.prompt_tokens;
-                      tally.completion_tokens <- completion.completion_tokens;
-                      tally.answer_chars <- Utf8.count completion.prose;
-                      let citations = cite completion.prose plan.items in
-                      tally.cited <- citations.cited;
-                      tally.cited_invalid <- citations.cited_invalid;
-                      tally.sources <- List.length citations.sources;
-                      let notices = plan.notices @ citation_notices citations in
-                      let notice =
-                        match notices with [] -> None | _ -> Some (String.concat "; " notices)
-                      in
-                      let prose, prose_escaped = Sanitize.sanitize_text completion.prose in
-                      let sanitized = ref prose_escaped in
-                      let sources =
-                        List.map
-                          (fun (source : Model.answer_source) ->
-                            let title, escaped = Sanitize.sanitize_text source.Model.source_title in
-                            sanitized := !sanitized + escaped;
-                            { source with Model.source_title = title })
-                          citations.sources
-                      in
-                      record t ~tally ~run ~depth:selected ~started ?notice ~sanitized:!sanitized ();
-                      log_content t prose ~run ~depth:selected;
-                      Ok
-                        {
-                          Model.query;
-                          answer = prose;
-                          sources;
-                          model = Option.value ~default:"" settings.Config.model;
-                          depth = selected;
-                          searches = tally.searches;
-                          fetched = tally.fetched;
-                          retrieved_at = Some (Usage.iso_utc_seconds (t.now ()));
-                          truncated = (if completion.truncated then Some true else None);
-                          notice;
-                        })))
-    end
+  | [] -> (
+      (* Refuse disallowed safety modes before starting a run, retrieval, or journal entry. *)
+      match Safety.resolve_mode t.config.Config.safety safety with
+      | Error message -> Error (Refused message)
+      | Ok _ -> (
+          let selected = match depth with None -> Model.Brief | Some depth -> depth in
+          let run = new_run () in
+          let started = t.clock () in
+          let spend_at_start = spent t in
+          let tally =
+            {
+              searches = 0;
+              results = 0;
+              fetched = 0;
+              material_chars = 0;
+              prompt_tokens = None;
+              completion_tokens = None;
+              answer_chars = 0;
+              cited = 0;
+              cited_invalid = 0;
+              sources = 0;
+            }
+          in
+          let abort failure =
+            record t ~tally ~run ~depth:selected ~started ~error:(failure_class failure) ();
+            let message = failure_message settings failure in
+            match failure with
+            | Safety_blocked _ -> Error (Blocked message)
+            | Agent_failed _ | Timed_out _ -> Error (Failed message)
+          in
+          match
+            retrieve t ~run ~tally ~started ~spend_at_start ~depth:selected ~query ~extra_queries
+              ~provider ~include_domains ~exclude_domains ~recency ~language ~safe_search ?safety ()
+          with
+          | Error failure -> abort failure
+          | Ok plan -> (
+              match timeout_failure t settings ~started "retrieving" with
+              | Some failure -> abort failure
+              | None -> (
+                  match complete t ~material:plan.rendered ~query ~depth:selected with
+                  | Error failure -> abort failure
+                  | Ok completion -> (
+                      match timeout_failure t settings ~started "calling the model" with
+                      | Some failure -> abort failure
+                      | None ->
+                          tally.prompt_tokens <- completion.prompt_tokens;
+                          tally.completion_tokens <- completion.completion_tokens;
+                          tally.answer_chars <- Utf8.count completion.prose;
+                          let citations = cite completion.prose plan.items in
+                          tally.cited <- citations.cited;
+                          tally.cited_invalid <- citations.cited_invalid;
+                          tally.sources <- List.length citations.sources;
+                          let notices = plan.notices @ citation_notices citations in
+                          let notice =
+                            match notices with [] -> None | _ -> Some (String.concat "; " notices)
+                          in
+                          let prose, prose_escaped = Sanitize.sanitize_text completion.prose in
+                          let sanitized = ref prose_escaped in
+                          let sources =
+                            List.map
+                              (fun (source : Model.answer_source) ->
+                                let title, escaped =
+                                  Sanitize.sanitize_text source.Model.source_title
+                                in
+                                sanitized := !sanitized + escaped;
+                                { source with Model.source_title = title })
+                              citations.sources
+                          in
+                          record t ~tally ~run ~depth:selected ~started ?notice
+                            ~sanitized:!sanitized ();
+                          log_content t prose ~run ~depth:selected;
+                          Ok
+                            {
+                              Model.query;
+                              answer = prose;
+                              sources;
+                              model = Option.value ~default:"" settings.Config.model;
+                              depth = selected;
+                              searches = tally.searches;
+                              fetched = tally.fetched;
+                              retrieved_at = Some (Usage.iso_utc_seconds (t.now ()));
+                              truncated = (if completion.truncated then Some true else None);
+                              notice;
+                            })))))
   | missing ->
       Error
-        (Printf.sprintf "Agent mode is not configured on this server: %s is missing."
-           (String.concat ", " missing))
+        (Failed
+           (Printf.sprintf "Agent mode is not configured on this server: %s is missing."
+              (String.concat ", " missing)))

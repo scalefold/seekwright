@@ -397,12 +397,14 @@ let served board ?offset ?query ?path ?(structure = false) ?provider ?auto_fallb
   with
   | Ok response -> response
   | Error (Engine.Fetch.Refused sentence) -> A.failf "the fetch was refused: %s" sentence
+  | Error (Engine.Fetch.Blocked sentence) -> A.failf "the fetch was blocked: %s" sentence
   | Error (Engine.Fetch.Failed sentence) -> A.failf "the fetch failed: %s" sentence
 
 let refused board ?offset ?query ?path ?(structure = false) ?provider target =
   match Engine.Fetch.fetch board.engine ?offset ?query ?path ~structure ?provider target with
   | Ok response -> A.failf "expected a refusal, got a page: %s" (say response.Model.notice)
   | Error (Engine.Fetch.Refused sentence) -> sentence
+  | Error (Engine.Fetch.Blocked sentence) -> A.failf "expected a refusal, got a block: %s" sentence
   | Error (Engine.Fetch.Failed sentence) -> A.failf "expected a refusal, got a failure: %s" sentence
 
 let failed board ?offset ?query ?path ?provider ?auto_fallback ?run ?step target =
@@ -411,6 +413,7 @@ let failed board ?offset ?query ?path ?provider ?auto_fallback ?run ?step target
   with
   | Ok response -> A.failf "expected a failure, got a page: %s" (say response.Model.notice)
   | Error (Engine.Fetch.Failed sentence) -> sentence
+  | Error (Engine.Fetch.Blocked sentence) -> A.failf "expected a failure, got a block: %s" sentence
   | Error (Engine.Fetch.Refused sentence) ->
       A.failf "expected a failure, got a refusal: %s" sentence
 

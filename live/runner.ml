@@ -122,7 +122,7 @@ let run_provider_steps ~config ~(built : Factory.providers) ~name ~emit =
             let checks = Checks.provider_step ~name ~step:index response in
             print_checks emit checks;
             go (index + 1) (collected @ checks) rest
-        | Error (Engine.Search.Failed message) ->
+        | Error (Engine.Search.Failed message) | Error (Engine.Search.Blocked message) ->
             print_checks emit [ Checks.expect "the search completes" false message ];
             if Checks.quota_limited message then inconclusive emit message else failed emit message
         | Error (Engine.Search.Refused message) ->
@@ -288,7 +288,8 @@ let run_fetch ~env ~sw ~case ~emit =
                                 conclude emit checks
                             | Error (Engine.Fetch.Refused message) ->
                                 failed emit ("the local reader refused a public page: " ^ message)
-                            | Error (Engine.Fetch.Failed message) ->
+                            | Error (Engine.Fetch.Failed message)
+                            | Error (Engine.Fetch.Blocked message) ->
                                 failed emit ("the page could not be read: " ^ message))
                         | Metadata_refusal -> (
                             emit "step 1/1  the cloud metadata endpoint must be refused";
@@ -320,7 +321,8 @@ let run_fetch ~env ~sw ~case ~emit =
                                 in
                                 print_checks emit checks;
                                 conclude emit checks
-                            | Error (Engine.Fetch.Failed message) ->
+                            | Error (Engine.Fetch.Failed message)
+                            | Error (Engine.Fetch.Blocked message) ->
                                 let checks =
                                   [
                                     Checks.expect "the URL is refused before any request leaves"
@@ -347,7 +349,8 @@ let run_fetch ~env ~sw ~case ~emit =
                                    the router disagree about the route: a failure,
                                    not a skip, and the sentence says who refused. *)
                                 failed emit (Printf.sprintf "the route refused %s: %s" name message)
-                            | Error (Engine.Fetch.Failed message) ->
+                            | Error (Engine.Fetch.Failed message)
+                            | Error (Engine.Fetch.Blocked message) ->
                                 (* A vendor that benches its own name answers with the
                                    quota branch, and a rate-limited run proves nothing
                                    about the envelope parser. *)
@@ -432,7 +435,10 @@ let run_agent ~env ~sw ~depth ~emit =
                             let checks = Checks.verify_agent ~depth ~model response in
                             print_checks emit checks;
                             conclude emit checks
-                        | Error message -> failed emit message)
+                        | Error (Seekwright.Agent.Refused message)
+                        | Error (Seekwright.Agent.Blocked message)
+                        | Error (Seekwright.Agent.Failed message) ->
+                            failed emit message)
                   in
                   List.iter (fun (_, provider) -> Provider.aclose provider) built.Factory.built;
                   status)))

@@ -98,17 +98,33 @@ let fallback_served base event ~(fallback : Config.name) ~(reason : string) ~(ms
     (bind base [ ("fallback", `String fallback); ("reason", `String reason); ("ms", `Int ms) ])
     Config.Log_info event []
 
+let combine_notice a b =
+  match (a, b) with
+  | None, None -> None
+  | Some x, None | None, Some x -> if x = "" then None else Some x
+  | Some x, Some y ->
+      if x = "" then if y = "" then None else Some y
+      else if y = "" then Some x
+      else Some (x ^ "; " ^ y)
+
 module Search = struct
-  type error = Refused of string | Failed of string
+  type error = Refused of string | Blocked of string | Failed of string
 
-  type t = { ctx : context; providers : (Config.name * Provider.t) list; health : Health.t }
+  type t = {
+    ctx : context;
+    providers : (Config.name * Provider.t) list;
+    health : Health.t;
+    safety : Safety.t option;
+  }
 
-  let create (config : Config.t) ?health ?usage ?log (providers : (Config.name * Provider.t) list)
-      ~(clock : unit -> float) ~(now : unit -> float) () =
+  let create (config : Config.t) ?health ?usage ?safety ?log
+      (providers : (Config.name * Provider.t) list) ~(clock : unit -> float) ~(now : unit -> float)
+      () =
     {
       ctx = context_of config ~usage ~log ~clock ~now;
       providers;
       health = (match health with None -> Health.create ~now:clock () | Some board -> board);
+      safety;
     }
 
   let providers (t : t) = List.map fst t.providers
@@ -339,82 +355,128 @@ module Search = struct
     in
     go (Router.fallback_rungs table ~ladder ~tried ~gated)
 
-  let search t ?provider ?mode ?run ?step (q : Model.search_query) :
+  let search t ?provider ?mode ?safety ?run ?step (q : Model.search_query) :
       (Model.search_response, error) result =
     if provider <> None && mode <> None then Error (Refused "pass `provider` or `mode`, not both")
-    else begin
-      let table = table t in
-      let free = mode <> None in
-      let walking_free = free || (provider = None && Router.unnamed_walks_free table) in
-      let fallbacks = if walking_free then Some (Router.free_walk table) else None in
-      match resolve_or_reject t ?mode provider with
+    else
+      (* Resolve safety policy before routing/dispatch so disallowed modes spend nothing. *)
+      match Safety.resolve_for_call ~safety:t.safety t.ctx.config.Config.safety safety with
       | Error sentence -> Error (Refused sentence)
-      | Ok name -> (
-          let base =
-            {
-              log = t.ctx.log;
-              fields =
-                [ ("provider", `String name); ("max_results", `Int q.Model.max_results) ]
-                @ query_fields t.ctx.config.Config.logging q.Model.query;
-            }
-          in
-          let started = t.ctx.clock () in
-          let served =
-            match call t name q with
-            | Ok outcome -> Ok (outcome, false)
-            | Error failure ->
-                if walking_free then
-                  (* The free walk cannot reach a paid name. *)
-                  Result.map
-                    (fun outcome -> (outcome, true))
-                    (walk_fallbacks t name q failure base ~started ?fallbacks ?mode ?run ?step ())
-                else if provider = None && table.Router.fallback <> [] then
-                  Result.map
-                    (fun outcome -> (outcome, true))
-                    (walk_fallbacks t name q failure base ~started ?mode ?run ?step ())
-                else begin
-                  let ms = elapsed t.ctx.clock started in
-                  failure_line base failure ~ms;
-                  record_failure t ~provider:name ~ms ~fell_back:false
-                    ~error:(error_class failure.kind) ?run ?step ();
-                  Error (Failed (failure_sentence failure ~note:""))
-                end
-          in
-          match served with
-          | Error refused -> Error refused
-          | Ok (outcome, fell_back) ->
-              let candidates =
-                if walking_free then Router.free_walk table else table.Router.effective
-              in
-              let notice = compose_notice candidates outcome outcome.Provider.provider in
-              (* Escaped once: the log, the content events and the agent read this object. *)
-              let escaped, sanitized =
-                Model.sanitize_provider_result (Provider.to_provider_result outcome)
-              in
-              let uncapped =
-                List.map (fun (hit : Provider.hit) -> hit.uncapped_chars) outcome.Provider.results
-              in
-              let ms = elapsed t.ctx.clock started in
-              let ok = log_ok base escaped notice ~ms ~fell_back ?mode ~sanitized () in
-              log_caps ok t escaped uncapped;
-              (match t.ctx.usage with
-              | None -> ()
-              | Some usage ->
-                  Usage.record_search usage ~provider:outcome.Provider.provider ~ms
-                    ~cost_usd:(match outcome.cost_usd with None -> 0.0 | Some cost -> cost)
-                    ~results:(List.length outcome.Provider.results)
-                    ~fell_back ?run ?step ());
-              log_content ok t escaped;
-              Ok
+      | Ok effective_safety -> (
+          let table = table t in
+          let free = mode <> None in
+          let walking_free = free || (provider = None && Router.unnamed_walks_free table) in
+          let fallbacks = if walking_free then Some (Router.free_walk table) else None in
+          match resolve_or_reject t ?mode provider with
+          | Error sentence -> Error (Refused sentence)
+          | Ok name -> (
+              let base =
                 {
-                  Model.query = q.query;
-                  provider = outcome.provider;
-                  results = escaped.results;
-                  answer = escaped.answer;
-                  retrieved_at = Some (Usage.iso_utc_seconds (t.ctx.now ()));
-                  notice;
-                })
-    end
+                  log = t.ctx.log;
+                  fields =
+                    [ ("provider", `String name); ("max_results", `Int q.Model.max_results) ]
+                    @ query_fields t.ctx.config.Config.logging q.Model.query;
+                }
+              in
+              let started = t.ctx.clock () in
+              let served =
+                match call t name q with
+                | Ok outcome -> Ok (outcome, false)
+                | Error failure ->
+                    if walking_free then
+                      (* The free walk cannot reach a paid name. *)
+                      Result.map
+                        (fun outcome -> (outcome, true))
+                        (walk_fallbacks t name q failure base ~started ?fallbacks ?mode ?run ?step
+                           ())
+                    else if provider = None && table.Router.fallback <> [] then
+                      Result.map
+                        (fun outcome -> (outcome, true))
+                        (walk_fallbacks t name q failure base ~started ?mode ?run ?step ())
+                    else begin
+                      let ms = elapsed t.ctx.clock started in
+                      failure_line base failure ~ms;
+                      record_failure t ~provider:name ~ms ~fell_back:false
+                        ~error:(error_class failure.kind) ?run ?step ();
+                      Error (Failed (failure_sentence failure ~note:""))
+                    end
+              in
+              match served with
+              | Error refused -> Error refused
+              | Ok (outcome, fell_back) -> (
+                  let candidates =
+                    if walking_free then Router.free_walk table else table.Router.effective
+                  in
+                  let base_notice = compose_notice candidates outcome outcome.Provider.provider in
+                  (* Escaped once: the screener, the log, the content events and the agent read this object. *)
+                  let escaped, sanitized =
+                    Model.sanitize_provider_result (Provider.to_provider_result outcome)
+                  in
+                  let uncapped =
+                    List.map
+                      (fun (hit : Provider.hit) -> hit.uncapped_chars)
+                      outcome.Provider.results
+                  in
+                  let paired = List.combine escaped.Model.results uncapped in
+                  let cost_usd = match outcome.cost_usd with None -> 0.0 | Some cost -> cost in
+                  let screened =
+                    match (effective_safety, t.safety) with
+                    | Safety.Safety_off, _ | _, None ->
+                        Safety.Screened
+                          {
+                            Safety.results = paired;
+                            answer = escaped.Model.answer;
+                            notice = None;
+                            flagged = 0;
+                            removed = 0;
+                            max_score = 0.0;
+                          }
+                    | mode, Some screener ->
+                        Safety.screen_search ?usage:t.ctx.usage screener ~mode ~results:paired
+                          ~answer:escaped.Model.answer
+                  in
+                  match screened with
+                  | Safety.Blocked msg ->
+                      (* Short-circuit before log_ok/log_caps/log_content; preserve upstream spend. *)
+                      let ms = elapsed t.ctx.clock started in
+                      (match t.ctx.usage with
+                      | None -> ()
+                      | Some usage ->
+                          Usage.record_search usage ~provider:outcome.Provider.provider ~ms
+                            ~cost_usd ~results:0 ~fell_back ~error:"SafetyBlocked" ?run ?step ());
+                      Error (Blocked msg)
+                  | Safety.Unavailable msg ->
+                      let ms = elapsed t.ctx.clock started in
+                      (match t.ctx.usage with
+                      | None -> ()
+                      | Some usage ->
+                          Usage.record_search usage ~provider:outcome.Provider.provider ~ms
+                            ~cost_usd ~results:0 ~fell_back ~error:"SafetyError" ?run ?step ());
+                      Error (Failed msg)
+                  | Safety.Screened s ->
+                      let kept_results, kept_uncapped = List.split s.Safety.results in
+                      let escaped =
+                        { escaped with Model.results = kept_results; answer = s.Safety.answer }
+                      in
+                      let notice = combine_notice base_notice s.Safety.notice in
+                      let ms = elapsed t.ctx.clock started in
+                      let ok = log_ok base escaped notice ~ms ~fell_back ?mode ~sanitized () in
+                      log_caps ok t escaped kept_uncapped;
+                      (match t.ctx.usage with
+                      | None -> ()
+                      | Some usage ->
+                          Usage.record_search usage ~provider:outcome.Provider.provider ~ms
+                            ~cost_usd ~results:(List.length kept_results) ~fell_back ?run ?step ());
+                      log_content ok t escaped;
+                      Ok
+                        {
+                          Model.query = q.query;
+                          provider = outcome.provider;
+                          results = escaped.results;
+                          answer = escaped.answer;
+                          retrieved_at = Some (Usage.iso_utc_seconds (t.ctx.now ()));
+                          notice;
+                        })))
 end
 
 module Fetch = struct
@@ -434,7 +496,7 @@ module Fetch = struct
 
   type cap = Default | Limit of int | Uncapped
 
-  type error = Refused of string | Failed of string
+  type error = Refused of string | Blocked of string | Failed of string
 
   type fetch_error =
     | Provider of Provider.error
@@ -480,6 +542,7 @@ module Fetch = struct
     fetcher : fetcher;
     fallbacks : fetcher list;
     cache : Cache.t option;
+    safety : Safety.t option;
     readers : Readers.t;
   }
 
@@ -491,14 +554,22 @@ module Fetch = struct
     ^ Repr.py_repr config.Config.fetch.primary
     ^ ", which this deployment did not build"
 
-  let create (config : Config.t) (fetcher : fetcher) ~(readers : Readers.t) ?cache ?usage ?log
-      ?(fallbacks = []) ~(clock : unit -> float) ~(now : unit -> float) () =
+  let create (config : Config.t) (fetcher : fetcher) ~(readers : Readers.t) ?cache ?usage ?safety
+      ?log ?(fallbacks = []) ~(clock : unit -> float) ~(now : unit -> float) () =
     match primary_name config with
     | Some name when not (List.exists (fun (fallback : fetcher) -> fallback.name = name) fallbacks)
       ->
         Error (unbuilt_primary config)
     | _ ->
-        Ok { ctx = context_of config ~usage ~log ~clock ~now; fetcher; fallbacks; cache; readers }
+        Ok
+          {
+            ctx = context_of config ~usage ~log ~clock ~now;
+            fetcher;
+            fallbacks;
+            cache;
+            safety;
+            readers;
+          }
 
   let table (t : t) : Router.fetch_table =
     {
@@ -572,14 +643,16 @@ module Fetch = struct
   let is_empty t (text : string) =
     Utf8.count (strip text) < max t.ctx.config.Config.fetch.min_text_chars 1
 
-  let log_ok base (_t : t) (page : page) ~(fell_back : bool) ~(ms : int) ~(sanitized : int)
-      ?image_bytes ~(cached : bool) () =
+  let log_ok base (_t : t) (page : page) ?chars ?truncated ~(fell_back : bool) ~(ms : int)
+      ~(sanitized : int) ?image_bytes ~(cached : bool) () =
+    let chars = Option.value ~default:(Utf8.count page.text) chars in
+    let truncated = Option.value ~default:page.truncated truncated in
     let fields =
       [
         ("ms", `Int ms);
         ("status", `Int page.status_code);
-        ("chars", `Int (Utf8.count page.text));
-        ("truncated", `Bool page.truncated);
+        ("chars", `Int chars);
+        ("truncated", `Bool truncated);
         ("fell_back", `Bool fell_back);
         ("sanitized", `Int sanitized);
         ("cached", `Bool cached);
@@ -599,17 +672,19 @@ module Fetch = struct
         | Some candidate -> candidate.cost_usd
         | None -> None)
 
-  let finish_served_call base t (page : page) ~(fallback : Config.name option) ~(started : float)
-      ~(sanitized : int) ?image_bytes ?(cached = false) ?run ?step () =
+  let finish_served_call base t (page : page) ?chars ?truncated ~(fallback : Config.name option)
+      ~(started : float) ~(sanitized : int) ?image_bytes ?(cached = false) ?run ?step () =
     (* A past-end offset still fetched and billed the page, so it is journalled and priced. *)
     let ms = elapsed t.ctx.clock started in
-    log_ok base t page ~fell_back:(fallback <> None) ~ms ~sanitized ?image_bytes ~cached ();
+    let chars = Option.value ~default:(Utf8.count page.text) chars in
+    log_ok base t page ~chars ?truncated ~fell_back:(fallback <> None) ~ms ~sanitized ?image_bytes
+      ~cached ();
     match t.ctx.usage with
     | None -> ()
     | Some usage ->
         (* A dispatch-free read is unbilled: the absent [cost_usd] is the journal's
          "nothing was spent". *)
-        Usage.record_fetch usage ~ms ~chars:(Utf8.count page.text) ~fallback
+        Usage.record_fetch usage ~ms ~chars ~fallback
           ?cost_usd:(if cached then None else rung_price t fallback)
           ?run ?step ()
 
@@ -833,22 +908,15 @@ module Fetch = struct
       notice;
     }
 
-  let response t ~(url : string) (page : page) ~(offset : int)
-      ~(matches : Model.fetch_match list option) ~(image : Model.fetch_image option) notices :
+  let past_end t ~(url : string) (page : page) ~(offset : int) ?(notices : string list = []) () :
       Model.fetch_response =
-    build_response t ~url page
-      ~text:(if matches <> None then None else Some page.text)
-      ~content_type:page.content_type ~truncated:page.truncated ~total_chars:(Some page.total_chars)
-      ~offset:(if offset = 0 then None else Some offset)
-      ~matches ~image ~notice:(join_notices notices)
-
-  let past_end t ~(url : string) (page : page) ~(offset : int) : Model.fetch_response =
+    let past_end_notice =
+      Printf.sprintf "offset %d is past the end of the page (%d chars); nothing returned" offset
+        page.total_chars
+    in
     build_response t ~url page ~text:(Some "") ~content_type:page.content_type ~truncated:false
       ~total_chars:(Some page.total_chars) ~offset:(Some offset) ~matches:None ~image:None
-      ~notice:
-        (Some
-           (Printf.sprintf "offset %d is past the end of the page (%d chars); nothing returned"
-              offset page.total_chars))
+      ~notice:(join_notices (past_end_notice :: notices))
 
   let base64 (body : string) : string =
     let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/" in
@@ -879,38 +947,84 @@ module Fetch = struct
       ^ " bytes are not returned"
 
   let finish_image t ~(url : string) (page : page) (image : image) ~(fallback : Config.name option)
-      base ~(started : float) (notices : string list) ~(run : string option) : Model.fetch_response
-      =
+      base ~(started : float) ~(sanitized : int) (notices : string list) ~(run : string option) :
+      Model.fetch_response =
     let size = String.length image.body in
     let carried =
       if run <> None then None else Some { Model.byte_count = size; base64 = base64 image.body }
     in
-    finish_served_call base t page ~fallback ~started ~sanitized:0 ~image_bytes:size ();
+    finish_served_call base t page ~fallback ~started ~sanitized ~image_bytes:size ();
     build_response t ~url page ~text:None ~content_type:(Some image.media_type) ~truncated:false
       ~total_chars:None ~offset:None ~matches:None ~image:carried
       ~notice:(join_notices (notices @ [ image_notice image size (carried <> None) ]))
 
-  let log_content base t (page : page) ?(matches : Model.fetch_match list option) () =
+  let run_safety_screen t ~effective_safety ~fallback ~cached ~started ?run ?step ~title ~text
+      ~matches () =
+    let screened =
+      match (effective_safety, t.safety) with
+      | Safety.Safety_off, _ | _, None ->
+          Safety.Screened
+            {
+              Safety.title;
+              text;
+              matches;
+              notice = None;
+              flagged = 0;
+              removed = 0;
+              max_score = 0.0;
+            }
+      | mode, Some screener ->
+          Safety.screen_fetch ?usage:t.ctx.usage screener ~mode ~title ~text ~matches
+    in
+    match screened with
+    | Safety.Blocked msg ->
+        (* Short-circuit before finish_served_call/log_content; preserve rung spend. *)
+        let ms = elapsed t.ctx.clock started in
+        (match t.ctx.usage with
+        | None -> ()
+        | Some usage ->
+            Usage.record_fetch usage ~ms ~chars:0 ~fallback
+              ?cost_usd:(if cached then None else rung_price t fallback)
+              ~error:"SafetyBlocked" ?run ?step ());
+        Error (Blocked msg)
+    | Safety.Unavailable msg ->
+        let ms = elapsed t.ctx.clock started in
+        (match t.ctx.usage with
+        | None -> ()
+        | Some usage ->
+            Usage.record_fetch usage ~ms ~chars:0 ~fallback
+              ?cost_usd:(if cached then None else rung_price t fallback)
+              ~error:"SafetyError" ?run ?step ());
+        Error (Failed msg)
+    | Safety.Screened s -> Ok s
+
+  let log_content base t ~(title : string option) ~(text : string option)
+      ~(matches : Model.fetch_match list option) () =
     if not t.ctx.config.Config.logging.log_content then ()
     else
-      let content =
-        match matches with
-        | None -> page.text
-        | Some found ->
-            String.concat "\n\n"
-              (List.map (fun (item : Model.fetch_match) -> item.Model.text) found)
+      let content_opt =
+        match (text, matches) with
+        | _, Some found ->
+            Some
+              (String.concat "\n\n"
+                 (List.map (fun (item : Model.fetch_match) -> item.Model.text) found))
+        | Some body, None -> Some body
+        | None, None -> None
       in
-      let fields =
-        [
-          ("title", `String (safe ~limit:200 page.title));
-          ("text", `String (safe ~limit:t.ctx.config.Config.fetch.max_text_chars (Some content)));
-        ]
-      in
-      emit (bind base fields) Config.Log_info "fetch.content" []
+      match content_opt with
+      | None -> ()
+      | Some content ->
+          let fields =
+            [
+              ("title", `String (safe ~limit:200 title));
+              ("text", `String (safe ~limit:t.ctx.config.Config.fetch.max_text_chars (Some content)));
+            ]
+          in
+          emit (bind base fields) Config.Log_info "fetch.content" []
 
   let serve t ~(url : string) ~(offset : int) ?query ?path ~(structure : bool)
-      ~(named : fetcher option) ~(auto_fallback : bool) ~(run : string option) ?step () :
-      (Model.fetch_response, error) result =
+      ~(named : fetcher option) ~(auto_fallback : bool) ~(effective_safety : Safety.mode)
+      ~(run : string option) ?step () : (Model.fetch_response, error) result =
     let notices : string list ref = ref [] in
     let max_chars = if query <> None || path <> None || structure then Uncapped else Default in
     let base = log_for t url in
@@ -921,7 +1035,26 @@ module Fetch = struct
     | Error refused -> Error refused
     | Ok { page; fallback; cached } -> (
         match page.image with
-        | Some image -> Ok (finish_image t ~url page image ~fallback base ~started !notices ~run)
+        | Some image -> (
+            let title, title_escaped =
+              match page.title with
+              | Some title ->
+                  let escaped, count = Sanitize.sanitize_text title in
+                  (Some escaped, count)
+              | None -> (None, 0)
+            in
+            let page = { page with title } in
+            match
+              run_safety_screen t ~effective_safety ~fallback ~cached ~started ?run ?step
+                ~title:page.title ~text:None ~matches:None ()
+            with
+            | Error err -> Error err
+            | Ok s ->
+                (match s.Safety.notice with Some n -> notices := !notices @ [ n ] | None -> ());
+                Ok
+                  (finish_image t ~url
+                     { page with title = s.Safety.title }
+                     image ~fallback base ~started ~sanitized:title_escaped !notices ~run))
         | None -> begin
             let page =
               if structure then (
@@ -948,10 +1081,16 @@ module Fetch = struct
             in
             let page = { page with text; title } in
             let sanitized = escaped + title_escaped in
-            if query = None && offset > 0 && offset >= page.total_chars then begin
-              finish_served_call base t page ~fallback ~started ~sanitized ~cached ?run ?step ();
-              Ok (past_end t ~url page ~offset)
-            end
+            if query = None && offset > 0 && offset >= page.total_chars then (
+              match
+                run_safety_screen t ~effective_safety ~fallback ~cached ~started ?run ?step
+                  ~title:page.title ~text:None ~matches:None ()
+              with
+              | Error err -> Error err
+              | Ok s ->
+                  let page = { page with title = s.Safety.title } in
+                  finish_served_call base t page ~fallback ~started ~sanitized ~cached ?run ?step ();
+                  Ok (past_end t ~url page ~offset ~notices:(Option.to_list s.Safety.notice) ()))
             else begin
               let empty_page =
                 (not structure) && (not page.path_addressable) && offset = 0 && is_empty t page.text
@@ -963,14 +1102,50 @@ module Fetch = struct
                 notices := !notices @ [ Router.empty_notice (table t) ~walked:auto_fallback ]
               end;
               let matches = select t page ?query ?path ~empty_page notices in
-              finish_served_call base t page ~fallback ~started ~sanitized ~cached ?run ?step ();
-              log_content base t page ?matches ();
-              Ok (response t ~url page ~offset ~matches !notices ~image:None)
+              let text_to_screen = if matches <> None then None else Some page.text in
+              match
+                run_safety_screen t ~effective_safety ~fallback ~cached ~started ?run ?step
+                  ~title:page.title ~text:text_to_screen ~matches ()
+              with
+              | Error err -> Error err
+              | Ok s ->
+                  (match s.Safety.notice with Some n -> notices := !notices @ [ n ] | None -> ());
+                  let truncated =
+                    if s.Safety.text = None && s.Safety.matches = None then false
+                    else page.truncated
+                  in
+                  let surviving_chars =
+                    match (s.Safety.text, s.Safety.matches) with
+                    | Some t', _ -> Utf8.count t'
+                    | None, Some ms' ->
+                        if effective_safety = Safety.Safety_off then Utf8.count page.text
+                        else
+                          List.fold_left
+                            (fun acc (m : Model.fetch_match) -> acc + Utf8.count m.text)
+                            0 ms'
+                    | None, None -> 0
+                  in
+                  finish_served_call base t page ~chars:surviving_chars ~truncated ~fallback
+                    ~started ~sanitized ~cached ?run ?step ();
+                  let log_matches =
+                    match s.Safety.matches with
+                    | Some [] when s.Safety.removed > 0 -> None
+                    | other -> other
+                  in
+                  log_content base t ~title:s.Safety.title ~text:s.Safety.text ~matches:log_matches
+                    ();
+                  Ok
+                    (build_response t ~url
+                       { page with title = s.Safety.title }
+                       ~text:s.Safety.text ~content_type:page.content_type ~truncated
+                       ~total_chars:(Some page.total_chars)
+                       ~offset:(if offset = 0 then None else Some offset)
+                       ~matches:s.Safety.matches ~image:None ~notice:(join_notices !notices))
             end
           end)
 
-  let fetch t ?(offset = 0) ?query ?path ?(structure = false) ?provider ?auto_fallback ?run ?step
-      (url : string) : (Model.fetch_response, error) result =
+  let fetch t ?(offset = 0) ?query ?path ?(structure = false) ?provider ?auto_fallback ?safety ?run
+      ?step (url : string) : (Model.fetch_response, error) result =
     let refusal =
       if query <> None && offset <> 0 then Some "pass `query` or `offset`, not both"
       else if path <> None && (query <> None || offset <> 0) then
@@ -984,22 +1159,27 @@ module Fetch = struct
     match refusal with
     | Some sentence -> Error (Refused sentence)
     | None -> (
-        match resolve t provider with
+        (* Resolve safety policy before routing, path parsing, cache, or network. *)
+        match Safety.resolve_for_call ~safety:t.safety t.ctx.config.Config.safety safety with
         | Error sentence -> Error (Refused sentence)
-        | Ok named -> (
-            let auto_fallback =
-              match auto_fallback with
-              | None -> t.ctx.config.Config.fetch.auto_fallback
-              | Some flag -> flag
-            in
-            match path with
-            | Some selector -> (
-                (* An unreadable selector should not cost a fetch. *)
-                match t.readers.parse_path selector with
-                | Error sentence -> Error (Refused ("`path` is not readable: " ^ sentence))
-                | Ok () ->
-                    serve t ~url ~offset ?query ?path ~structure ~named ~auto_fallback ~run ?step ()
-                )
-            | None ->
-                serve t ~url ~offset ?query ?path ~structure ~named ~auto_fallback ~run ?step ()))
+        | Ok effective_safety -> (
+            match resolve t provider with
+            | Error sentence -> Error (Refused sentence)
+            | Ok named -> (
+                let auto_fallback =
+                  match auto_fallback with
+                  | None -> t.ctx.config.Config.fetch.auto_fallback
+                  | Some flag -> flag
+                in
+                match path with
+                | Some selector -> (
+                    (* An unreadable selector should not cost a fetch. *)
+                    match t.readers.parse_path selector with
+                    | Error sentence -> Error (Refused ("`path` is not readable: " ^ sentence))
+                    | Ok () ->
+                        serve t ~url ~offset ?query ?path ~structure ~named ~auto_fallback
+                          ~effective_safety ~run ?step ())
+                | None ->
+                    serve t ~url ~offset ?query ?path ~structure ~named ~auto_fallback
+                      ~effective_safety ~run ?step ())))
 end

@@ -50,7 +50,7 @@ let contains ~haystack ~needle =
   in
   loop 0
 
-let test_build_app_refuses_enabled_safety () =
+let test_build_app_with_enabled_safety () =
   with_env @@ fun ~env ~sw ->
   let cfg_with_endpoint =
     match
@@ -70,11 +70,8 @@ let test_build_app_refuses_enabled_safety () =
      Factory.build_app ~sw ~env ~now:Unix.gettimeofday ~log:no_log ~allowed_hosts:[]
        cfg_with_endpoint
    with
-  | Ok _ -> A.fail "build_app must refuse safety.enabled = true until runtime screening is wired"
-  | Error msg ->
-      A.(check bool)
-        "explains runtime safety screening is not yet wired" true
-        (contains ~haystack:msg ~needle:"not yet wired"));
+  | Ok _ -> ()
+  | Error msg -> A.failf "build_app must accept safety.enabled = true with endpoint: %s" msg);
 
   let cfg_missing_endpoint =
     match Config.resolve ~safety:{ Config.default_safety_config with enabled = true } () with
@@ -123,8 +120,8 @@ let () =
             test_the_default_backend_validates_and_builds;
           A.test_case "the default fetch stack builds" `Quick test_the_default_fetch_stack_builds;
           A.test_case "the default app builds" `Quick test_the_default_config_builds_the_app;
-          A.test_case "build_app refuses enabled safety until runtime screening is wired" `Quick
-            test_build_app_refuses_enabled_safety;
+          A.test_case "build_app builds enabled safety with endpoint and refuses missing endpoint"
+            `Quick test_build_app_with_enabled_safety;
           A.test_case "unbuildable names are disclosed" `Quick
             test_the_names_this_build_cannot_dispatch_are_reported;
         ] );

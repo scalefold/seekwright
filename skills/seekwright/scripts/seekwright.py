@@ -177,6 +177,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--lang", help="Two-letter language code (e.g. en)")
     p_search.add_argument("--include-domain", action="append", dest="include_domains")
     p_search.add_argument("--exclude-domain", action="append", dest="exclude_domains")
+    p_search.add_argument("--safety", choices=["off", "warn", "quarantine", "block"])
 
     p_fetch = sub.add_parser("fetch", parents=[common], help="Fetch and extract readable text from a URL")
     p_fetch.add_argument("url", help="http(s) URL to fetch")
@@ -185,12 +186,14 @@ def _build_parser() -> argparse.ArgumentParser:
     p_fetch.add_argument("--offset", type=int, help="Character offset for truncated pages")
     p_fetch.add_argument("--structure", action="store_true", help="Return document shape only")
     p_fetch.add_argument("--provider", help="Pin a specific fetch provider")
+    p_fetch.add_argument("--safety", choices=["off", "warn", "quarantine", "block"])
 
     p_answer = sub.add_parser("answer", parents=[common], help="Get a cited answer (requires agent mode)")
     p_answer.add_argument("query", help="Question to answer")
     p_answer.add_argument("--depth", choices=["brief", "report"], default="brief")
     p_answer.add_argument("--provider", help="Pin a specific search provider")
     p_answer.add_argument("--extra-query", action="append", dest="extra_queries")
+    p_answer.add_argument("--safety", choices=["off", "warn", "quarantine", "block"])
 
     return parser
 
@@ -236,6 +239,8 @@ def main(argv: list[str] | None = None) -> int:
             payload["include_domains"] = args.include_domains
         if args.exclude_domains:
             payload["exclude_domains"] = args.exclude_domains
+        if args.safety:
+            payload["safety"] = args.safety
         data = _request(_base_url(args.server), "/api/v1/search", payload)
         if args.json:
             print(json.dumps(data, indent=2))
@@ -269,6 +274,8 @@ def main(argv: list[str] | None = None) -> int:
             payload["structure"] = True
         if args.provider:
             payload["provider"] = args.provider
+        if args.safety:
+            payload["safety"] = args.safety
         data = _request(_base_url(args.server, is_fetch=True), "/api/v1/fetch", payload, is_fetch=True)
         if args.json:
             print(json.dumps(data, indent=2))
@@ -282,6 +289,8 @@ def main(argv: list[str] | None = None) -> int:
             payload["provider"] = args.provider
         if args.extra_queries:
             payload["extra_queries"] = args.extra_queries
+        if args.safety:
+            payload["safety"] = args.safety
         data = _request(_base_url(args.server), "/api/v1/answer", payload)
         if args.json:
             print(json.dumps(data, indent=2))

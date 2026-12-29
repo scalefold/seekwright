@@ -368,22 +368,26 @@ let build ?permitted ?log_content ?tweak_agent ?provider ?fetcher ?model ?(fetch
 
 (* Answers and failures: the Python suite reads [str(raised.value)]; here the
    [Error] payload is that same sentence. *)
+let error_message = function Agent.Refused msg | Agent.Blocked msg | Agent.Failed msg -> msg
+
 let answered rig ?extra_queries ?depth ?provider ?include_domains ?exclude_domains ?recency
-    ?language ?safe_search () =
+    ?language ?safe_search ?safety () =
   match
     Agent.answer rig.agent ~query:"why is the sky blue" ?extra_queries ?depth ?provider
-      ?include_domains ?exclude_domains ?recency ?language ?safe_search ()
+      ?include_domains ?exclude_domains ?recency ?language ?safe_search ?safety ()
   with
   | Ok response -> response
-  | Error message -> A.failf "the answer failed: %s" message
+  | Error err -> A.failf "the answer failed: %s" (error_message err)
 
 let failed rig ?extra_queries ?depth ?provider ?include_domains ?exclude_domains ?recency ?language
-    ?safe_search () =
+    ?safe_search ?safety () =
   match
     Agent.answer rig.agent ~query:"why is the sky blue" ?extra_queries ?depth ?provider
-      ?include_domains ?exclude_domains ?recency ?language ?safe_search ()
+      ?include_domains ?exclude_domains ?recency ?language ?safe_search ?safety ()
   with
-  | Error message -> message
+  | Error (Agent.Failed message) -> message
+  | Error (Agent.Refused message) -> A.failf "expected a failure, got a refusal: %s" message
+  | Error (Agent.Blocked message) -> A.failf "expected a failure, got a block: %s" message
   | Ok _ -> A.failf "expected the answer to fail"
 
 (* The journal, read off the in-memory recorder's snapshot: the [recent] deque

@@ -9,7 +9,7 @@
 
 (test
  (name field_sets)
- (libraries seekwright alcotest test_support))
+ (libraries seekwright mcp-caps yojson alcotest test_support))
 
 (test
  (name source_discipline)

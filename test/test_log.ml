@@ -151,6 +151,7 @@ let test_one_function_records_from_the_engine_and_the_board () =
   (match Engine.Search.search engine ~provider:"nosuchprovider" query with
   | Error (Engine.Search.Refused _) -> ()
   | Ok _ -> A.fail "an empty registry answered a search"
+  | Error (Engine.Search.Blocked message) -> A.failf "a refusal became a block: %s" message
   | Error (Engine.Search.Failed message) -> A.failf "a refusal became a failure: %s" message);
   let events = List.rev (List.map (fun (_level, event, _fields) -> event) !seen) in
   A.(check (list string))

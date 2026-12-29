@@ -290,11 +290,14 @@ let served board ?provider ?mode ?run ?step q =
   match Engine.Search.search board.engine ?provider ?mode ?run ?step q with
   | Ok response -> response
   | Error (Engine.Search.Refused sentence) -> A.failf "the search was refused: %s" sentence
+  | Error (Engine.Search.Blocked sentence) -> A.failf "the search was blocked: %s" sentence
   | Error (Engine.Search.Failed sentence) -> A.failf "the search failed: %s" sentence
 
 let refused board ?provider ?mode q =
   match Engine.Search.search board.engine ?provider ?mode q with
   | Error (Engine.Search.Refused sentence) -> sentence
+  | Error (Engine.Search.Blocked sentence) ->
+      A.failf "expected a refusal (400), got a block (422): %s" sentence
   | Error (Engine.Search.Failed sentence) ->
       A.failf "expected a refusal (400), got a failure (502): %s" sentence
   | Ok response -> A.failf "expected a refusal, got results from %s" response.Model.provider
@@ -302,6 +305,8 @@ let refused board ?provider ?mode q =
 let failed board ?provider ?mode q =
   match Engine.Search.search board.engine ?provider ?mode q with
   | Error (Engine.Search.Failed sentence) -> sentence
+  | Error (Engine.Search.Blocked sentence) ->
+      A.failf "expected a failure (502), got a block (422): %s" sentence
   | Error (Engine.Search.Refused sentence) ->
       A.failf "expected a failure (502), got a refusal (400): %s" sentence
   | Ok response -> A.failf "expected a failure, got results from %s" response.Model.provider
@@ -646,6 +651,7 @@ let naming_a_provider_and_a_mode_is_refused () =
   (match Engine.Search.search board.engine ~provider:"serper" ~mode:Router.Free (query "x y") with
   | Error (Engine.Search.Refused sentence) ->
       includes "the rule" "pass `provider` or `mode`, not both" sentence
+  | Error (Engine.Search.Blocked sentence) -> A.failf "expected a refusal, got a block: %s" sentence
   | Error (Engine.Search.Failed sentence) ->
       A.failf "expected a refusal, got a failure: %s" sentence
   | Ok response -> A.failf "expected a refusal, got results from %s" response.Model.provider);
@@ -721,6 +727,7 @@ let the_implicit_keyless_set_is_walked_whole () =
     match Engine.Search.search engine (query "x y") with
     | Ok response -> response
     | Error (Engine.Search.Failed sentence) -> A.failf "the walk failed: %s" sentence
+    | Error (Engine.Search.Blocked sentence) -> A.failf "the walk was blocked: %s" sentence
     | Error (Engine.Search.Refused sentence) -> A.failf "the walk was refused: %s" sentence
   in
   check_string "the walk order" "exa:free,parallel:free,freeserp" (String.concat "," !order);
@@ -1613,6 +1620,8 @@ let the_default_ladder_skips_a_name_outside_the_registry () =
   let text =
     match Engine.Search.search engine (query "x y") with
     | Error (Engine.Search.Failed sentence) -> sentence
+    | Error (Engine.Search.Blocked sentence) ->
+        A.failf "expected a failure (502), got a block (422): %s" sentence
     | Error (Engine.Search.Refused sentence) ->
         A.failf "expected a failure (502), got a refusal (400): %s" sentence
     | Ok response -> A.failf "expected a failure, got results from %s" response.Model.provider
@@ -1634,6 +1643,8 @@ let the_no_adapter_guard_is_a_value_not_a_crash () =
   match Engine.Search.search engine (query "x y") with
   | Error (Engine.Search.Failed sentence) ->
       includes "the guard names the fact" "no adapter was built" sentence
+  | Error (Engine.Search.Blocked sentence) ->
+      A.failf "expected the guard's failure channel, got a block: %s" sentence
   | Error (Engine.Search.Refused sentence) ->
       A.failf "expected the guard's failure channel, got a refusal: %s" sentence
   | Ok response -> A.failf "expected a failure, got results from %s" response.Model.provider

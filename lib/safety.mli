@@ -63,12 +63,13 @@ val create :
   Config.safety_config ->
   net:Provider.Net.t ->
   ?api_key:string ->
+  ?usage:Usage.t ->
   ?log:log ->
   clock:(unit -> float) ->
   unit ->
   t
-(** [create config ~net ?api_key ?log ~clock ()]. [~clock] returns monotonic seconds for [ms] log
-    fields. An empty [api_key] is treated as absent. *)
+(** [create config ~net ?api_key ?usage ?log ~clock ()]. [~clock] returns monotonic seconds for [ms]
+    log fields and Prometheus duration metrics. An empty [api_key] is treated as absent. *)
 
 val resolve_for_call :
   safety:t option -> Config.safety_config -> mode option -> (mode, string) result
@@ -155,6 +156,7 @@ type 'meta search_screened = {
 }
 
 val screen_search :
+  ?usage:Usage.t ->
   t ->
   mode:mode ->
   results:(Model.result * 'meta) list ->
@@ -162,7 +164,7 @@ val screen_search :
   'meta search_screened screen_outcome
 (** Screen lockstep search results and optional answer. [Safety_off] performs no network I/O and
     returns inputs unchanged. Under {!Fail_open}, classifier failures return inputs unscreened with
-    a ["safety "] notice. *)
+    a ["safety "] notice. [?usage] overrides any recorder passed to {!create}. *)
 
 type fetch_screened = {
   title : string option;
@@ -175,6 +177,7 @@ type fetch_screened = {
 }
 
 val screen_fetch :
+  ?usage:Usage.t ->
   t ->
   mode:mode ->
   title:string option ->
@@ -183,4 +186,4 @@ val screen_fetch :
   fetch_screened screen_outcome
 (** Screen fetched page [title], [text], and [matches]. [Safety_off] performs no network I/O and
     returns inputs unchanged. Under {!Fail_open}, classifier failures return inputs unscreened with
-    a ["safety "] notice. *)
+    a ["safety "] notice. [?usage] overrides any recorder passed to {!create}. *)

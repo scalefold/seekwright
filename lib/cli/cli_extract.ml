@@ -56,6 +56,21 @@ let recency_of_string = function
   | "year" -> Some Model.Year
   | _ -> None
 
+let safety_of_string = function
+  | "off" -> Some Model.Safety_off
+  | "warn" -> Some Model.Safety_warn
+  | "quarantine" -> Some Model.Safety_quarantine
+  | "block" -> Some Model.Safety_block
+  | _ -> None
+
+let safety_flag scanned =
+  match flag_one scanned "--safety" with
+  | Some text -> (
+      match safety_of_string text with
+      | Some m -> Ok (Some m)
+      | None -> usage_error "--safety needs off, warn, quarantine or block")
+  | None -> Ok None
+
 let int_flag scanned name ~default =
   match flag_one scanned name with
   | Some text -> (
@@ -99,6 +114,7 @@ let search_body scanned =
         | None -> usage_error "--recency needs day, week, month or year")
     | None -> Ok None
   in
+  let* safety = safety_flag scanned in
   let request : Model.search_request =
     {
       Model.query;
@@ -110,6 +126,7 @@ let search_body scanned =
       recency;
       language = flag_one scanned "--language";
       safe_search = bool_flag scanned "--safe-search";
+      safety;
     }
   in
   validate_request Model.search_request_of_yojson (Model.search_request_to_yojson request)
@@ -129,13 +146,20 @@ let fetch_body scanned =
         | None -> usage_error "--offset needs a number")
     | None -> Ok None
   in
+  let* safety = safety_flag scanned in
   let fields =
     [ ("url", `String url) ]
     @ (match flag_one scanned "--query" with Some q -> [ ("query", `String q) ] | None -> [])
     @ (match offset with Some v -> [ ("offset", v) ] | None -> [])
     @ (match flag_one scanned "--path" with Some p -> [ ("path", `String p) ] | None -> [])
     @ (if flag_bool scanned "--structure" then [ ("structure", `Bool true) ] else [])
-    @ match flag_one scanned "--provider" with Some p -> [ ("provider", `String p) ] | None -> []
+    @ (match flag_one scanned "--provider" with
+      | Some p -> [ ("provider", `String p) ]
+      | None -> [])
+    @
+    match safety with
+    | Some m -> [ ("safety", `String (Seekwright.Config.show_safety_mode m)) ]
+    | None -> []
   in
   validate_request Model.fetch_request_of_yojson (`Assoc fields)
 
@@ -162,6 +186,7 @@ let answer_body scanned =
         | None -> usage_error "--recency needs day, week, month or year")
     | None -> Ok None
   in
+  let* safety = safety_flag scanned in
   let request : Model.answer_request =
     {
       Model.query;
@@ -173,6 +198,7 @@ let answer_body scanned =
       recency;
       language = flag_one scanned "--language";
       safe_search = bool_flag scanned "--safe-search";
+      safety;
     }
   in
   validate_request Model.answer_request_of_yojson (Model.answer_request_to_yojson request)

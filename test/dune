@@ -1360,3 +1360,22 @@
   qcheck-alcotest
   alcotest
   test_support))
+
+(test
+ (name test_safety_pipeline)
+ (modules test_safety_pipeline)
+ (libraries
+  seekwright
+  seekwright.factory
+  mcp-caps
+  mcp-kit
+  cohttp-eio
+  http
+  eio
+  eio_main
+  mirage-crypto-rng.unix
+  unix
+  uri
+  yojson
+  alcotest
+  test_support))

@@ -253,12 +253,14 @@ let served board ?offset ?provider target =
   match Engine.Fetch.fetch board.engine ?offset ?provider target with
   | Ok response -> response
   | Error (Engine.Fetch.Refused sentence) -> A.failf "the fetch was refused: %s" sentence
+  | Error (Engine.Fetch.Blocked sentence) -> A.failf "the fetch was blocked: %s" sentence
   | Error (Engine.Fetch.Failed sentence) -> A.failf "the fetch failed: %s" sentence
 
 let refused board ?offset ?provider target =
   match Engine.Fetch.fetch board.engine ?offset ?provider target with
   | Ok response -> A.failf "expected a refusal, got a page: %s" (say response.Model.notice)
   | Error (Engine.Fetch.Refused sentence) -> sentence
+  | Error (Engine.Fetch.Blocked sentence) -> A.failf "expected a refusal, got a block: %s" sentence
   | Error (Engine.Fetch.Failed sentence) -> A.failf "expected a refusal, got a failure: %s" sentence
 
 let failed board ?offset ?provider target =
@@ -266,6 +268,7 @@ let failed board ?offset ?provider target =
   | Ok response -> A.failf "expected a failure, got a page: %s" (say response.Model.notice)
   | Error (Engine.Fetch.Refused sentence) ->
       A.failf "expected a failure, got a refusal: %s" sentence
+  | Error (Engine.Fetch.Blocked sentence) -> A.failf "expected a failure, got a block: %s" sentence
   | Error (Engine.Fetch.Failed sentence) -> sentence
 
 let recent board = items (get "recent" (Usage.snapshot board.usage))
@@ -482,8 +485,10 @@ let waiters_on_a_failed_fill_all_get_that_failure () =
       let call i =
         match Engine.Fetch.fetch board.engine url with
         | Ok _ -> sentences.(i) <- "a page"
-        | Error (Engine.Fetch.Refused sentence) -> sentences.(i) <- sentence
-        | Error (Engine.Fetch.Failed sentence) -> sentences.(i) <- sentence
+        | Error (Engine.Fetch.Refused sentence)
+        | Error (Engine.Fetch.Blocked sentence)
+        | Error (Engine.Fetch.Failed sentence) ->
+            sentences.(i) <- sentence
       in
       Eio.Fiber.all [ (fun () -> call 0); (fun () -> call 1); (fun () -> call 2) ];
       A.(check int "three callers, one dispatch" 1 !(local.calls));

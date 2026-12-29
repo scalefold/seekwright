@@ -14,6 +14,7 @@ type log = Log.log
 module Search : sig
   type error =
     | Refused of string  (** nothing billed; the caller can act (REST 400) *)
+    | Blocked of string  (** content safety rejected the response (REST 422) *)
     | Failed of string  (** a provider failed, or the walk behind it did (502) *)
 
   type t
@@ -22,6 +23,7 @@ module Search : sig
     Config.t ->
     ?health:Health.t ->
     ?usage:Usage.t ->
+    ?safety:Safety.t ->
     ?log:log ->
     (Config.name * Provider.t) list ->
     clock:(unit -> float) ->
@@ -43,6 +45,7 @@ module Search : sig
     t ->
     ?provider:Config.name ->
     ?mode:Router.search_mode ->
+    ?safety:Model.safety_mode ->
     ?run:string ->
     ?step:int ->
     Model.search_query ->
@@ -50,7 +53,8 @@ module Search : sig
   (** Dispatch one query, recording it on the board and the journal. A named provider is terminal;
       an unnamed one takes [default_provider] and walks [search.fallback] when that fails, or the
       free set when no default is configured and every reachable name is free. [~mode:Free] is
-      served only by names that cannot bill and never escalates. [~run]/[~step] tie one retrieval
+      served only by names that cannot bill and never escalates. [?safety] overrides
+      [safety.default_mode] for this call when permitted by config. [~run]/[~step] tie one retrieval
       step to its journal line. *)
 end
 
@@ -81,6 +85,7 @@ module Fetch : sig
 
   type error =
     | Refused of string  (** nothing billed; the caller can act (REST 400) *)
+    | Blocked of string  (** content safety rejected the page (REST 422) *)
     | Failed of string  (** a page could not be produced (502) *)
 
   (** Only [Url_blocked], refused before any request went out, becomes {!Refused}; the others become
@@ -142,6 +147,7 @@ module Fetch : sig
     readers:Readers.t ->
     ?cache:Cache.t ->
     ?usage:Usage.t ->
+    ?safety:Safety.t ->
     ?log:log ->
     ?fallbacks:fetcher list ->
     clock:(unit -> float) ->
@@ -164,11 +170,13 @@ module Fetch : sig
     ?structure:bool ->
     ?provider:Config.name ->
     ?auto_fallback:bool ->
+    ?safety:Model.safety_mode ->
     ?run:string ->
     ?step:int ->
     string ->
     (Model.fetch_response, error) result
-  (** Fetch one page. [~auto_fallback] overrides [fetch.auto_fallback] for this call. [~structure],
-      [~path], [~query] and [~offset] are one axis — a shape read, a drill, passages, or a
-      continuation — and combining them is refused before dispatch. *)
+  (** Fetch one page. [~auto_fallback] overrides [fetch.auto_fallback] for this call. [?safety]
+      overrides [safety.default_mode] for this call when permitted by config. [~structure], [~path],
+      [~query] and [~offset] are one axis — a shape read, a drill, passages, or a continuation — and
+      combining them is refused before dispatch. *)
 end

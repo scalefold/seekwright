@@ -21,9 +21,9 @@
 
     {1 Error prose}
 
-    The REST routes answer [{error: message}] with 400 for a refusal, 502 for an upstream failure,
-    404 for an operation this deployment does not serve, 421 for a refused Host. Over MCP errors
-    travel through {!Mcp_caps.Error}. *)
+    The REST routes answer [{error: message}] with 400 for a refusal, 422 for a content safety
+    block, 502 for an upstream failure, 404 for an operation this deployment does not serve, 421 for
+    a refused Host. Over MCP errors travel through {!Mcp_caps.Error}. *)
 
 (** {1 The health monitor} *)
 

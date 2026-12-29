@@ -263,6 +263,7 @@ let test_request_round_trips () =
       recency = Some M.Week;
       language = Some "en";
       safe_search = Some false;
+      safety = Some M.Safety_quarantine;
     };
   round_trip "fetch_request" M.fetch_request_of_yojson M.fetch_request_to_yojson
     {
@@ -272,6 +273,7 @@ let test_request_round_trips () =
       path = Some "$.items[0]";
       structure = true;
       provider = Some "crawl4ai";
+      safety = Some M.Safety_block;
     };
   round_trip "answer_request" M.answer_request_of_yojson M.answer_request_to_yojson
     {
@@ -284,7 +286,14 @@ let test_request_round_trips () =
       recency = Some M.Day;
       language = Some "en";
       safe_search = None;
-    }
+      safety = Some M.Safety_warn;
+    };
+  match
+    M.search_request_of_yojson
+      (`Assoc [ ("query", `String "wire models"); ("safety", `String "strict") ])
+  with
+  | Ok _ -> Alcotest.fail "invalid safety mode should be refused"
+  | Error _ -> ()
 
 let test_response_round_trips () =
   round_trip "fetch_response" M.fetch_response_of_yojson M.fetch_response_to_yojson

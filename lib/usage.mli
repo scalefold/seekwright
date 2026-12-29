@@ -51,8 +51,9 @@ val record_search :
   ?step:int ->
   unit ->
   unit
-(** One terminal search: success with a cost, or a named failure. A failure carries [results=0] and
-    [cost_usd=0.0]. [error] is the failure class name. *)
+(** One terminal search: success with a cost, or a named failure. A pre-dispatch or provider failure
+    carries [results=0] and [cost_usd=0.0]; a post-dispatch safety rejection preserves the real
+    upstream [cost_usd] and [fell_back] with [results=0]. [error] is the failure class name. *)
 
 val record_fetch :
   t ->
@@ -66,7 +67,13 @@ val record_fetch :
   unit ->
   unit
 (** One terminal fetch. [fallback] names the fallback that served it, or [None] for the local
-    fetcher and for every failure. [cost_usd] is absent whenever nothing was billed. *)
+    fetcher and for transport failures; a post-dispatch safety rejection preserves the real
+    [fallback] and [cost_usd]. [cost_usd] is absent whenever nothing was billed. *)
+
+val record_safety : t -> tool:string -> action:string -> ms:int -> unit
+(** Record one safety screening check in RAM for Prometheus exposition. [tool] is normalized to
+    ["search"], ["fetch"], or ["other"], and [action] to ["pass"], ["warn"], ["quarantine"],
+    ["block"], ["error_open"], ["error_closed"], or ["other"]. Never writes a journal line. *)
 
 type answer_metrics = {
   model : string option;
@@ -111,8 +118,8 @@ val snapshot : t -> Yojson.Safe.t
 
 val to_prometheus : ?uptime_s:float -> t -> string
 (** Current usage aggregates formatted in Prometheus text exposition format 0.0.4. Labels are
-    bounded to [tool], [provider] and [status]; raw error text, queries and URLs are never emitted.
-*)
+    bounded to [tool], [provider], [status], and safety [action]; raw error text, queries and URLs
+    are never emitted. *)
 
 val iso_utc_full : float -> string
 (** [iso_utc_full secs] produces ISO 8601 UTC timestamp: [YYYY-MM-DDThh:mm:ss.uuuuuu+00:00]. *)

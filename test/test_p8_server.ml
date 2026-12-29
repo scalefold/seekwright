@@ -213,8 +213,9 @@ let the_surface_data_matches_the_freeze _ =
           "recency";
           "language";
           "safe_search";
+          "safety";
         ] );
-      ("fetch", [ "url"; "offset"; "query"; "path"; "provider"; "structure" ]);
+      ("fetch", [ "url"; "offset"; "query"; "path"; "provider"; "structure"; "safety" ]);
       ( "search",
         [
           "query";
@@ -226,6 +227,7 @@ let the_surface_data_matches_the_freeze _ =
           "recency";
           "language";
           "safe_search";
+          "safety";
         ] );
     ]
     Server.tools_surface;
@@ -246,10 +248,11 @@ let the_surface_data_matches_the_freeze _ =
             "recency";
             "language";
             "safe_search";
+            "safety";
           ] );
       ( "POST /api/v1/fetch",
         "FetchRequest",
-        sorted [ "url"; "offset"; "query"; "path"; "provider"; "structure" ] );
+        sorted [ "url"; "offset"; "query"; "path"; "provider"; "structure"; "safety" ] );
       ( "POST /api/v1/search",
         "SearchRequest",
         sorted
@@ -263,6 +266,7 @@ let the_surface_data_matches_the_freeze _ =
             "recency";
             "language";
             "safe_search";
+            "safety";
           ] );
     ]
     (List.map route Server.rest_routes);
