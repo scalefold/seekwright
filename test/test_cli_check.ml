@@ -382,6 +382,104 @@ let test_agent_off_is_quiet () =
       Alcotest.(check bool) "disabled in config" true (List.mem "  disabled in config" out)
   | `Error m -> Alcotest.failf "fixture: %s" m
 
+let test_safety_disabled_makes_no_network_calls () =
+  let called = ref false in
+  let probe_net : Provider.Net.t =
+    {
+      request =
+        (fun _ ->
+          called := true;
+          Ok { Caps.Authority.Net.status = 200; headers = []; body = "ok" });
+    }
+  in
+  match load {||} with
+  | `Config config ->
+      let out = ref [] in
+      let problems =
+        Cli_check.report_safety ~probe_net (fun line -> out := !out @ [ line ]) config 0
+      in
+      Alcotest.(check int) "0 problems" 0 problems;
+      Alcotest.(check bool) "no network call" false !called;
+      Alcotest.(check bool) "disabled in config" true (List.mem "  disabled in config" !out)
+  | `Error m -> Alcotest.failf "fixture: %s" m
+
+let test_safety_incomplete_counts_a_problem () =
+  let called = ref false in
+  let probe_net : Provider.Net.t =
+    {
+      request =
+        (fun _ ->
+          called := true;
+          Ok { Caps.Authority.Net.status = 200; headers = []; body = "ok" });
+    }
+  in
+  match load "[safety]\nenabled = true\n" with
+  | `Config config ->
+      let out = ref [] in
+      let problems =
+        Cli_check.report_safety ~probe_net (fun line -> out := !out @ [ line ]) config 0
+      in
+      Alcotest.(check int) "1 problem" 1 problems;
+      Alcotest.(check bool) "no network call" false !called;
+      Alcotest.(check bool)
+        "names missing endpoint" true
+        (mentions "enabled but incomplete: safety.endpoint" !out)
+  | `Error m -> Alcotest.failf "fixture: %s" m
+
+let test_safety_enabled_probes_healthz_only_and_reports_status () =
+  Unix.putenv "SEEKWRIGHT_SAFETY_API_KEY" "";
+  let seen = ref [] in
+  let make_net status : Provider.Net.t =
+    {
+      request =
+        (fun req ->
+          seen := req.Caps.Authority.Net.uri :: !seen;
+          Ok { Caps.Authority.Net.status; headers = []; body = "ok" });
+    }
+  in
+  match
+    load
+      "[safety]\n\
+       enabled = true\n\
+       endpoint = \"http://safety.internal:8081\"\n\
+       default_mode = \"quarantine\"\n\
+       on_error = \"fail_closed\"\n\
+       warn_threshold = 0.45\n\
+       block_threshold = 0.90\n"
+  with
+  | `Config config ->
+      let out = ref [] in
+      let problems =
+        Cli_check.report_safety ~probe_net:(make_net 200)
+          (fun line -> out := !out @ [ line ])
+          config 0
+      in
+      Alcotest.(check int) "healthy -> 0 problems" 0 problems;
+      Alcotest.(check int) "1 probe call" 1 (List.length !seen);
+      Alcotest.(check string)
+        "probed /healthz" "http://safety.internal:8081/healthz"
+        (Uri.to_string (List.hd !seen));
+      Alcotest.(check bool)
+        "reports endpoint" true
+        (mentions "endpoint  http://safety.internal:8081" !out);
+      Alcotest.(check bool)
+        "reports mode and on_error" true
+        (mentions "mode      quarantine (on_error fail_closed)" !out);
+      Alcotest.(check bool)
+        "reports thresholds" true
+        (mentions "threshold warn 0.45, block 0.90" !out);
+      Alcotest.(check bool) "reports healthy" true (mentions "status    healthy" !out);
+
+      let out_bad = ref [] in
+      let problems_bad =
+        Cli_check.report_safety ~probe_net:(make_net 503)
+          (fun line -> out_bad := !out_bad @ [ line ])
+          config 0
+      in
+      Alcotest.(check int) "unhealthy -> 1 problem" 1 problems_bad;
+      Alcotest.(check bool) "reports unhealthy" true (mentions "status    unhealthy" !out_bad)
+  | `Error m -> Alcotest.failf "fixture: %s" m
+
 let run_check ~probe_net config =
   let out = ref [] in
   let code =
@@ -480,6 +578,35 @@ enabled = true
         (mentions "no providers ready -- searches would fail until configured" out)
   | `Error m -> Alcotest.failf "fixture: %s" m
 
+let test_full_check_probes_enabled_safety () =
+  Unix.putenv "SEEKWRIGHT_SAFETY_API_KEY" "";
+  let seen = ref [] in
+  let probe_net : Provider.Net.t =
+    {
+      request =
+        (fun req ->
+          seen := req.Caps.Authority.Net.uri :: !seen;
+          if Uri.host req.uri = Some "safety.internal" then
+            Ok { Caps.Authority.Net.status = 200; headers = []; body = {|{"status":"ok"}|} }
+          else
+            Ok
+              {
+                Caps.Authority.Net.status = 200;
+                headers = [];
+                body = {|{"ok":true,"index":"web","results":[]}|};
+              });
+    }
+  in
+  match load "[safety]\nenabled = true\nendpoint = \"http://safety.internal:8081\"\n" with
+  | `Config config ->
+      let code, out = run_check ~probe_net config in
+      Alcotest.(check int) "exits 0 when safety endpoint is healthy" 0 code;
+      Alcotest.(check bool) "reports safety healthy" true (mentions "status    healthy" out);
+      Alcotest.(check bool)
+        "probed safety /healthz" true
+        (List.exists (fun u -> Uri.to_string u = "http://safety.internal:8081/healthz") !seen)
+  | `Error m -> Alcotest.failf "fixture: %s" m
+
 let () =
   Mirage_crypto_rng_unix.use_default ();
   Alcotest.run "cli check"
@@ -520,6 +647,12 @@ let () =
           Alcotest.test_case "half-configured agent mode counts a problem" `Quick
             test_agent_incomplete_counts_a_problem;
           Alcotest.test_case "agent off is quiet" `Quick test_agent_off_is_quiet;
+          Alcotest.test_case "safety disabled makes no network calls" `Quick
+            test_safety_disabled_makes_no_network_calls;
+          Alcotest.test_case "half-configured safety mode counts a problem" `Quick
+            test_safety_incomplete_counts_a_problem;
+          Alcotest.test_case "enabled safety probes /healthz and reports status" `Quick
+            test_safety_enabled_probes_healthz_only_and_reports_status;
         ] );
       ( "keyless check",
         [
@@ -529,5 +662,7 @@ let () =
             `Quick test_keyless_default_degrades_when_freeserp_is_unreachable;
           Alcotest.test_case "explicit config still fails when freeserp is unreachable" `Quick
             test_explicit_config_still_fails_when_freeserp_is_unreachable;
+          Alcotest.test_case "full --check validates and probes enabled safety" `Quick
+            test_full_check_probes_enabled_safety;
         ] );
     ]

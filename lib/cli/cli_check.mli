@@ -20,6 +20,13 @@ val report_fetch :
 
 val report_agent : (string -> unit) -> Seekwright.Config.t -> int -> int
 
+val report_safety :
+  ?probe_net:Seekwright.Provider.Net.t -> (string -> unit) -> Seekwright.Config.t -> int -> int
+(** [report_safety ?probe_net emit config problems] writes the safety block and returns the updated
+    problem count. When disabled or incomplete, performs no network I/O. When enabled and complete,
+    reports endpoint, mode, [on_error], and thresholds, and probes [/healthz] (plus [/v1/models]
+    when [SEEKWRIGHT_SAFETY_API_KEY] is set) over [probe_net] when supplied. *)
+
 val run_with_probe_net :
   probe_net:Seekwright.Provider.Net.t option ->
   env:

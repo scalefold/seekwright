@@ -54,7 +54,8 @@ Provider API keys are read from `SEEKWRIGHT_<BACKEND>_API_KEY`, named after the
 **backend** segment. For example, `SEEKWRIGHT_EXA_API_KEY` configures keyed
 `exa`, because `:` is not valid in a POSIX environment variable name. Keyless
 providers such as `exa:free` never read an API key. Agent mode reads
-`SEEKWRIGHT_AGENT_API_KEY`.
+`SEEKWRIGHT_AGENT_API_KEY`, and content safety screening optionally reads
+`SEEKWRIGHT_SAFETY_API_KEY` as a bearer token for `[safety] endpoint`.
 
 Two providers require extra settings in TOML: `algolia` reads `app_id` and
 `index` from `[providers.algolia]`, and `searxng` reads `url` from
@@ -210,7 +211,11 @@ cost.
 
 `--check` counts problems per row: an unsupported provider, a failed probe, an
 unbuildable `[fetch] primary` route, an enabled `[agent]` block missing its
-endpoint or model, an uncreatable `[fetch] cache_dir`, or an invalid extractor.
+endpoint or model, an enabled `[safety]` block missing `endpoint` or failing its
+`/healthz` probe, an uncreatable `[fetch] cache_dir`, or an invalid extractor.
+When `[safety]` is enabled with `endpoint`, `--check` probes `GET <endpoint>/healthz`
+(and `GET <endpoint>/v1/models` when `SEEKWRIGHT_SAFETY_API_KEY` is set) without
+calling `/v1/classify`.
 Two conditions print a status line without failing the exit code: a built
 provider with no connectivity probe (`no connectivity probe`), and an enabled
 provider missing its API key (`not built on this port`).
@@ -250,6 +255,21 @@ priced search and fetch fallback step executed for the call and checks the cap
 after each retrieval step and once all fetched material is collected, before
 sending the model request. Leaving `cost_per_1k_in` or `cost_per_1k_out` unset
 leaves the model call's own cost unbounded rather than counting it as zero.
+
+`[safety]` is off by default (`enabled = false`). Server startup refuses
+`enabled = true` until request-path screening is wired, so the server never
+serves unscreened responses while safety is enabled. Use `seekwright --check` to
+validate `[safety]` settings and probe the configured endpoint.
+
+Enabling `[safety]` requires `endpoint` (an `http://` or `https://` URL with a
+host); `SEEKWRIGHT_SAFETY_API_KEY` is optional, and `model` is optional (at most
+256 bytes). Configuration validates `timeout_seconds` in `(0, 60]`,
+`0 < warn_threshold <= block_threshold <= 1`, `chunk_chars` in `[128, 8000]`,
+`chunk_overlap_chars` in `[0, chunk_chars - 1]`, `max_chunks` in `[1, 128]`,
+and `max_batch_size` in `[1, 64]`. `default_mode` accepts `off`, `warn`,
+`quarantine`, or `block`, `on_error` accepts `fail_open` or `fail_closed`, and
+`allow_caller_downgrade` controls whether callers may request a weaker mode than
+`default_mode`.
 
 ## Client verbs
 

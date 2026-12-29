@@ -218,6 +218,24 @@ enabled = true
              with Not_found -> false)
       | Ok () -> Alcotest.fail "startup was allowed with agent mode half-configured")
 
+let test_incomplete_safety_refused () =
+  with_config {|
+[safety]
+enabled = true
+|} (fun config ->
+      match Cli_flags.startup_refusal config opts with
+      | Error message ->
+          Alcotest.(check bool)
+            "names missing safety.endpoint" true
+            (try
+               ignore
+                 (Str.search_forward
+                    (Str.regexp_string "safety mode is enabled but missing safety.endpoint")
+                    message 0);
+               true
+             with Not_found -> false)
+      | Ok () -> Alcotest.fail "startup was allowed with safety mode missing endpoint")
+
 let test_no_auth_conflicts_with_api_key () =
   with_config "" (fun config ->
       Unix.putenv "SEEKWRIGHT_API_KEY" "pinned";
@@ -267,6 +285,7 @@ let () =
           Alcotest.test_case "unbuildable fetch.primary" `Quick
             test_unbuildable_fetch_primary_refused;
           Alcotest.test_case "incomplete agent mode" `Quick test_incomplete_agent_refused;
+          Alcotest.test_case "incomplete safety mode" `Quick test_incomplete_safety_refused;
           Alcotest.test_case "--no-auth conflicts with SEEKWRIGHT_API_KEY" `Quick
             test_no_auth_conflicts_with_api_key;
         ] );

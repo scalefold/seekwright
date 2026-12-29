@@ -3,6 +3,7 @@ module Config = Seekwright.Config
 module Engine = Seekwright.Engine
 module Health = Seekwright.Health
 module Provider = Seekwright.Provider
+module Safety = Seekwright.Safety
 module Server = Seekwright.Server
 module Usage = Seekwright.Usage
 
@@ -24,6 +25,16 @@ let agent_net ~sw ~net ~mono_clock ?audit config =
       let endpoint = Provider.policy_of_uri (Uri.of_string url) in
       grant_of_endpoint ~sw ~net ~mono_clock
         ~timeout_seconds:config.Config.agent.Config.model_timeout_seconds ?audit endpoint
+
+let safety_net ~sw ~net ~mono_clock ?audit config =
+  match config.Config.safety.Config.endpoint with
+  | None -> Error "safety mode is enabled but [safety] endpoint is unset"
+  | Some url -> (
+      match Mcp_caps.Policy.endpoint_of_uri (Uri.of_string url) with
+      | Error error -> Error ("safety.endpoint: " ^ Mcp_caps.Error.render error)
+      | Ok endpoint ->
+          grant_of_endpoint ~sw ~net ~mono_clock
+            ~timeout_seconds:config.Config.safety.Config.timeout_seconds ?audit endpoint)
 
 let build_app ~sw
     ~(env :
@@ -88,6 +99,22 @@ let build_app ~sw
                     (Some
                        (Agent.create config ~net:(Provider.Net.of_grant net) search
                           ?fetch_engine:fetch ~usage ~log ~clock:mono_now ~now ()))
+          in
+          let* () =
+            if not config.Config.safety.Config.enabled then Ok ()
+            else
+              match safety_net ~sw ~net:env#net ~mono_clock ~audit config with
+              | Error message -> Error message
+              | Ok net ->
+                  (* Fail closed until request-path screening is wired: never boot unscreened. *)
+                  let _screener =
+                    Safety.create config.Config.safety ~net:(Provider.Net.of_grant net)
+                      ?api_key:(Config.safety_api_key ()) ~log ~clock:mono_now ()
+                  in
+                  Error
+                    "safety.enabled = true cannot start yet: runtime safety screening is not yet \
+                     wired in server request paths (use `seekwright --check` to validate and probe \
+                     [safety] config)"
           in
           Ok
             ( {

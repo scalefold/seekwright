@@ -29,6 +29,7 @@ let sections =
     ("fetch", "FetchConfig", "fetch_config");
     ("logging", "LoggingConfig", "logging_config");
     ("policy", "PolicyConfig", "policy_config");
+    ("safety", "SafetyConfig", "safety_config");
     ("search", "SearchConfig", "search_config");
   ]
 

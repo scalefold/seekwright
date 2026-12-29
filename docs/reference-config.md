@@ -173,6 +173,26 @@ max_cost_usd = 0.25           # per-call abort: this call's priced search money 
 # cost_per_1k_in = 0.00014    # dollars per 1k tokens: the answer line's price and the
 # cost_per_1k_out = 0.00028   # ceiling's bound for the model call; unset records the model
                               # cost as unknown, never as 0.0, and bounds the call as nothing
+
+[safety]
+# Content safety screening against an operator-configured classifier endpoint.
+# Off by default; enabling it requires `endpoint` and optionally reads
+# SEEKWRIGHT_SAFETY_API_KEY from the environment.
+# Server startup refuses `enabled = true` until request-path screening is wired;
+# use `seekwright --check` to validate settings and probe `endpoint`.
+enabled = false
+default_mode = "warn"            # "off", "warn", "quarantine", or "block"
+# endpoint = "http://safety.internal:8081"  # required when enabled = true
+# model = "prompt-guard"                    # optional classifier model identifier (at most 256 bytes)
+timeout_seconds = 3.0            # per-request bound in seconds (0 < x <= 60)
+on_error = "fail_open"           # "fail_open" or "fail_closed"
+warn_threshold = 0.50            # score >= warn_threshold flags a warning (0 < warn <= block <= 1)
+block_threshold = 0.85           # score >= block_threshold triggers quarantine or block
+chunk_chars = 1600               # chunk size in Unicode codepoints (128..8000)
+chunk_overlap_chars = 200        # overlap between consecutive chunks (0..chunk_chars-1)
+max_chunks = 32                  # max chunks screened per item using head+tail selection (1..128)
+max_batch_size = 16              # max chunks per classify request (1..64)
+allow_caller_downgrade = true    # whether callers may request a weaker mode than default_mode
 ```
 
 ## Secrets
@@ -192,6 +212,7 @@ export SEEKWRIGHT_QUERIT_API_KEY=...     # `querit`
 export SEEKWRIGHT_DEEPSEEK_API_KEY=...   # `deepseek`
 export SEEKWRIGHT_SYNTHETIC_API_KEY=...  # `synthetic`
 export SEEKWRIGHT_AGENT_API_KEY=...      # agent mode only: the `[agent]` model endpoint
+export SEEKWRIGHT_SAFETY_API_KEY=...     # optional bearer token for `[safety] endpoint`
 # Five names need no key at all: `exa:free` and `parallel:free` reach their
 # endpoints anonymously on a rate-limited free plan, `freeserp` and `anysearch`
 # are keyless whole-web SERPs, and `searxng` is keyless but requires a `url` in

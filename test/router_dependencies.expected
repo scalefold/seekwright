@@ -112,6 +112,23 @@
 ../lib/router.cmx : \
     ../lib/router.cmi
 ../lib/router.cmi :
+../lib/safety.cmo : \
+    ../lib/provider.cmi \
+    ../lib/model.cmi \
+    ../lib/log.cmi \
+    ../lib/config.cmi \
+    ../lib/safety.cmi
+../lib/safety.cmx : \
+    ../lib/provider.cmx \
+    ../lib/model.cmx \
+    ../lib/log.cmx \
+    ../lib/config.cmx \
+    ../lib/safety.cmi
+../lib/safety.cmi : \
+    ../lib/provider.cmi \
+    ../lib/model.cmi \
+    ../lib/log.cmi \
+    ../lib/config.cmi
 ../lib/sanitize.cmo : \
     ../lib/sanitize.cmi
 ../lib/sanitize.cmx : \

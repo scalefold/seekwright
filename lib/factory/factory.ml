@@ -10,6 +10,7 @@ include Providers_build
 include Verdict
 include Fetch_stack
 
+let safety_net = App.safety_net
 let build_app = App.build_app
 let audit_sink = Grants.audit_sink
 let grant_of_endpoint = Grants.grant_of_endpoint

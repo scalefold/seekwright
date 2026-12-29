@@ -1411,6 +1411,129 @@ let agent_cases =
         unsetenv "SEEKWRIGHT_AGENT_API_KEY" );
   ]
 
+let safety_cases =
+  [
+    ( "defaults are off and within bounds",
+      fun () ->
+        let d = Config.default_safety_config in
+        A.(
+          check bool "off by default" false d.enabled;
+          check string "default_mode warn" "warn" (Config.show_safety_mode d.default_mode);
+          check maybe_string "no endpoint" None d.endpoint;
+          check maybe_string "no model" None d.model;
+          check number "timeout_seconds" 3.0 d.timeout_seconds;
+          check string "on_error fail_open" "fail_open" (Config.show_safety_on_error d.on_error);
+          check number "warn_threshold" 0.50 d.warn_threshold;
+          check number "block_threshold" 0.85 d.block_threshold;
+          check int "chunk_chars" 1600 d.chunk_chars;
+          check int "chunk_overlap_chars" 200 d.chunk_overlap_chars;
+          check int "max_chunks" 32 d.max_chunks;
+          check int "max_batch_size" 16 d.max_batch_size;
+          check bool "allow_caller_downgrade" true d.allow_caller_downgrade) );
+    ( "parses all safety fields from TOML",
+      fun () ->
+        let cfg =
+          expect
+            (load
+               "[safety]\n\
+                enabled = true\n\
+                default_mode = \"quarantine\"\n\
+                endpoint = \"https://safety.example:8443\"\n\
+                model = \"prompt-guard\"\n\
+                timeout_seconds = 5.5\n\
+                on_error = \"fail_closed\"\n\
+                warn_threshold = 0.4\n\
+                block_threshold = 0.8\n\
+                chunk_chars = 1000\n\
+                chunk_overlap_chars = 100\n\
+                max_chunks = 16\n\
+                max_batch_size = 8\n\
+                allow_caller_downgrade = false\n")
+        in
+        let s = cfg.Config.safety in
+        A.(
+          check bool "enabled" true s.enabled;
+          check string "mode" "quarantine" (Config.show_safety_mode s.default_mode);
+          check maybe_string "endpoint" (Some "https://safety.example:8443") s.endpoint;
+          check maybe_string "model" (Some "prompt-guard") s.model;
+          check number "timeout" 5.5 s.timeout_seconds;
+          check string "on_error" "fail_closed" (Config.show_safety_on_error s.on_error);
+          check number "warn" 0.4 s.warn_threshold;
+          check number "block" 0.8 s.block_threshold;
+          check int "chunk_chars" 1000 s.chunk_chars;
+          check int "overlap" 100 s.chunk_overlap_chars;
+          check int "max_chunks" 16 s.max_chunks;
+          check int "max_batch_size" 8 s.max_batch_size;
+          check bool "allow_caller_downgrade" false s.allow_caller_downgrade;
+          check strings "nothing missing" [] (Config.missing_safety_settings cfg)) );
+    ( "missing_safety_settings reports endpoint only when enabled",
+      fun () ->
+        let disabled = expect (Config.resolve ()) in
+        A.(check strings "disabled missing nothing" [] (Config.missing_safety_settings disabled));
+        let bare =
+          expect (Config.resolve ~safety:{ Config.default_safety_config with enabled = true } ())
+        in
+        A.(
+          check strings "enabled missing endpoint" [ "safety.endpoint" ]
+            (Config.missing_safety_settings bare)) );
+    ( "safety_api_key reads SEEKWRIGHT_SAFETY_API_KEY only",
+      fun () ->
+        unsetenv "SEEKWRIGHT_SAFETY_API_KEY";
+        A.(check maybe_string "unset" None (Config.safety_api_key ()));
+        setenv "SEEKWRIGHT_SAFETY_API_KEY" "sk-safety-test";
+        A.(check maybe_string "set" (Some "sk-safety-test") (Config.safety_api_key ()));
+        unsetenv "SEEKWRIGHT_SAFETY_API_KEY" );
+    ( "validates endpoint, thresholds, timeouts, chunking and batch bounds",
+      fun () ->
+        refuses_with "safety.endpoint" (load "[safety]\nendpoint = \"ftp://safety.test\"\n");
+        refuses_with "safety.endpoint" (load "[safety]\nendpoint = \"not-a-uri\"\n");
+        refuses_with "safety.endpoint" (load "[safety]\nendpoint = \"http://\"\n");
+        refuses_with "safety.endpoint" (load "[safety]\nendpoint = \"http://u:p@safety.test\"\n");
+        ignore (expect (load (Printf.sprintf "[safety]\nmodel = %S\n" (String.make 256 'm'))));
+        refuses_with "safety.model"
+          (load (Printf.sprintf "[safety]\nmodel = %S\n" (String.make 257 'm')));
+        refuses_with "safety.default_mode" (load "[safety]\ndefault_mode = \"strict\"\n");
+        refuses_with "safety.on_error" (load "[safety]\non_error = \"retry\"\n");
+        refuses_with "safety.timeout_seconds" (load "[safety]\ntimeout_seconds = 0\n");
+        refuses_with "safety.timeout_seconds" (load "[safety]\ntimeout_seconds = 61\n");
+        refuses_with "safety.warn_threshold" (load "[safety]\nwarn_threshold = 0\n");
+        refuses_with "safety.block_threshold" (load "[safety]\nblock_threshold = 1.1\n");
+        refuses_with "safety.warn_threshold"
+          (load "[safety]\nwarn_threshold = 0.9\nblock_threshold = 0.5\n");
+        refuses_with "safety.chunk_chars" (load "[safety]\nchunk_chars = 64\n");
+        refuses_with "safety.chunk_chars" (load "[safety]\nchunk_chars = 9000\n");
+        refuses_with "safety.chunk_overlap_chars" (load "[safety]\nchunk_overlap_chars = -1\n");
+        refuses_with "safety.chunk_overlap_chars"
+          (load "[safety]\nchunk_chars = 200\nchunk_overlap_chars = 200\n");
+        refuses_with "safety.max_chunks" (load "[safety]\nmax_chunks = 0\n");
+        refuses_with "safety.max_chunks" (load "[safety]\nmax_chunks = 129\n");
+        refuses_with "safety.max_batch_size" (load "[safety]\nmax_batch_size = 0\n");
+        refuses_with "safety.max_batch_size" (load "[safety]\nmax_batch_size = 65\n");
+        refuses_with "unknown key" (load "[safety]\nunknown_key = true\n") );
+    ( "reference-config.md documents every safety key",
+      fun () ->
+        let example = documented_example () in
+        List.iter
+          (fun key ->
+            if not (contains ~haystack:example ~needle:(key ^ " = ")) then
+              A.failf "docs/reference-config.md omits [safety] key %s" key)
+          [
+            "enabled";
+            "default_mode";
+            "endpoint";
+            "model";
+            "timeout_seconds";
+            "on_error";
+            "warn_threshold";
+            "block_threshold";
+            "chunk_chars";
+            "chunk_overlap_chars";
+            "max_chunks";
+            "max_batch_size";
+            "allow_caller_downgrade";
+          ] );
+  ]
+
 (* A key takes the TOML type it declares, with one widening: TOML writes [15] and
    [15.0] as two different values and an operator meaning a duration may write either,
    so a number is a number however it is spelled. Everything the Python deployment
@@ -1772,6 +1895,7 @@ let () =
         cases "provider name scheme" name_scheme_cases;
         cases "search free fallback" search_free_fallback_cases;
         cases "agent config" agent_cases;
+        cases "safety config" safety_cases;
         ( "the scalar types",
           [
             A.test_case "a number is a number however TOML spells it" `Quick

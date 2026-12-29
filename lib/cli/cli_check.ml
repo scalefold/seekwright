@@ -1,7 +1,9 @@
 module Config = Seekwright.Config
 module Factory = Seekwright_factory.Factory
 module Health = Seekwright.Health
+module Provider = Seekwright.Provider
 module Registry = Seekwright_factory.Registry
+module Safety = Seekwright.Safety
 
 let outcome_prose = function
   | Health.Reachable -> "reachable"
@@ -148,7 +150,43 @@ let report_agent emit config problems =
     end;
   !problems
 
+let safety_outcome_prose = function
+  | Safety.Healthy -> "healthy"
+  | Safety.Auth_rejected -> "reachable, but API key rejected"
+  | Safety.Unhealthy -> "unhealthy"
+  | Safety.Unreachable -> "unreachable"
+
+let report_safety ?probe_net emit config problems =
+  let problems = ref problems in
+  emit "safety";
+  let safety = config.Config.safety in
+  if not safety.Config.enabled then emit "  disabled in config"
+  else
+    begin match Config.missing_safety_settings config with
+    | [] -> (
+        let endpoint = Option.value ~default:"" safety.Config.endpoint in
+        emit (Printf.sprintf "  endpoint  %s" endpoint);
+        emit
+          (Printf.sprintf "  mode      %s (on_error %s)"
+             (Config.show_safety_mode safety.Config.default_mode)
+             (Config.show_safety_on_error safety.Config.on_error));
+        emit
+          (Printf.sprintf "  threshold warn %.2f, block %.2f" safety.Config.warn_threshold
+             safety.Config.block_threshold);
+        match probe_net with
+        | None -> ()
+        | Some net ->
+            let outcome = Safety.probe ~net ?api_key:(Config.safety_api_key ()) ~endpoint () in
+            emit (Printf.sprintf "  status    %s" (safety_outcome_prose outcome));
+            if outcome <> Safety.Healthy then problems := !problems + 1)
+    | missing ->
+        emit (Printf.sprintf "  enabled but incomplete: %s" (String.concat ", " missing));
+        problems := !problems + 1
+    end;
+  !problems
+
 let run_with_probe_net ~probe_net ~env ~sw ~config ~emit ~live =
+  let injected_probe_net = probe_net in
   let problems = ref 0 in
   emit "seekwright check";
   emit "================";
@@ -303,6 +341,20 @@ let run_with_probe_net ~probe_net ~env ~sw ~config ~emit ~live =
   let capture_status = Factory.capture_status ~sw ~mono_clock:env#mono_clock ~fs:env#fs config in
   let problems = report_fetch ~cache_stats ~capture_status emit config !problems in
   let problems = report_agent emit config problems in
+  let problems =
+    if (not config.Config.safety.Config.enabled) || Config.missing_safety_settings config <> [] then
+      report_safety emit config problems
+    else
+      match injected_probe_net with
+      | Some net -> report_safety ~probe_net:net emit config problems
+      | None -> (
+          match Factory.safety_net ~sw ~net:env#net ~mono_clock:env#mono_clock config with
+          | Ok grant -> report_safety ~probe_net:(Provider.Net.of_grant grant) emit config problems
+          | Error message ->
+              let problems = report_safety emit config problems in
+              emit (Printf.sprintf "  status    grant error: %s" message);
+              problems + 1)
+  in
   if problems > 0 then 1 else 0
 
 let run ~env ~sw ~config ~emit ~live =

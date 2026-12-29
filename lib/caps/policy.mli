@@ -4,6 +4,7 @@
 val default_max_read_bytes : int
 val default_max_entries : int
 val default_max_response_bytes : int
+val max_request_bytes : int
 val max_configurable_response_bytes : int
 
 val with_root :

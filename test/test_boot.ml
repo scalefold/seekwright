@@ -43,6 +43,54 @@ let test_the_default_config_builds_the_app () =
   | Error message -> A.failf "the default app was refused: %s" message
   | Ok (_app, _built) -> ()
 
+let contains ~haystack ~needle =
+  let n = String.length haystack and m = String.length needle in
+  let rec loop i =
+    if i + m > n then false else if String.sub haystack i m = needle then true else loop (i + 1)
+  in
+  loop 0
+
+let test_build_app_refuses_enabled_safety () =
+  with_env @@ fun ~env ~sw ->
+  let cfg_with_endpoint =
+    match
+      Config.resolve
+        ~safety:
+          {
+            Config.default_safety_config with
+            enabled = true;
+            endpoint = Some "http://safety.internal:8081";
+          }
+        ()
+    with
+    | Ok c -> c
+    | Error msg -> A.failf "fixture config refused: %s" msg
+  in
+  (match
+     Factory.build_app ~sw ~env ~now:Unix.gettimeofday ~log:no_log ~allowed_hosts:[]
+       cfg_with_endpoint
+   with
+  | Ok _ -> A.fail "build_app must refuse safety.enabled = true until runtime screening is wired"
+  | Error msg ->
+      A.(check bool)
+        "explains runtime safety screening is not yet wired" true
+        (contains ~haystack:msg ~needle:"not yet wired"));
+
+  let cfg_missing_endpoint =
+    match Config.resolve ~safety:{ Config.default_safety_config with enabled = true } () with
+    | Ok c -> c
+    | Error msg -> A.failf "fixture config refused: %s" msg
+  in
+  match
+    Factory.build_app ~sw ~env ~now:Unix.gettimeofday ~log:no_log ~allowed_hosts:[]
+      cfg_missing_endpoint
+  with
+  | Ok _ -> A.fail "build_app must refuse safety.enabled = true without endpoint"
+  | Error msg ->
+      A.(check bool)
+        "exercises safety_net endpoint validation first" true
+        (contains ~haystack:msg ~needle:"endpoint")
+
 let test_the_names_this_build_cannot_dispatch_are_reported () =
   with_env @@ fun ~env ~sw ->
   let built =
@@ -75,6 +123,8 @@ let () =
             test_the_default_backend_validates_and_builds;
           A.test_case "the default fetch stack builds" `Quick test_the_default_fetch_stack_builds;
           A.test_case "the default app builds" `Quick test_the_default_config_builds_the_app;
+          A.test_case "build_app refuses enabled safety until runtime screening is wired" `Quick
+            test_build_app_refuses_enabled_safety;
           A.test_case "unbuildable names are disclosed" `Quick
             test_the_names_this_build_cannot_dispatch_are_reported;
         ] );

@@ -143,6 +143,22 @@ let show_log_format = function Log_text -> "text" | Log_json -> "json"
 
 let log_formats = [ Log_text; Log_json ]
 
+type safety_mode = Safety_off | Safety_warn | Safety_quarantine | Safety_block
+
+let show_safety_mode = function
+  | Safety_off -> "off"
+  | Safety_warn -> "warn"
+  | Safety_quarantine -> "quarantine"
+  | Safety_block -> "block"
+
+let safety_modes = [ Safety_off; Safety_warn; Safety_quarantine; Safety_block ]
+
+type safety_on_error = Fail_open | Fail_closed
+
+let show_safety_on_error = function Fail_open -> "fail_open" | Fail_closed -> "fail_closed"
+
+let safety_on_errors = [ Fail_open; Fail_closed ]
+
 type provider_config = {
   enabled : bool;
   cost_per_1k : float option;
@@ -223,6 +239,22 @@ type logging_config = {
 
 type dashboard_config = { enabled : bool; history_path : string option }
 
+type safety_config = {
+  enabled : bool;
+  default_mode : safety_mode;
+  endpoint : string option;
+  model : string option;
+  timeout_seconds : float;
+  on_error : safety_on_error;
+  warn_threshold : float;
+  block_threshold : float;
+  chunk_chars : int;
+  chunk_overlap_chars : int;
+  max_chunks : int;
+  max_batch_size : int;
+  allow_caller_downgrade : bool;
+}
+
 type t = {
   providers : (name * provider_config) list;
   default_provider : name option;
@@ -233,6 +265,7 @@ type t = {
   agent : agent_config;
   logging : logging_config;
   dashboard : dashboard_config;
+  safety : safety_config;
   providers_defaulted : bool;
 }
 
@@ -240,7 +273,8 @@ type t = {
    section added to {!t} belongs here too: the documentation guard in [test/]
    reads this list, so a section that no operator page documents fails a run
    rather than going undocumented. *)
-let section_names = [ "providers"; "policy"; "fetch"; "search"; "logging"; "dashboard"; "agent" ]
+let section_names =
+  [ "providers"; "policy"; "fetch"; "search"; "logging"; "dashboard"; "agent"; "safety" ]
 
 let default_provider_config =
   {
@@ -328,6 +362,23 @@ let default_logging_config =
 
 let default_dashboard_config = { enabled = true; history_path = None }
 
+let default_safety_config =
+  {
+    enabled = false;
+    default_mode = Safety_warn;
+    endpoint = None;
+    model = None;
+    timeout_seconds = 3.0;
+    on_error = Fail_open;
+    warn_threshold = 0.50;
+    block_threshold = 0.85;
+    chunk_chars = 1600;
+    chunk_overlap_chars = 200;
+    max_chunks = 32;
+    max_batch_size = 16;
+    allow_caller_downgrade = true;
+  }
+
 let quote name = "'" ^ name ^ "'"
 
 let join names = String.concat ", " names
@@ -379,6 +430,8 @@ let api_key name = env (api_key_env_var name)
 
 let agent_api_key () = env "SEEKWRIGHT_AGENT_API_KEY"
 
+let safety_api_key () = env "SEEKWRIGHT_SAFETY_API_KEY"
+
 let server_api_key () = env "SEEKWRIGHT_API_KEY"
 
 let missing_api_keys config =
@@ -396,6 +449,11 @@ let missing_agent_settings config =
         ("agent.model", config.agent.model);
         ("SEEKWRIGHT_AGENT_API_KEY", agent_api_key ());
       ]
+
+let missing_safety_settings config =
+  if not config.safety.enabled then []
+  else if present config.safety.endpoint then []
+  else [ "safety.endpoint" ]
 
 (* Names in [names] that are not in [vocabulary], de-duplicated and sorted: what
    each "unknown name(s) ..." sentence prints. *)
@@ -585,13 +643,62 @@ let validate_logging_on_this_port logging =
        nothing)"
   else Ok ()
 
+let validate_safety_endpoint = function
+  | None -> Ok ()
+  | Some raw -> (
+      let uri = Uri.of_string raw in
+      if Uri.user uri <> None || Uri.password uri <> None then
+        Error "safety.endpoint: userinfo in URI is not allowed"
+      else
+        match Mcp_caps.Policy.endpoint_of_uri uri with
+        | Ok _ -> Ok ()
+        | Error err -> Error ("safety.endpoint: " ^ Mcp_caps.Error.render err))
+
+let max_safety_model_bytes = 256
+
+let validate_safety_model = function
+  | None -> Ok ()
+  | Some m ->
+      if String.length m > max_safety_model_bytes then
+        Error (Printf.sprintf "safety.model: must be at most %d bytes" max_safety_model_bytes)
+      else Ok ()
+
+let validate_safety_section (safety : safety_config) =
+  let* () = validate_safety_endpoint safety.endpoint in
+  let* () = validate_safety_model safety.model in
+  if
+    (not (Float.is_finite safety.timeout_seconds))
+    || safety.timeout_seconds <= 0.0 || safety.timeout_seconds > 60.0
+  then Error "safety.timeout_seconds: must be > 0 and <= 60"
+  else if
+    (not (Float.is_finite safety.warn_threshold))
+    || safety.warn_threshold <= 0.0 || safety.warn_threshold > 1.0
+  then Error "safety.warn_threshold: must be > 0 and <= 1"
+  else if
+    (not (Float.is_finite safety.block_threshold))
+    || safety.block_threshold <= 0.0 || safety.block_threshold > 1.0
+  then Error "safety.block_threshold: must be > 0 and <= 1"
+  else if safety.warn_threshold > safety.block_threshold then
+    Error "safety.warn_threshold: must be <= safety.block_threshold"
+  else if safety.chunk_chars < 128 || safety.chunk_chars > 8000 then
+    Error "safety.chunk_chars: must be between 128 and 8000"
+  else if safety.chunk_overlap_chars < 0 || safety.chunk_overlap_chars >= safety.chunk_chars then
+    Error "safety.chunk_overlap_chars: must be >= 0 and < safety.chunk_chars"
+  else if safety.max_chunks < 1 || safety.max_chunks > 128 then
+    Error "safety.max_chunks: must be between 1 and 128"
+  else if safety.max_batch_size < 1 || safety.max_batch_size > 64 then
+    Error "safety.max_batch_size: must be between 1 and 64"
+  else Ok ()
+
 let resolve ?(providers = []) ?default_provider ?permitted_providers
     ?(policy = default_policy_config) ?(fetch = default_fetch_config)
     ?(search = default_search_config) ?(agent = default_agent_config)
-    ?(logging = default_logging_config) ?(dashboard = default_dashboard_config) () =
+    ?(logging = default_logging_config) ?(dashboard = default_dashboard_config)
+    ?(safety = default_safety_config) () =
   let* () = validate_logging_on_this_port logging in
   let* () = validate_fetch_section fetch in
   let* () = validate_search_section search in
+  let* () = validate_safety_section safety in
   let providers = List.sort (fun (a, _) (b, _) -> String.compare a b) providers in
   let* () = validate_provider_names (List.map fst providers) in
   (* Nothing enabled resolves to the default keyless set. *)
@@ -638,6 +745,7 @@ let resolve ?(providers = []) ?default_provider ?permitted_providers
       agent;
       logging;
       dashboard;
+      safety;
       providers_defaulted;
     }
 
@@ -975,6 +1083,42 @@ let decode_dashboard_config loc table =
       let* history_path = string_opt_field get loc "history_path" in
       Ok { enabled; history_path })
 
+let decode_safety_config loc table =
+  section loc table (fun get ->
+      let* enabled = bool_field get loc "enabled" false in
+      let* default_mode =
+        choice_field get loc "default_mode" Safety_warn show_safety_mode safety_modes
+      in
+      let* endpoint = string_opt_field get loc "endpoint" in
+      let* model = string_opt_field get loc "model" in
+      let* timeout_seconds = float_field get loc "timeout_seconds" 3.0 in
+      let* on_error =
+        choice_field get loc "on_error" Fail_open show_safety_on_error safety_on_errors
+      in
+      let* warn_threshold = float_field get loc "warn_threshold" 0.50 in
+      let* block_threshold = float_field get loc "block_threshold" 0.85 in
+      let* chunk_chars = int_field get loc "chunk_chars" 1600 in
+      let* chunk_overlap_chars = int_field get loc "chunk_overlap_chars" 200 in
+      let* max_chunks = int_field get loc "max_chunks" 32 in
+      let* max_batch_size = int_field get loc "max_batch_size" 16 in
+      let* allow_caller_downgrade = bool_field get loc "allow_caller_downgrade" true in
+      Ok
+        {
+          enabled;
+          default_mode;
+          endpoint;
+          model;
+          timeout_seconds;
+          on_error;
+          warn_threshold;
+          block_threshold;
+          chunk_chars;
+          chunk_overlap_chars;
+          max_chunks;
+          max_batch_size;
+          allow_caller_downgrade;
+        })
+
 (* [providers_defaulted] is a report, never a key: it is not in the vocabulary
    the decoder reads, so a file that writes it is refused as an unknown key. *)
 let decode_table table =
@@ -990,8 +1134,9 @@ let decode_table table =
       let* dashboard =
         subsection get "dashboard" default_dashboard_config decode_dashboard_config
       in
+      let* safety = subsection get "safety" default_safety_config decode_safety_config in
       resolve ~providers ?default_provider ?permitted_providers ~policy ~fetch ~search ~agent
-        ~logging ~dashboard ())
+        ~logging ~dashboard ~safety ())
 
 let expanduser path =
   match (path, Sys.getenv_opt "HOME") with

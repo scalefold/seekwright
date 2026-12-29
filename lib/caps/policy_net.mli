@@ -26,6 +26,9 @@ type t
 
 val default_max_response_bytes : int
 
+val max_request_bytes : int
+(** Hard byte ceiling on a single outgoing request body; enforced on every request. *)
+
 val max_configurable_response_bytes : int
 (** The widest [max_response_bytes] a grant constructor accepts; a caller that must choose a ceiling
     larger than the default reads this rather than inventing a number. *)

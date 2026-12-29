@@ -55,6 +55,11 @@ Query text and page content appear in logs only when you enable
 to **stderr** and never to files opened by `seekwright`. Logs never emit
 tracebacks or secrets.
 
+When `[safety] enabled = true`, retrieved content chunks are sent to the
+operator-configured `[safety] endpoint` for classification. Safety log events
+(`safety.verdict` and `safety.error`) record only counts, scores, timings, and
+error classes; they never include payload text, tokens, or credentials.
+
 Text leaving the proxy inserts one zero-width space (`U+200B`) after the
 opening delimiter of model special-token literals so a scraped page cannot
 cause a downstream tokenizer to reject the response. The transformation is

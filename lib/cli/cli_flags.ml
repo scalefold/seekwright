@@ -137,6 +137,10 @@ let startup_refusal config opts =
         match Seekwright_factory.Factory.build_extractor config with
         | Ok _ -> (
             match Config.missing_agent_settings config with
-            | [] -> Ok ()
+            | [] -> (
+                match Config.missing_safety_settings config with
+                | [] -> Ok ()
+                | missing ->
+                    Error ("safety mode is enabled but missing " ^ String.concat ", " missing))
             | missing -> Error ("agent mode is enabled but missing " ^ String.concat ", " missing))
         | Error message -> Error message)

@@ -81,6 +81,16 @@ type log_format = Log_text  (** stdio's human reader *) | Log_json  (** a cluste
 
 val show_log_format : log_format -> string
 
+type safety_mode = Safety_off | Safety_warn | Safety_quarantine | Safety_block
+
+val show_safety_mode : safety_mode -> string
+(** The spelling [safety.default_mode] takes in TOML. *)
+
+type safety_on_error = Fail_open | Fail_closed
+
+val show_safety_on_error : safety_on_error -> string
+(** The spelling [safety.on_error] takes in TOML. *)
+
 type provider_config = {
   enabled : bool;
   cost_per_1k : float option;  (** reporting only; nothing routes on it *)
@@ -178,6 +188,24 @@ type dashboard_config = {
   history_path : string option;  (** opt-in append-only JSONL journal *)
 }
 
+type safety_config = {
+  enabled : bool;
+  default_mode : safety_mode;
+  endpoint : string option;  (** required when enabled; absolute http(s) URI with host *)
+  model : string option;  (** optional classifier model identifier; at most 256 bytes *)
+  timeout_seconds : float;  (** per-request bound in seconds; [(0, 60]] *)
+  on_error : safety_on_error;
+  warn_threshold : float;  (** [0 < warn_threshold <= block_threshold <= 1] *)
+  block_threshold : float;
+  chunk_chars : int;  (** Unicode codepoints per chunk; [[128, 8000]] *)
+  chunk_overlap_chars : int;  (** overlap in codepoints; [[0, chunk_chars - 1]] *)
+  max_chunks : int;  (** head+tail chunk budget per item; [[1, 128]] *)
+  max_batch_size : int;  (** max chunks per classify request; [[1, 64]] *)
+  allow_caller_downgrade : bool;
+      (** whether a caller may request a weaker mode than [default_mode] *)
+}
+(** Content safety screening settings. Off by default. *)
+
 type t = {
   providers : (name * provider_config) list;
       (** The entries this file declares, in the TOML table's key order. When the file declared no
@@ -194,6 +222,7 @@ type t = {
   agent : agent_config;
   logging : logging_config;
   dashboard : dashboard_config;
+  safety : safety_config;
   providers_defaulted : bool;  (** Whether {!t.providers} is the implicit keyless set. *)
 }
 (** A resolved configuration. Build one with {!resolve} or read it from a file with {!load};
@@ -208,6 +237,7 @@ val default_search_config : search_config
 val default_agent_config : agent_config
 val default_logging_config : logging_config
 val default_dashboard_config : dashboard_config
+val default_safety_config : safety_config
 val default : t
 
 val provider : t -> name -> provider_config option
@@ -233,6 +263,10 @@ val api_key : name -> string option
 val agent_api_key : unit -> string option
 (** The model endpoint's key ([SEEKWRIGHT_AGENT_API_KEY] or [OPENAI_API_KEY]). *)
 
+val safety_api_key : unit -> string option
+(** The safety endpoint's optional bearer token ([SEEKWRIGHT_SAFETY_API_KEY]); an empty value reads
+    as absent. *)
+
 val server_api_key : unit -> string option
 (** The HTTP listener's optional bearer token ([SEEKWRIGHT_API_KEY]); an empty value reads as
     absent, which disables authentication. *)
@@ -242,6 +276,9 @@ val missing_api_keys : t -> name list
 
 val missing_agent_settings : t -> string list
 (** What [[agent] enabled = true] needs and does not have, by name. *)
+
+val missing_safety_settings : t -> string list
+(** What [[safety] enabled = true] needs and does not have, by name. *)
 
 val validate_provider_names : name list -> (unit, string) result
 (** An unknown provider name, naming its replacement when it is a retired spelling. *)
@@ -275,6 +312,7 @@ val resolve :
   ?agent:agent_config ->
   ?logging:logging_config ->
   ?dashboard:dashboard_config ->
+  ?safety:safety_config ->
   unit ->
   (t, string) result
 

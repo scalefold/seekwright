@@ -1346,3 +1346,17 @@
   qcheck-core
   qcheck-alcotest
   alcotest))
+
+(test
+ (name test_safety)
+ (modules test_safety)
+ (libraries
+  seekwright
+  seekwright.text
+  mcp-caps
+  uri
+  yojson
+  qcheck-core
+  qcheck-alcotest
+  alcotest
+  test_support))

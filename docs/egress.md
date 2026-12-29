@@ -60,6 +60,15 @@ When `[agent] enabled = true`, `answer` makes one HTTPS request to
 search and page retrieval steps run through the search provider and fetch routes
 listed above.
 
+## Safety screening
+
+When `[safety] enabled = true`, `seekwright` connects to the operator-configured
+`[safety] endpoint` (scoped to that single endpoint and bounded by
+`[safety] timeout_seconds`). `--check` sends `GET /healthz` and, when
+`SEEKWRIGHT_SAFETY_API_KEY` is set, `GET /v1/models` with `Authorization: Bearer`.
+Classification calls send bounded JSON batches to `POST /v1/classify`. When
+`[safety] enabled = false` (the default), no safety requests leave the process.
+
 ## Client verbs
 
 When invoked as CLI client verbs, `search`, `fetch`, and `answer` connect only

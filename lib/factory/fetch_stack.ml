@@ -95,7 +95,7 @@ let tavily_body_floor = 30.0
 
 (* The remote prologue every vendor rung shares: the row's constant endpoint, the grant
    on it, and the gate the rung runs on its target for every call. *)
-let grant_and_check ~sw ~net ~mono_clock ?audit config row =
+let grant_and_check ~sw ~net ~mono_clock ?audit config (row : Config.fetch_fallback) =
   let endpoint =
     Provider.policy_of_uri (Uri.of_string (Option.value ~default:"" row.Config.endpoint))
   in

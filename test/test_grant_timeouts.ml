@@ -203,6 +203,7 @@ let test_every_bounded_grant_reads_its_config_key () =
         "lib/factory/app.ml" );
       ("fetch.timeout_seconds", "fetch.Config.timeout_seconds", "lib/factory/fetch_stack.ml");
       ("agent.model_timeout_seconds", "agent.Config.model_timeout_seconds", "lib/factory/app.ml");
+      ("safety.timeout_seconds", "safety.Config.timeout_seconds", "lib/factory/app.ml");
     ]
 
 let () =

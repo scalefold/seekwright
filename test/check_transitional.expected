@@ -19,3 +19,5 @@ fetch
   capture   off
 agent
   disabled in config
+safety
+  disabled in config
