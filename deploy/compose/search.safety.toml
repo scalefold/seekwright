@@ -1,0 +1,31 @@
+# The search role with content safety screening enabled.
+# Preserves search.toml (keyless search-only role) and adds [safety] targeting
+# the internal companion guard service in compose.safety.yaml. See docs/deploying.md.
+permitted_providers = ["exa:free", "freeserp"]
+
+[providers."exa:free"]
+enabled = true
+
+[providers.freeserp]
+enabled = true
+
+[fetch]
+enabled = false
+
+[agent]
+enabled = false
+
+[safety]
+enabled = true
+default_mode = "warn"
+endpoint = "http://guard:8080"
+# model = "protectai-deberta-v3-base-prompt-injection-v2"
+timeout_seconds = 3.0
+on_error = "fail_open"
+warn_threshold = 0.50
+block_threshold = 0.85
+chunk_chars = 1600
+chunk_overlap_chars = 200
+max_chunks = 32
+max_batch_size = 16
+allow_caller_downgrade = true

@@ -117,3 +117,8 @@ Highest first. When two principles collide, the earlier line wins.
   the core server. JSON metrics (`GET /dashboard/data`, `GET /dashboard/metrics`),
   `[dashboard] history_path`, and `seekwright --metrics` remain; any web UI runs
   as a separate optional process.
+- **2026-12-29**: Added opt-in output content safety screening (`[safety]` and
+  the self-hosted companion `guard` Compose overlay). Screening classifies
+  retrieved search snippets and fetched text after retrieval; it stays off by
+  default, does not route queries to vendors, and does not add a model-driven
+  retrieval loop, preserving explicit provider selection and fixed spend bounds.

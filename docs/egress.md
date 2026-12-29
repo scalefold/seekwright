@@ -63,11 +63,18 @@ listed above.
 ## Safety screening
 
 When `[safety] enabled = true`, `seekwright` connects to the operator-configured
-`[safety] endpoint` (scoped to that single endpoint and bounded by
+`[safety] endpoint` (scoped to that single internal service and bounded by
 `[safety] timeout_seconds`). `--check` sends `GET /healthz` and, when
 `SEEKWRIGHT_SAFETY_API_KEY` is set, `GET /v1/models` with `Authorization: Bearer`.
 Classification calls send bounded JSON batches to `POST /v1/classify`. When
 `[safety] enabled = false` (the default), no safety requests leave the process.
+
+In the `deploy/compose/compose.safety.yaml` overlay, the companion `guard`
+service attaches only to internal-only Docker networks (`search-guard-net` and
+`fetch-guard-net`) and has no external internet egress. Downloading and
+verifying model weights with the companion guard component's model fetcher is
+a separate operator step on the host before startup; neither `seekwright` nor
+the `guard` container downloads models at runtime.
 
 ## Client verbs
 

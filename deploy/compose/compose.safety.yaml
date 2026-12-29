@@ -1,0 +1,71 @@
+# Optional content safety overlay for the two-role Compose deployment.
+# Layer on top of compose.yaml without modifying the default bundle:
+#   docker compose -f compose.yaml -f compose.safety.yaml up -d --build
+#
+# The guard service runs the companion guard image on port 8080. The guard
+# project is a separate companion component: build or pull its image and set
+# SEEKWRIGHT_GUARD_IMAGE (defaults to seekwright-guard:local) before starting.
+# Model weights are never baked into the image. Populate
+# ${SEEKWRIGHT_GUARD_MODELS_DIR:-../../guard/.models}/${SEEKWRIGHT_GUARD_MODEL_ID}
+# on the host with verified files before starting. See docs/deploying.md.
+
+services:
+  guard:
+    image: ${SEEKWRIGHT_GUARD_IMAGE:-seekwright-guard:local}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      GUARD_BACKEND: "onnx"
+      GUARD_MODEL_ID: "${SEEKWRIGHT_GUARD_MODEL_ID:-protectai-deberta-v3-base-prompt-injection-v2}"
+      GUARD_MODEL_DIR: "/models/${SEEKWRIGHT_GUARD_MODEL_ID:-protectai-deberta-v3-base-prompt-injection-v2}"
+      SEEKWRIGHT_GUARD_API_KEY: "${SEEKWRIGHT_GUARD_API_KEY:-}"
+    volumes:
+      - "${SEEKWRIGHT_GUARD_MODELS_DIR:-../../guard/.models}:/models:ro"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    # Internal-only networks: guard can serve search and fetch, with no external egress.
+    networks: [search-guard-net, fetch-guard-net]
+
+  search:
+    volumes:
+      - ./search.safety.toml:/etc/seekwright/config.safety.toml:ro
+    environment:
+      - SEEKWRIGHT_CONFIG=/etc/seekwright/config.safety.toml
+      - SEEKWRIGHT_SAFETY_API_KEY=${SEEKWRIGHT_SAFETY_API_KEY:-${SEEKWRIGHT_GUARD_API_KEY:-}}
+    networks: [search-net, search-guard-net]
+    depends_on:
+      guard:
+        condition: service_healthy
+
+  fetch:
+    volumes:
+      - ./fetch.safety.toml:/etc/seekwright/config.safety.toml:ro
+    environment:
+      SEEKWRIGHT_CONFIG: "/etc/seekwright/config.safety.toml"
+      SEEKWRIGHT_SAFETY_API_KEY: "${SEEKWRIGHT_SAFETY_API_KEY:-${SEEKWRIGHT_GUARD_API_KEY:-}}"
+    networks: [fetch-net, fetch-guard-net]
+    depends_on:
+      guard:
+        condition: service_healthy
+
+networks:
+  # Separate internal-only bridges so search and fetch each reach guard without
+  # reaching each other or giving guard outbound internet access.
+  search-guard-net:
+    internal: true
+  fetch-guard-net:
+    internal: true

@@ -55,10 +55,15 @@ Query text and page content appear in logs only when you enable
 to **stderr** and never to files opened by `seekwright`. Logs never emit
 tracebacks or secrets.
 
-When `[safety] enabled = true`, retrieved content chunks are sent to the
-operator-configured `[safety] endpoint` for classification. Safety log events
-(`safety.verdict` and `safety.error`) record only counts, scores, timings, and
-error classes; they never include payload text, tokens, or credentials.
+When `[safety] enabled = true`, retrieved search snippets and fetched page text
+are sent in bounded chunks to the operator-configured `[safety] endpoint` for
+classification (the self-hosted `guard` container on internal Docker networks
+when using `deploy/compose/compose.safety.yaml`). Model weights live on a host
+directory mounted read-only into the `guard` container; neither `seekwright` nor
+`guard` writes weights or request payloads to disk. Safety log events
+(`safety.verdict` and `safety.error`), tool notices, and guard service logs
+record only counts, scores, timings, and error classes; they never include
+payload text, tokens, or credentials by default.
 
 Text leaving the proxy inserts one zero-width space (`U+200B`) after the
 opening delimiter of model special-token literals so a scraped page cannot

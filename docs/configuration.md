@@ -291,4 +291,4 @@ short by the server or caller rather than the CLI.
 Client verb flags map directly to tool parameters (`--recency`,
 `--include-domain`, `--exclude-domain`, `--language`,
 `--safe-search`/`--no-safe-search`, `--offset`, `--path`, `--structure`,
-`--extra-query`, `--depth`), plus `--json` and `--server`.
+`--extra-query`, `--depth`, `--safety`), plus `--json` and `--server`.
