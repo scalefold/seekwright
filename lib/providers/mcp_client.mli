@@ -9,8 +9,8 @@
 
 type t
 
-type tool_result = { text : string }
-(** Text content returned by a successful tool call. *)
+type tool_result = { text : string; structured_content : Yojson.Safe.t option }
+(** Text content and optional [structuredContent] payload returned by a successful tool call. *)
 
 val create :
   ?protocol_version:string ->

@@ -423,7 +423,7 @@ let a_config_endpoint_comes_from_one_value () =
       | Error message ->
           includes (name ^ " names the key") "url" message;
           excludes (name ^ " does not echo the value") "hunter2" message)
-    [ ("exa", "mcp.exa.ai"); ("exa:free", "mcp.exa.ai"); ("parallel:free", "search.parallel.ai") ];
+    [ ("exa", "mcp.exa.ai"); ("exa:free", "mcp.exa.ai"); ("parallel:free", "mcp.parallel.ai") ];
   (* a name with no [url] of its own ignores one it is given, which is what makes the
      inertness visible instead of a key that parses, validates and does nothing
      (F1.4's failure mode). The row keeps no index of the keys it reads, so this is
@@ -1048,7 +1048,7 @@ let image_capability_parity () =
   let config_image = List.sort String.compare Config.image_providers in
   A.(
     check (list string) "Tier A image providers"
-      [ "scrappa"; "searxng"; "serpapi"; "serper" ]
+      [ "deepseek"; "parallel"; "parallel:free"; "scrappa"; "searxng"; "serpapi"; "serper" ]
       config_image;
     check (list string) "Config.image_providers == Registry supports_images" config_image
       registry_image;
@@ -1061,12 +1061,30 @@ let image_pricing_rules () =
       let pc = entry () in
       A.(
         check (float 1e-9)
-          (r.name ^ " Same_as_web image_rate")
+          (r.name ^ " default-mode image_rate")
           (Registry.rate r pc) (Registry.image_rate r pc);
         check (float 1e-9)
-          (r.name ^ " Same_as_web image_price")
+          (r.name ^ " default-mode image_price")
           (Registry.price r pc 15) (Registry.image_price r pc 15)))
     Registry.rows;
+  let parallel_row = row_of "parallel" in
+  let p_fast = { (entry ()) with Config.mode = "fast" } in
+  let p_adv = { (entry ()) with Config.mode = "advanced" } in
+  let p_oneshot = { (entry ()) with Config.mode = "one-shot" } in
+  let p_override = { (entry ~cost:3.50 ()) with Config.mode = "advanced" } in
+  A.(
+    check (float 1e-9) "parallel image_rate fast" 1.00 (Registry.image_rate parallel_row p_fast);
+    check (float 1e-9) "parallel image_price fast" 0.001
+      (Registry.image_price parallel_row p_fast 5);
+    check (float 1e-9) "parallel image_rate advanced" 5.00 (Registry.image_rate parallel_row p_adv);
+    check (float 1e-9) "parallel image_price advanced" 0.005
+      (Registry.image_price parallel_row p_adv 5);
+    check (float 1e-9) "parallel image_rate web-only fallback" 1.00
+      (Registry.image_rate parallel_row p_oneshot);
+    check (float 1e-9) "parallel image_rate cost_per_1k override" 3.50
+      (Registry.image_rate parallel_row p_override);
+    check (float 1e-9) "parallel image_price cost_per_1k override" 0.0035
+      (Registry.image_price parallel_row p_override 5));
   let base_row = row_of "serper" in
   let mode_row =
     {

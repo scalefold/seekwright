@@ -1,14 +1,14 @@
-(** DeepSeek Search — keyed web search backend.
+(** DeepSeek Search — keyed web and image search backend.
 
     Billed per successful request. A 200 response with empty results is not billed and reports cost
     0.0.
 
     Endpoint: [POST https://api.deepseek.com/v1/tools/search] with bearer token.
 
-    Query operators ([site:], [-site:], [lang:], [after:]) are folded into [query]. The upstream
-    backend bounds the total query string to 128 Unicode characters. If the folded query exceeds 128
-    characters, operators are stripped and the bare query is sent with dropped constraints noted.
-    Queries exceeding 128 characters before folding are refused.
+    Web searches fold query operators ([site:], [-site:], [lang:], [after:]) into [query]. Image
+    searches send [type = "text_to_image"] with the bare query and report unhonored filters in
+    [notice]. The upstream backend bounds the query string to 128 Unicode characters; bare queries
+    exceeding 128 codepoints are refused.
 
     402 indicates insufficient balance; 429 indicates rate limiting. 408 indicates a transient
     upstream timeout. *)
@@ -43,6 +43,10 @@ val parse :
     raising. [site_name], [site_icon] and [authority] have no field on [Result]; [content] is never
     filled because [need_content] is never sent. [rerank_score] is the 0–3 rerank score on the
     backend's own scale, as for every other adapter. *)
+
+val parse_images : snippet_chars:int -> Yojson.Safe.t -> limit:int -> Seekwright.Provider.hit list
+(** Parses [text_to_image] hits from [results[]], preferring [image.originurl] over [image.url] and
+    never emitting page [summary] in [text]. *)
 
 val make :
   cost_for:(int -> float) ->

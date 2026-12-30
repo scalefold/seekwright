@@ -179,6 +179,19 @@ let handle ~state ~clock ~path ~http_method ~headers ~body_json =
             let reply result = answer_json (rpc_result ~id result) in
             match path with
             | "/json" -> reply (text_content "parallel answer")
+            | "/json-structured" ->
+                reply
+                  (`Assoc
+                     [
+                       ( "content",
+                         `List
+                           [
+                             `Assoc
+                               [ ("type", `String "text"); ("text", `String "structured text") ];
+                           ] );
+                       ("structuredContent", `Assoc [ ("results", `List [ `Int 1 ]) ]);
+                       ("isError", `Bool false);
+                     ])
             | "/json-stateless" -> reply (text_content "stateless answer")
             | "/sse" ->
                 sse ~status:200 (sse_frame (rpc_result ~id (text_content "streamed answer")))
@@ -396,6 +409,21 @@ let test_a_stateless_endpoint_is_accepted () =
       A.check (A.option A.string) "no session header" None
         (header_value call.headers "mcp-session-id"))
 
+let test_structured_content_is_captured () =
+  with_client ~path:"/json-structured" (fun client _state ->
+      match Mcp.call_tool client ~name:"image_search" ~arguments:(`Assoc []) with
+      | Error error -> A.failf "structured: %s" (Provider.render_error error)
+      | Ok result ->
+          A.check A.string "text" "structured text" result.Mcp.text;
+          A.check (A.option A.string) "structured_content" (Some {|{"results":[1]}|})
+            (Option.map Yojson.Safe.to_string result.Mcp.structured_content));
+  with_client ~path:"/json" (fun client _state ->
+      match Mcp.call_tool client ~name:"web_search" ~arguments:(`Assoc []) with
+      | Error error -> A.failf "plain: %s" (Provider.render_error error)
+      | Ok result ->
+          A.check A.bool "absent structuredContent is None" true
+            (result.Mcp.structured_content = None))
+
 let test_a_refused_handshake_is_reported_and_not_stored () =
   with_client ~path:"/handshake-500" (fun client state ->
       expect_failure ~message:"MCP handshake failed" "refused" (Mcp.connect client);
@@ -569,6 +597,8 @@ let () =
             test_frames_without_the_calls_id_are_skipped;
           A.test_case "a stateless endpoint is accepted" `Quick
             test_a_stateless_endpoint_is_accepted;
+          A.test_case "structuredContent is captured when present" `Quick
+            test_structured_content_is_captured;
         ] );
       ( "handshake",
         [

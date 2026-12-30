@@ -11,6 +11,6 @@ api.tavily.com
 freeserp.ai
 google.serper.dev
 mcp.exa.ai
+mcp.parallel.ai
 scrappa.co
-search.parallel.ai
 serpapi.com

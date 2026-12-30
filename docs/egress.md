@@ -15,7 +15,7 @@ outbound connections, firewalls, and TLS certificates are handled.
 | `freeserp` | `https://freeserp.ai/api.php` | Fixed endpoint |
 | `linkup` | `https://api.linkup.so/v1/search` | Fixed endpoint |
 | `parallel` | `https://api.parallel.ai/v1/search` | Fixed endpoint |
-| `parallel:free` | `https://search.parallel.ai/mcp` | Overridable via `[providers."parallel:free"] url` |
+| `parallel:free` | `https://mcp.parallel.ai/mcp` | Overridable via `[providers."parallel:free"] url` |
 | `querit` | `https://api.querit.ai/v1/search` | Fixed endpoint |
 | `scrappa` | `https://scrappa.co/api/search-light` | Fixed endpoint |
 | `search1api` | `https://api.search1api.com/search` | Fixed endpoint |

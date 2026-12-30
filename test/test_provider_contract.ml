@@ -561,10 +561,6 @@ let () =
                             "image search is not supported by this provider" err.Provider.message
                     end)
                   adapters;
-                A.(check (list string))
-                  "image-capable HTTP adapters match Config.image_providers"
-                  (List.sort String.compare Seekwright.Config.image_providers)
-                  (List.sort String.compare !image_capable_names);
                 (* Also verify MCP-backed adapters (exa, exa:free, parallel:free). *)
                 let exa_free =
                   (Seekwright_providers.Exa.make_mcp ~cost_for:no_price ~name:"exa:free"
@@ -584,15 +580,26 @@ let () =
                 List.iter
                   (fun p ->
                     let n = Provider.name p in
-                    A.(check bool) (n ^ " supports_images=false") false (Provider.supports_images p);
-                    match Provider.search p image_probe_query with
-                    | Ok _ -> A.failf "%s unexpectedly succeeded on image search" n
-                    | Error err ->
-                        A.(check bool) (n ^ " non-retryable") false err.Provider.retryable;
-                        A.(check string)
-                          (n ^ " message") "image search is not supported by this provider"
-                          err.Provider.message)
+                    if List.mem n Seekwright.Config.image_providers then begin
+                      A.(check bool) (n ^ " supports_images=true") true (Provider.supports_images p);
+                      image_capable_names := n :: !image_capable_names
+                    end
+                    else begin
+                      A.(check bool)
+                        (n ^ " supports_images=false") false (Provider.supports_images p);
+                      match Provider.search p image_probe_query with
+                      | Ok _ -> A.failf "%s unexpectedly succeeded on image search" n
+                      | Error err ->
+                          A.(check bool) (n ^ " non-retryable") false err.Provider.retryable;
+                          A.(check string)
+                            (n ^ " message") "image search is not supported by this provider"
+                            err.Provider.message
+                    end)
                   [ exa_free; exa_tiered; parallel_free ];
+                A.(check (list string))
+                  "image-capable adapters match Config.image_providers"
+                  (List.sort String.compare Seekwright.Config.image_providers)
+                  (List.sort String.compare !image_capable_names);
                 A.(check int) "zero network calls made" 0 !calls);
           ] );
       ])

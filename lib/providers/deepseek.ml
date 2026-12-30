@@ -54,7 +54,21 @@ let request_body ~(query : string) (q : Provider.search_query) =
     (`Assoc
        [ ("query", `String query); ("count", `Int (Stdlib.min q.Model.max_results max_results)) ])
 
+let image_request_body (q : Provider.search_query) =
+  Yojson.Safe.to_string
+    (`Assoc
+       [
+         ("type", `String "text_to_image");
+         ("query", `String q.Model.query);
+         ("count", `Int (Stdlib.min q.Model.max_results max_results));
+       ])
+
 let score item = Provider.Json.number_field "rerank_score" item
+
+let non_blank_string_field key item =
+  match Provider.Json.string_field key item with
+  | Some s when Utf8.split_whitespace s <> [] -> Some s
+  | _ -> None
 
 (* [snippet] and the [summary] extract are capped separately; the reported
    uncapped length is the summary's, because that is the longer prose. *)
@@ -63,6 +77,44 @@ let parse ~snippet_chars ~text_chars data ~limit =
     ~content_field:"summary" ~content_chars:text_chars ~snippet:("snippet", snippet_chars)
     ~date:(Provider.Json.string_field "date")
     ~score ~limit data
+
+let parse_images_with_cdn_flag ~snippet_chars data ~limit =
+  let used_cdn_fallback = ref false in
+  let hits =
+    Provider.map_image_records ~list_path:[ "results" ]
+      ~image_url:(fun item ->
+        let img = Provider.Json.field "image" item in
+        match Provider.http_url (Provider.Json.string_field "originurl" img) with
+        | Some _ as u -> u
+        | None -> (
+            match Provider.http_url (Provider.Json.string_field "url" img) with
+            | Some _ as u ->
+                used_cdn_fallback := true;
+                u
+            | None -> None))
+      ~url:(Provider.Json.string_field "url")
+      ~title:(fun item ->
+        match non_blank_string_field "title" item with
+        | Some _ as t -> t
+        | None -> non_blank_string_field "image_alt" (Provider.Json.field "image" item))
+      ~thumbnail_url:(fun item ->
+        Provider.Json.string_field "thumbnail_url" (Provider.Json.field "image" item))
+      ~snippet:
+        ( (fun item ->
+            match non_blank_string_field "image_alt" (Provider.Json.field "image" item) with
+            | Some _ as alt -> alt
+            | None -> non_blank_string_field "snippet" item),
+          snippet_chars )
+      ~date:(fun item ->
+        match non_blank_string_field "date" item with
+        | Some _ as d -> d
+        | None -> non_blank_string_field "published_at" item)
+      ~score ~limit data
+  in
+  (hits, !used_cdn_fallback)
+
+let parse_images ~snippet_chars data ~limit =
+  fst (parse_images_with_cdn_flag ~snippet_chars data ~limit)
 
 (* 402 is insufficient balance; 429 is a QPS breach. A 408 is upstream's own
    timeout reading the request body: transient and retryable, and not the
@@ -81,39 +133,83 @@ let search ~cost_for ~snippet_chars ~text_chars ~key ~(now : unit -> float) (net
       (Provider.provider_error ~retryable:false ~provider:name
          (Printf.sprintf "query exceeds the backend's %d-character limit" max_query_chars))
   else
-    let folded = fold_operators ~now q in
-    (* If the folded query overflows the ceiling the operators are dropped and
-       the bare query goes, which is exactly what the notice has to report. *)
-    let folded_fits = Utf8.count folded <= max_query_chars in
-    let* outcome =
-      Provider.http_search ~provider:name ~net ~status:check_status
-        ~request:
+    let headers = [ ("Authorization", "Bearer " ^ key); ("Content-Type", "application/json") ] in
+    match q.Model.search_type with
+    | Model.Web ->
+        let folded = fold_operators ~now q in
+        (* If the folded query overflows the ceiling the operators are dropped and
+           the bare query goes, which is exactly what the notice has to report. *)
+        let folded_fits = Utf8.count folded <= max_query_chars in
+        let* outcome =
+          Provider.http_search ~provider:name ~net ~status:check_status
+            ~request:
+              {
+                Caps.Authority.Net.meth = `POST;
+                uri = endpoint;
+                headers;
+                body = Some (request_body ~query:(if folded_fits then folded else q.Model.query) q);
+              }
+            ~cost_for
+            ~parse:(parse ~snippet_chars ~text_chars)
+            ~notice:(fun q _data ->
+              Provider.ignored_constraints q ~domains:folded_fits ~dates:folded_fits ~geo:false
+                ~language:(Some (folded_fits || q.Model.language = None))
+                ~safety:false ~drops_exclude_domains:false)
+            q
+        in
+        (* A 200 that answers with no records is not billed upstream. *)
+        Ok
           {
-            Caps.Authority.Net.meth = `POST;
-            uri = endpoint;
-            headers = [ ("Authorization", "Bearer " ^ key); ("Content-Type", "application/json") ];
-            body = Some (request_body ~query:(if folded_fits then folded else q.Model.query) q);
+            outcome with
+            Provider.cost_usd =
+              (if outcome.Provider.results <> [] then Some (cost_for q.Model.max_results)
+               else Some 0.0);
           }
-        ~cost_for
-        ~parse:(parse ~snippet_chars ~text_chars)
-        ~notice:(fun q _data ->
-          Provider.ignored_constraints q ~domains:folded_fits ~dates:folded_fits ~geo:false
-            ~language:(Some (folded_fits || q.Model.language = None))
-            ~safety:false ~drops_exclude_domains:false)
-        q
-    in
-    (* A 200 that answers with no records is not billed upstream. *)
-    Ok
-      {
-        outcome with
-        Provider.cost_usd =
-          (if outcome.Provider.results <> [] then Some (cost_for q.Model.max_results) else Some 0.0);
-      }
+    | Model.Image ->
+        (* Do not fold web query operators under [text_to_image] until live-verified. *)
+        let used_cdn_fallback = ref false in
+        let* outcome =
+          Provider.http_search ~provider:name ~net ~status:check_status
+            ~request:
+              {
+                Caps.Authority.Net.meth = `POST;
+                uri = endpoint;
+                headers;
+                body = Some (image_request_body q);
+              }
+            ~cost_for
+            ~parse:(fun data ~limit ->
+              let hits, cdn = parse_images_with_cdn_flag ~snippet_chars data ~limit in
+              used_cdn_fallback := cdn;
+              hits)
+            ~notice:(fun q _data ->
+              Provider.ignored_constraints q ~domains:false ~dates:false ~geo:false
+                ~language:(Some false) ~safety:false ~drops_exclude_domains:false)
+            q
+        in
+        let notice =
+          let cdn_note =
+            if !used_cdn_fallback then Some "DeepSeek CDN image URLs expire after 7 days" else None
+          in
+          match (outcome.Provider.notice, cdn_note) with
+          | None, None -> None
+          | Some n, None | None, Some n -> Some n
+          | Some a, Some b -> Some (a ^ "; " ^ b)
+        in
+        (* A 200 that answers with no records is not billed upstream. *)
+        Ok
+          {
+            outcome with
+            Provider.notice;
+            cost_usd =
+              (if outcome.Provider.results <> [] then Some (cost_for q.Model.max_results)
+               else Some 0.0);
+          }
 
 let make ~cost_for ?(snippet_chars = 500) ?(text_chars = 2000) ~key ~now ~net () : Provider.t =
   (module struct
     let name = name
-    let supports_images = false
+    let supports_images = true
     let search = search ~cost_for ~snippet_chars ~text_chars ~key ~now net
 
     (* Shared network grant; must not be closed by adapter instance. *)

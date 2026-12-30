@@ -10,7 +10,9 @@ let name = "parallel"
 
 let endpoint = Uri.of_string "https://api.parallel.ai/v1/search"
 
-let mcp_uri = Uri.of_string "https://search.parallel.ai/mcp"
+let images_endpoint = Uri.of_string "https://api.parallel.ai/v1/images/search"
+
+let mcp_uri = Uri.of_string "https://mcp.parallel.ai/mcp"
 
 (* Coarse freshness to day count: Day (1), Week (7), Month (30), Year (365). *)
 let recency_days = function
@@ -79,6 +81,62 @@ let parse_results data ~limit ~text_chars =
             })
     (Provider.take limit items)
 
+let dimensions_of item =
+  let top =
+    (Provider.Json.positive_int_field "width" item, Provider.Json.positive_int_field "height" item)
+  in
+  match top with
+  | (Some _ as w), (Some _ as h) -> (w, h)
+  | _ -> (
+      let dims = Provider.Json.field "dimensions" item in
+      let nested =
+        ( Provider.Json.positive_int_field "width" dims,
+          Provider.Json.positive_int_field "height" dims )
+      in
+      match nested with
+      | (Some _ as w), (Some _ as h) -> (w, h)
+      | _ -> ( match top with Some _, _ | _, Some _ -> top | None, None -> nested))
+
+let parse_image_results data ~limit =
+  Provider.map_image_records ~list_path:[ "results" ]
+    ~image_url:(Provider.Json.string_field "image_url")
+    ~url:(fun item ->
+      match Provider.http_url (Provider.Json.string_field "source_page_url" item) with
+      | Some _ as u -> u
+      | None -> Provider.Json.string_field "url" item)
+    ~title:(Provider.Json.string_field "title")
+    ~thumbnail_url:(Provider.Json.string_field "thumbnail_url")
+    ~dimensions:dimensions_of
+    ~source:(Provider.Json.string_field "source")
+    ~limit data
+
+(* Upstream defaults to [advanced] ($5/1k) if [mode] is omitted, so always send an explicit mode. *)
+let image_mode mode = if mode = "advanced" then "advanced" else "fast"
+
+let image_request_body ~(mode : string) (q : Provider.search_query) =
+  let source_policy =
+    let s = [] in
+    let s =
+      if q.Model.include_domains <> [] then
+        ("include_domains", `List (List.map (fun d -> `String d) q.Model.include_domains)) :: s
+      else s
+    in
+    if q.Model.exclude_domains <> [] then
+      ("exclude_domains", `List (List.map (fun d -> `String d) q.Model.exclude_domains)) :: s
+    else s
+  in
+  let fields =
+    [
+      ("search_queries", `List [ `String q.Model.query ]);
+      ("mode", `String (image_mode mode));
+      ("max_results", `Int q.Model.max_results);
+    ]
+  in
+  let fields =
+    if source_policy <> [] then fields @ [ ("source_policy", `Assoc source_policy) ] else fields
+  in
+  `Assoc fields
+
 (* Request body with advanced_settings for domain, date, and location filters. *)
 let request_body ~(mode : string) ~(now : unit -> float) (q : Provider.search_query) =
   let source_policy =
@@ -108,6 +166,16 @@ let request_body ~(mode : string) ~(now : unit -> float) (q : Provider.search_qu
       ("mode", `String mode);
       ("advanced_settings", `Assoc advanced);
     ]
+
+let upstream_warnings data =
+  let warnings = match data with `Assoc _ -> Provider.Json.field "warnings" data | _ -> `Null in
+  match warnings with
+  | `List entries ->
+      let messages =
+        List.filter_map (fun entry -> Provider.Json.string_field "message" entry) entries
+      in
+      if messages <> [] then Some ("upstream warnings: " ^ String.concat "; " messages) else None
+  | _ -> None
 
 (* Three clauses, one owner for every sentence. The language, safe-search and
    exclude_domains buckets all come from the shared constraint report's wording:
@@ -144,15 +212,26 @@ let compose_notices (q : Provider.search_query) data =
       | Some report -> report :: p
       | None -> p
     in
-    let warnings = match data with `Assoc _ -> Provider.Json.field "warnings" data | _ -> `Null in
+    let p = match upstream_warnings data with Some w -> w :: p | None -> p in
+    List.rev p
+  in
+  if parts = [] then None else Some (String.concat "; " parts)
+
+let compose_image_notices ~(mode : string) (q : Provider.search_query) data =
+  let parts =
+    let p = [] in
     let p =
-      match warnings with
-      | `List entries ->
-          let messages =
-            List.filter_map (fun entry -> Provider.Json.string_field "message" entry) entries
-          in
-          if messages <> [] then ("upstream warnings: " ^ String.concat "; " messages) :: p else p
-      | _ -> p
+      match
+        Provider.ignored_constraints q ~domains:true ~dates:false ~geo:false ~language:(Some false)
+          ~safety:false ~drops_exclude_domains:true
+      with
+      | Some report -> report :: p
+      | None -> p
+    in
+    let p = match upstream_warnings data with Some w -> w :: p | None -> p in
+    let p =
+      if mode <> "fast" && mode <> "advanced" then "parallel image search ran in fast mode" :: p
+      else p
     in
     List.rev p
   in
@@ -161,11 +240,18 @@ let compose_notices (q : Provider.search_query) data =
 let check_status =
   Provider.check_status ~provider:name ~quota_message:"rate limited or out of credits"
 
-let make ~cost_for ?(text_chars = 2000) ?(mode = "fast") ~key ~now ~net () =
+let decode_json body =
+  match Yojson.Safe.from_string body with
+  | exception Yojson.Json_error _ ->
+      Error (Provider.provider_error ~provider:name "malformed JSON response")
+  | data -> Ok data
+
+let make ~cost_for ?image_cost_for ?(text_chars = 2000) ?(mode = "fast") ~key ~now ~net () =
+  let image_cost_for = Option.value ~default:cost_for image_cost_for in
   let adapter =
     (module struct
       let name = name
-      let supports_images = false
+      let supports_images = true
 
       (* This half keeps its own decode: a body that is valid JSON but not an
          object answers with an empty result set here — [parse_results] is shared
@@ -174,21 +260,30 @@ let make ~cost_for ?(text_chars = 2000) ?(mode = "fast") ~key ~now ~net () =
          JSON response] row. The contract suite's [non_object_is_empty] carve-out
          is that vendor fact; everything else in the tail is the shared one. *)
       let search (q : Provider.search_query) =
-        Provider.http_search ~provider:name ~net ~cost_for ~status:check_status
+        let uri, body, cost, parse, notice =
+          match q.Model.search_type with
+          | Model.Web ->
+              ( endpoint,
+                request_body ~mode ~now q,
+                cost_for,
+                (fun data ~limit -> parse_results data ~limit ~text_chars),
+                compose_notices )
+          | Model.Image ->
+              ( images_endpoint,
+                image_request_body ~mode q,
+                image_cost_for,
+                parse_image_results,
+                compose_image_notices ~mode )
+        in
+        Provider.http_search ~provider:name ~net ~cost_for:cost ~status:check_status
           ~request:
             {
               meth = `POST;
-              uri = endpoint;
+              uri;
               headers = [ ("x-api-key", key); ("Content-Type", "application/json") ];
-              body = Some (Yojson.Safe.to_string (request_body ~mode ~now q));
+              body = Some (Yojson.Safe.to_string body);
             }
-          ~decode:(fun body ->
-            match Yojson.Safe.from_string body with
-            | exception Yojson.Json_error _ ->
-                Error (Provider.provider_error ~provider:name "malformed JSON response")
-            | data -> Ok data)
-          ~parse:(fun data ~limit -> parse_results data ~limit ~text_chars)
-          ~notice:compose_notices q
+          ~decode:decode_json ~parse ~notice q
 
       let aclose () = ()
     end : Provider.S)
@@ -196,37 +291,78 @@ let make ~cost_for ?(text_chars = 2000) ?(mode = "fast") ~key ~now ~net () =
   adapter
 
 let mcp_tool = "web_search"
+let mcp_image_tool = "image_search"
 
 let mcp_arguments (q : Provider.search_query) =
   `Assoc
     [ ("objective", `String q.Model.query); ("search_queries", `List [ `String q.Model.query ]) ]
+
+let mcp_image_arguments (q : Provider.search_query) =
+  `Assoc
+    [
+      ("objective", `String q.Model.query);
+      ("search_queries", `List [ `String q.Model.query ]);
+      ("mode", `String "fast");
+    ]
+
+let has_results_list = function
+  | `Assoc fields -> (
+      match List.assoc_opt "results" fields with Some (`List _) -> true | _ -> false)
+  | _ -> false
+
+let decode_mcp_json text =
+  match Yojson.Safe.from_string text with
+  | exception Yojson.Json_error _ -> None
+  | data -> Some data
+
+let decode_mcp_answer (answer : Mcp.tool_result) =
+  match (answer.Mcp.structured_content, decode_mcp_json answer.Mcp.text) with
+  | Some structured, Some text_data ->
+      if has_results_list structured || not (has_results_list text_data) then Some structured
+      else Some text_data
+  | Some structured, None -> Some structured
+  | None, text_data -> text_data
 
 let make_mcp ~cost_for ?(text_chars = 2000) ~name ~uri ~net () =
   let client = Mcp.create ~provider:name ~net ~uri () in
   let adapter =
     (module struct
       let name = name
-      let supports_images = false
+      let supports_images = true
 
-      let search q =
-        let* answer = Mcp.call_tool client ~name:mcp_tool ~arguments:(mcp_arguments q) in
-        let data =
-          match Yojson.Safe.from_string answer.Mcp.text with
-          | exception Yojson.Json_error _ -> None
-          | data -> Some data
+      let search (q : Provider.search_query) =
+        let tool_name, arguments =
+          match q.Model.search_type with
+          | Model.Web -> (mcp_tool, mcp_arguments q)
+          | Model.Image -> (mcp_image_tool, mcp_image_arguments q)
         in
-        match data with
+        let* answer = Mcp.call_tool client ~name:tool_name ~arguments in
+        match decode_mcp_answer answer with
         | None -> Error (Provider.provider_error ~provider:name "malformed JSON response")
         | Some data ->
+            let results, notice =
+              let base_notice =
+                Provider.ignored_constraints q ~domains:false ~dates:false ~geo:false ~language:None
+                  ~safety:false ~drops_exclude_domains:false
+              in
+              match q.Model.search_type with
+              | Model.Web -> (parse_results data ~limit:q.Model.max_results ~text_chars, base_notice)
+              | Model.Image ->
+                  let notice =
+                    match (base_notice, upstream_warnings data) with
+                    | None, None -> None
+                    | Some n, None | None, Some n -> Some n
+                    | Some a, Some b -> Some (a ^ "; " ^ b)
+                  in
+                  (parse_image_results data ~limit:q.Model.max_results, notice)
+            in
             Ok
               {
                 Provider.provider = name;
-                results = parse_results data ~limit:q.Model.max_results ~text_chars;
+                results;
                 answer = None;
                 cost_usd = Some (cost_for q.Model.max_results);
-                notice =
-                  Provider.ignored_constraints q ~domains:false ~dates:false ~geo:false
-                    ~language:None ~safety:false ~drops_exclude_domains:false;
+                notice;
               }
 
       let aclose () = Mcp.aclose client

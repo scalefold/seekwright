@@ -456,6 +456,176 @@ let the_adapter_dials_the_endpoint_it_declares () =
   check_bool "no key in the URL" false
     (contains ~haystack:(Uri.to_string request.Caps.Authority.Net.uri) ~needle:test_key)
 
+let image_origin_sample =
+  {|{
+  "results": [
+    {
+      "rerank_score": 2.1,
+      "title": "Mountain Lake",
+      "url": "https://photos.example.com/lake",
+      "snippet": "Fallback snippet text.",
+      "summary": "Full page summary that must never be emitted on image hits.",
+      "date": "2026-06-01",
+      "image": {
+        "originurl": "https://origin.example.com/lake.jpg",
+        "url": "https://cdn.deepseek.example/expiring-lake.jpg",
+        "thumbnail_url": "https://thumbs.example.com/lake.jpg",
+        "image_alt": "Blue alpine lake at sunrise"
+      }
+    },
+    {
+      "rerank_score": 1.4,
+      "title": "",
+      "url": "https://photos.example.com/ridge",
+      "snippet": "Ridge snippet fallback.",
+      "published_at": "2026-05-15",
+      "image": {
+        "originurl": "https://origin.example.com/ridge.jpg",
+        "image_alt": "   "
+      }
+    },
+    {
+      "title": "   ",
+      "image": {
+        "originurl": "https://origin.example.com/alt-title.png",
+        "thumbnail_url": "javascript:alert(1)",
+        "image_alt": "Alt text title"
+      }
+    }
+  ]
+}|}
+
+let image_cdn_fallback_sample =
+  {|{
+  "results": [
+    {
+      "title": "CDN Only",
+      "url": "https://photos.example.com/cdn",
+      "image": {
+        "originurl": "not-a-url",
+        "url": "https://cdn.deepseek.example/temp.jpg",
+        "thumbnail_url": "https://thumbs.example.com/temp.jpg",
+        "image_alt": "Temporary CDN image"
+      }
+    },
+    {
+      "title": "Dropped bad image",
+      "image": {
+        "originurl": "javascript:bad",
+        "url": "ftp://bad"
+      }
+    }
+  ]
+}|}
+
+let image_supports_flag_and_request_shape () =
+  let provider, _ = dial () in
+  check_bool "supports_images is true" true (Provider.supports_images provider);
+  let outcome, request =
+    search_of ~body:image_origin_sample
+      ~query:
+        (query ~search_type:Model.Image ~text:"alpine lake" ~max_results:75
+           ~include_domains:[ "example.com" ] ~exclude_domains:[ "spam.example" ] ~language:"en"
+           ~country:"de" ~recency:Model.Week ~safe_search:true ())
+      ()
+  in
+  check_bool "POST method" true (request.Caps.Authority.Net.meth = `POST);
+  check_string "same endpoint" "https://api.deepseek.com/v1/tools/search"
+    (Uri.to_string request.Caps.Authority.Net.uri);
+  check_opt_string "bearer auth"
+    (Some ("Bearer " ^ test_key))
+    (List.assoc_opt "Authorization" request.Caps.Authority.Net.headers);
+  check_opt_string "type is text_to_image" (Some "text_to_image") (body_field request "type");
+  check_opt_string "bare query without folded operators" (Some "alpine lake")
+    (body_field request "query");
+  check_string "count clamped to 50" "50"
+    (Yojson.Safe.to_string (Provider.Json.field "count" (body_of request)));
+  check_opt_string "conservative ignored_constraints reported, no CDN notice"
+    (Some
+       "cannot filter by domain or dates or country or language or safe-search; that constraint \
+        was ignored")
+    outcome.notice;
+  check_opt_number "non-empty image results bill flat cost" (Some 0.00075) outcome.cost_usd
+
+let image_parsing_origin_preference_and_fallbacks () =
+  let hits = Deepseek.parse_images ~snippet_chars:15 (json_object image_origin_sample) ~limit:10 in
+  check_int "three image hits" 3 (List.length hits);
+  let h0 = (List.nth hits 0).result in
+  check_string "title" "Mountain Lake" h0.title;
+  check_string "url" "https://photos.example.com/lake" h0.url;
+  check_opt_string "originurl preferred over image.url" (Some "https://origin.example.com/lake.jpg")
+    h0.image_url;
+  check_opt_string "thumbnail_url" (Some "https://thumbs.example.com/lake.jpg") h0.thumbnail_url;
+  check_opt_string "image_alt truncated into snippet" (Some "Blue alpine lak…") h0.snippet;
+  check_opt_string "text is always None (summary not emitted)" None h0.text;
+  check_opt_string "date preserved" (Some "2026-06-01") h0.published_date;
+  check_opt_number "score preserved" (Some 2.1) h0.score;
+  let h1 = (List.nth hits 1).result in
+  check_string "empty title with blank image_alt falls back to url"
+    "https://photos.example.com/ridge" h1.title;
+  check_opt_string "blank image_alt falls back to snippet" (Some "Ridge snippet f…") h1.snippet;
+  check_opt_string "published_at fallback" (Some "2026-05-15") h1.published_date;
+  let h2 = (List.nth hits 2).result in
+  check_string "missing url falls back to image_url" "https://origin.example.com/alt-title.png"
+    h2.url;
+  check_string "blank title falls back to non-empty image_alt" "Alt text title" h2.title;
+  check_opt_string "invalid thumbnail dropped" None h2.thumbnail_url
+
+let image_cdn_fallback_emits_expiry_notice () =
+  let outcome, _ =
+    search_of ~body:image_cdn_fallback_sample
+      ~query:(query ~search_type:Model.Image ~text:"cdn test" ~country:"us" ())
+      ()
+  in
+  check_int "one valid CDN fallback hit kept" 1 (List.length outcome.results);
+  check_opt_string "image_url used image.url fallback"
+    (Some "https://cdn.deepseek.example/temp.jpg") (List.hd outcome.results).result.image_url;
+  check_opt_string "7-day expiry notice appended after constraints"
+    (Some
+       "cannot filter by country; that constraint was ignored; DeepSeek CDN image URLs expire \
+        after 7 days")
+    outcome.notice;
+  (* A record past [limit] using [image.url] must not trigger the expiry notice. *)
+  let mixed =
+    {|{
+  "results": [
+    {"title": "Origin", "image": {"originurl": "https://origin.example.com/1.jpg"}},
+    {"title": "CDN past limit", "image": {"url": "https://cdn.deepseek.example/2.jpg"}}
+  ]
+}|}
+  in
+  let limited_outcome, _ =
+    search_of ~body:mixed ~query:(query ~search_type:Model.Image ~text:"ok" ~max_results:1 ()) ()
+  in
+  check_int "one hit kept" 1 (List.length limited_outcome.results);
+  check_opt_string "no CDN notice when only out-of-limit hit used image.url" None
+    limited_outcome.notice
+
+let image_query_limit_and_zero_cost_on_empty () =
+  let dialed = ref false in
+  let net =
+    {
+      Provider.Net.request =
+        (fun _ ->
+          dialed := true;
+          Ok { Caps.Authority.Net.status = 200; headers = []; body = image_origin_sample });
+    }
+  in
+  let provider = Deepseek.make ~cost_for:(published_price 0.75) ~key:test_key ~now:clock ~net () in
+  (match
+     Provider.search provider (query ~search_type:Model.Image ~text:(String.make 129 'x') ())
+   with
+  | Ok _ -> A.failf "a 129-codepoint image query was sent"
+  | Error failure ->
+      check_bool "not retryable" false failure.retryable;
+      includes "names 128-character limit" "128-character" failure.message;
+      check_bool "nothing dialed" false !dialed);
+  let empty_outcome, _ =
+    search_of ~body:{|{"results": []}|} ~query:(query ~search_type:Model.Image ~text:"none" ()) ()
+  in
+  check_int "empty results" 0 (List.length empty_outcome.results);
+  check_opt_number "zero cost on empty image results" (Some 0.0) empty_outcome.cost_usd
+
 let () =
   A.(
     run "seekwright/deepseek"
@@ -539,5 +709,16 @@ let () =
               a_search_with_no_results_is_not_billed;
             test_case "the adapter dials the endpoint it declares" `Quick
               the_adapter_dials_the_endpoint_it_declares;
+          ] );
+        ( "image search",
+          [
+            test_case "supports_images is true and sends text_to_image without operator folding"
+              `Quick image_supports_flag_and_request_shape;
+            test_case "image parsing prefers originurl and handles fallbacks" `Quick
+              image_parsing_origin_preference_and_fallbacks;
+            test_case "image.url fallback emits 7-day expiry notice only for kept hits" `Quick
+              image_cdn_fallback_emits_expiry_notice;
+            test_case "image search enforces 128-codepoint limit and zero cost on empty" `Quick
+              image_query_limit_and_zero_cost_on_empty;
           ] );
       ])

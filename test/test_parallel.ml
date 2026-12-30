@@ -70,15 +70,15 @@ let sample_json = json_object sample
 
 (* The row's price rule lives in the factory, so the suite injects the billed half's published
    [$1.00/1k]: one request, whatever the preset or the count. *)
-let dial ?(status = 200) ?(body = sample) ?text_chars ?mode () =
+let dial ?(status = 200) ?(body = sample) ?image_cost_for ?text_chars ?mode () =
   let net, sent = answered ~status ~body in
-  ( Parallel.make ~cost_for:(published_price 1.00) ?text_chars ?mode ~key:test_key
+  ( Parallel.make ~cost_for:(published_price 1.00) ?image_cost_for ?text_chars ?mode ~key:test_key
       ~now:(fun () -> fixed_now)
       ~net (),
     sent )
 
-let search_of ?status ?body ?text_chars ?mode ?(query = query ()) () =
-  let adapter, sent = dial ?status ?body ?text_chars ?mode () in
+let search_of ?status ?body ?image_cost_for ?text_chars ?mode ?(query = query ()) () =
+  let adapter, sent = dial ?status ?body ?image_cost_for ?text_chars ?mode () in
   drive adapter sent query
 
 let field name json = Provider.Json.string_field name json
@@ -364,17 +364,21 @@ let the_result_carries_the_flat_figure () =
 let the_endpoints_are_the_two_halves () =
   check_string "the billed REST endpoint" "https://api.parallel.ai/v1/search"
     (Uri.to_string Parallel.endpoint);
-  check_string "the free half's hosted MCP" "https://search.parallel.ai/mcp"
+  check_string "the billed REST image endpoint" "https://api.parallel.ai/v1/images/search"
+    (Uri.to_string Parallel.images_endpoint);
+  check_string "the free half's hosted MCP" "https://mcp.parallel.ai/mcp"
     (Uri.to_string Parallel.mcp_uri);
-  check_string "and its tool" "web_search" Parallel.mcp_tool
+  check_string "and its web tool" "web_search" Parallel.mcp_tool;
+  check_string "and its image tool" "image_search" Parallel.mcp_image_tool
 
 (* The scripted MCP endpoint: the handshake answered, then one tool reply. Same
    shape as test_exa's fixture; the free half has no credential to tell apart, so
-   its queue is the anonymous one. The [arguments] of each [tools/call] is
-   recorded, which is where the tool surface gets pinned. *)
+   its queue is the anonymous one. The tool name and [arguments] of each
+   [tools/call] are recorded, which is where the tool surface gets pinned. *)
 let calls = ref []
+let called_tools = ref []
 
-let mcp_endpoint ~text () =
+let mcp_endpoint ?structured_content ~text () =
   let net =
     {
       Provider.Net.request =
@@ -413,8 +417,21 @@ let mcp_endpoint ~text () =
               | Some "notifications/initialized" ->
                   Ok { Caps.Authority.Net.status = 202; headers = []; body = "" }
               | Some "tools/call" ->
-                  let arguments =
-                    Provider.Json.field "arguments" (Provider.Json.field "params" message)
+                  let params = Provider.Json.field "params" message in
+                  let tool_name =
+                    Option.value ~default:"" (Provider.Json.string_field "name" params)
+                  in
+                  let arguments = Provider.Json.field "arguments" params in
+                  let result_fields =
+                    [
+                      ( "content",
+                        `List [ `Assoc [ ("type", `String "text"); ("text", `String text) ] ] );
+                      ("isError", `Bool false);
+                    ]
+                    @
+                    match structured_content with
+                    | Some sc -> [ ("structuredContent", sc) ]
+                    | None -> []
                   in
                   let envelope =
                     Yojson.Safe.to_string
@@ -422,17 +439,10 @@ let mcp_endpoint ~text () =
                          [
                            ("jsonrpc", `String "2.0");
                            ("id", `Int id);
-                           ( "result",
-                             `Assoc
-                               [
-                                 ( "content",
-                                   `List
-                                     [ `Assoc [ ("type", `String "text"); ("text", `String text) ] ]
-                                 );
-                                 ("isError", `Bool false);
-                               ] );
+                           ("result", `Assoc result_fields);
                          ])
                   in
+                  called_tools := tool_name :: !called_tools;
                   calls := (arguments, request) :: !calls;
                   reply envelope
               | _ -> Ok { Caps.Authority.Net.status = 202; headers = []; body = "" }));
@@ -440,9 +450,10 @@ let mcp_endpoint ~text () =
   in
   net
 
-let free_half ?(cost_for = published_price 0.0) text =
+let free_half ?(cost_for = published_price 0.0) ?structured_content text =
   calls := [];
-  let net = mcp_endpoint ~text () in
+  called_tools := [];
+  let net = mcp_endpoint ?structured_content ~text () in
   Parallel.make_mcp ~cost_for ~name:"parallel:free" ~uri:Parallel.mcp_uri ~net ()
 
 let the_free_half_asks_its_tool_with_the_query_twice () =
@@ -487,6 +498,199 @@ let the_free_half_owns_a_session () =
   let session = free_half sample in
   check_bool "warmup handshakes it" true (session.Provider.warmup ());
   Provider.aclose session.Provider.adapter
+
+let free_half_web_falls_back_to_text_when_structured_lacks_results () =
+  let structured = `Assoc [ ("search_id", `String "search_meta_only") ] in
+  let session = free_half ~structured_content:structured sample in
+  let outcome =
+    match Provider.search session.Provider.adapter (query ~text:"rust async" ()) with
+    | Ok outcome -> outcome
+    | Error failure -> A.failf "parallel:free web search failed: %s" (Provider.render_error failure)
+  in
+  check_int "text block results preserved" 2 (List.length outcome.results);
+  check_string "first result url" "https://docs.python.org/3/whatsnew/3.14.html"
+    (hd "results" outcome.results).result.url
+
+let image_sample =
+  {|{
+  "search_id": "search_img_1",
+  "session_id": "session_img_1",
+  "results": [
+    {
+      "title": "OCaml Logo",
+      "image_url": "https://cdn.example.com/ocaml.png",
+      "source_page_url": "https://ocaml.org/logo",
+      "thumbnail_url": "https://thumbs.example.com/ocaml.png",
+      "width": 700,
+      "height": 193,
+      "source": "ocaml.org"
+    },
+    {
+      "title": "",
+      "image_url": "https://cdn.example.com/nested.jpg",
+      "url": "https://example.org/fallback-page",
+      "dimensions": {"width": 1280, "height": 720}
+    },
+    {
+      "image_url": "https://cdn.example.com/no-page.webp",
+      "source_page_url": "javascript:alert(1)",
+      "thumbnail_url": "ftp://bad.example/thumb.jpg",
+      "width": 800,
+      "dimensions": {"width": 640, "height": 480}
+    },
+    {
+      "image_url": "https://cdn.example.com/partial-nomix.jpg",
+      "width": 800,
+      "dimensions": {"height": 600}
+    },
+    {
+      "title": "Invalid image url",
+      "image_url": "javascript:alert(1)"
+    }
+  ],
+  "warnings": null
+}|}
+
+let image_supports_flag () =
+  let adapter, _ = dial () in
+  check_bool "REST adapter supports images" true (Provider.supports_images adapter);
+  let session = free_half image_sample in
+  check_bool "MCP adapter supports images" true (Provider.supports_images session.Provider.adapter)
+
+let image_request_modes_and_source_policy () =
+  let outcome_fast, req_fast =
+    search_of ~body:image_sample ~mode:"fast"
+      ~query:
+        (query ~search_type:Model.Image ~text:"ocaml logo" ~max_results:4
+           ~include_domains:[ "ocaml.org" ] ~exclude_domains:[ "spam.example" ] ())
+      ()
+  in
+  check_bool "POST method" true (req_fast.Caps.Authority.Net.meth = `POST);
+  check_string "images endpoint" "https://api.parallel.ai/v1/images/search"
+    (Uri.to_string req_fast.Caps.Authority.Net.uri);
+  check_opt_string "x-api-key header" (Some test_key)
+    (List.assoc_opt "x-api-key" req_fast.Caps.Authority.Net.headers);
+  let body_fast = body_of req_fast in
+  check_strings "search_queries" [ "ocaml logo" ]
+    (Option.get (strings_of [ "search_queries" ] body_fast));
+  check_opt_string "explicit fast mode" (Some "fast") (field "mode" body_fast);
+  check_opt_int "top-level max_results" (Some 4) (Provider.Json.int_field "max_results" body_fast);
+  check_bool "no advanced_settings on image request" false (has_field "advanced_settings" body_fast);
+  let policy = Option.get (nested [ "source_policy" ] body_fast) in
+  check_strings "include_domains" [ "ocaml.org" ]
+    (Option.get (strings_of [ "include_domains" ] policy));
+  check_strings "exclude_domains" [ "spam.example" ]
+    (Option.get (strings_of [ "exclude_domains" ] policy));
+  check_opt_string "exclude_domains drop notice"
+    (Some
+       "cannot filter by exclude_domains while include_domains is set; that constraint was ignored")
+    outcome_fast.notice;
+  let outcome_adv, req_adv =
+    search_of ~body:image_sample ~mode:"advanced"
+      ~query:(query ~search_type:Model.Image ~text:"ocaml logo" ~max_results:2 ())
+      ()
+  in
+  let body_adv = body_of req_adv in
+  check_opt_string "explicit advanced mode" (Some "advanced") (field "mode" body_adv);
+  check_bool "source_policy omitted when domains empty" false (has_field "source_policy" body_adv);
+  check_opt_string "no notice on clean advanced image query" None outcome_adv.notice;
+  let outcome_preset, req_preset =
+    search_of ~body:image_sample ~mode:"one-shot"
+      ~query:(query ~search_type:Model.Image ~text:"ocaml logo" ())
+      ()
+  in
+  check_opt_string "web-only preset falls back to explicit fast mode" (Some "fast")
+    (field "mode" (body_of req_preset));
+  check_opt_string "mode fallback notice appended" (Some "parallel image search ran in fast mode")
+    outcome_preset.notice
+
+let image_pricing_uses_image_cost_for () =
+  let web_outcome, _ =
+    search_of ~body:sample ~image_cost_for:(published_price 5.00)
+      ~query:(query ~search_type:Model.Web ~max_results:5 ())
+      ()
+  in
+  let img_outcome, _ =
+    search_of ~body:image_sample ~image_cost_for:(published_price 5.00)
+      ~query:(query ~search_type:Model.Image ~max_results:5 ())
+      ()
+  in
+  check_opt_number "web uses cost_for" (Some 0.001) web_outcome.cost_usd;
+  check_opt_number "image uses image_cost_for" (Some 0.005) img_outcome.cost_usd
+
+let image_notices_constraints_warnings_and_mode_fallback () =
+  let warned =
+    {|{
+  "results": [{"image_url": "https://cdn.example.com/a.jpg", "title": "A"}],
+  "warnings": [{"type": "quality", "message": "narrow image index"}]
+}|}
+  in
+  let outcome, _ =
+    search_of ~body:warned ~mode:"one-shot"
+      ~query:
+        (query ~search_type:Model.Image ~include_domains:[ "example.com" ] ~recency:Model.Week
+           ~country:"de" ~language:"de" ~safe_search:true ())
+      ()
+  in
+  check_opt_string "all image notices composed"
+    (Some
+       "cannot filter by dates or country or language or safe-search; that constraint was ignored; \
+        upstream warnings: narrow image index; parallel image search ran in fast mode")
+    outcome.notice
+
+let image_parsing_fields_and_dimensions () =
+  let hits = Parallel.parse_image_results (json_object image_sample) ~limit:10 in
+  check_int "four valid image records (invalid image_url dropped)" 4 (List.length hits);
+  let h0 = (nth "results" 0 hits).result in
+  check_string "title" "OCaml Logo" h0.title;
+  check_string "source_page_url as url" "https://ocaml.org/logo" h0.url;
+  check_opt_string "image_url" (Some "https://cdn.example.com/ocaml.png") h0.image_url;
+  check_opt_string "thumbnail_url" (Some "https://thumbs.example.com/ocaml.png") h0.thumbnail_url;
+  check_opt_int "top-level width" (Some 700) h0.width;
+  check_opt_int "top-level height" (Some 193) h0.height;
+  check_opt_string "source" (Some "ocaml.org") h0.source;
+  let h1 = (nth "results" 1 hits).result in
+  check_string "url falls back from absent source_page_url to url"
+    "https://example.org/fallback-page" h1.url;
+  check_string "empty title falls back to url" "https://example.org/fallback-page" h1.title;
+  check_opt_int "nested dimensions.width" (Some 1280) h1.width;
+  check_opt_int "nested dimensions.height" (Some 720) h1.height;
+  let h2 = (nth "results" 2 hits).result in
+  check_string "invalid source_page_url falls back to image_url"
+    "https://cdn.example.com/no-page.webp" h2.url;
+  check_opt_string "invalid thumbnail_url dropped" None h2.thumbnail_url;
+  check_opt_int "partial top-level prefers complete nested width" (Some 640) h2.width;
+  check_opt_int "partial top-level prefers complete nested height" (Some 480) h2.height;
+  let h3 = (nth "results" 3 hits).result in
+  check_opt_int "partial top-level kept without cross-source mixing (width)" (Some 800) h3.width;
+  check_opt_int "nested height not mixed into partial top-level" None h3.height;
+  check_int "non-object image payload is empty" 0
+    (List.length (Parallel.parse_image_results (`List [ `Int 1 ]) ~limit:5))
+
+let free_half_image_search_and_structured_content () =
+  let structured = json_object image_sample in
+  let session = free_half ~structured_content:structured "not json text ignored when structured" in
+  let outcome =
+    match
+      Provider.search session.Provider.adapter
+        (query ~search_type:Model.Image ~text:"ocaml logo" ~max_results:2 ~country:"de" ())
+    with
+    | Ok outcome -> outcome
+    | Error failure ->
+        A.failf "parallel:free image search failed: %s" (Provider.render_error failure)
+  in
+  check_string "called image_search tool" "image_search" (hd "called tools" !called_tools);
+  let arguments, _ = hd "the tool call" !calls in
+  check_opt_string "objective" (Some "ocaml logo") (field "objective" arguments);
+  check_strings "search_queries" [ "ocaml logo" ]
+    (Option.get (strings_of [ "search_queries" ] arguments));
+  check_opt_string "explicit fast mode" (Some "fast") (field "mode" arguments);
+  check_int "limit applied to structuredContent" 2 (List.length outcome.results);
+  check_opt_string "first image_url" (Some "https://cdn.example.com/ocaml.png")
+    (hd "results" outcome.results).result.image_url;
+  check_opt_number "free cost" (Some 0.0) outcome.cost_usd;
+  check_opt_string "ignored constraints noticed"
+    (Some "cannot filter by country/language; that constraint was ignored") outcome.notice
 
 let () =
   A.(
@@ -560,5 +764,20 @@ let () =
             test_case "it notices a filter it cannot reach" `Quick
               the_free_half_notices_a_filter_it_cannot_reach;
             test_case "it owns a session" `Quick the_free_half_owns_a_session;
+            test_case "web search falls back to text when structuredContent lacks results" `Quick
+              free_half_web_falls_back_to_text_when_structured_lacks_results;
+            test_case "image search uses image_search tool and structuredContent" `Quick
+              free_half_image_search_and_structured_content;
+          ] );
+        ( "image search",
+          [
+            test_case "supports_images is true on REST and MCP halves" `Quick image_supports_flag;
+            test_case "image request sends explicit mode and source_policy" `Quick
+              image_request_modes_and_source_policy;
+            test_case "image pricing uses image_cost_for" `Quick image_pricing_uses_image_cost_for;
+            test_case "image notices compose constraints, warnings, and mode fallback" `Quick
+              image_notices_constraints_warnings_and_mode_fallback;
+            test_case "image parsing handles fallbacks and complete dimension pairs" `Quick
+              image_parsing_fields_and_dimensions;
           ] );
       ])

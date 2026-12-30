@@ -138,7 +138,7 @@ fallback = ["linkup", "exa:free"]
 free_fallback = ["exa:free", "searxng"]
 # Explicit default and fallback ladder for `search(search_type="image")`.
 # Every named provider must be enabled and support image search
-# (`scrappa`, `searxng`, `serpapi`, and `serper`).
+# (`deepseek`, `parallel`, `parallel:free`, `scrappa`, `searxng`, `serpapi`, and `serper`).
 # image_default = "serper"
 # image_fallback = ["searxng"]
 health_interval_seconds = 60.0   # periodic best-effort ping; 0.0 disables it

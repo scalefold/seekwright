@@ -49,10 +49,9 @@ type t = {
   mutable closed : bool;
 }
 
-type tool_result = { text : string }
-(** What a successful tool call answered: the text blocks, joined with a newline the way Python's
-    [ClientSession.call_tool] consumer joins them. Non-text blocks (images) are not part of either
-    search backend's reply. *)
+type tool_result = { text : string; structured_content : Yojson.Safe.t option }
+(** What a successful tool call answered: text blocks joined with a newline plus optional
+    [structuredContent]. *)
 
 let create ?(protocol_version = default_protocol_version) ?(client_name = default_client_name)
     ?(client_version = default_client_version) ?auth ?(max_frame_bytes = default_max_frame_bytes)
@@ -261,6 +260,9 @@ let text_of_result result =
       |> String.concat "\n"
   | _ -> ""
 
+let structured_content_of_result result =
+  match Provider.Json.field "structuredContent" result with `Null -> None | value -> Some value
+
 (* Upstream isError in result indicates application error; classified without
    echoing external message. *)
 let tool_result t result =
@@ -273,7 +275,7 @@ let tool_result t result =
     then Error (Provider.quota_exhausted ~provider:t.provider ~message:rate_limited ())
     else Error (Provider.provider_error ~provider:t.provider tool_reported_error)
   end
-  else Ok { text = text_of_result result }
+  else Ok { text = text_of_result result; structured_content = structured_content_of_result result }
 
 let status_class status = match status with 401 | 403 -> `Auth | 402 | 429 -> `Quota | _ -> `Other
 

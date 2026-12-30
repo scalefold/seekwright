@@ -188,7 +188,7 @@ let rows =
        adapter's, recorded in F5.5. *)
     make_row ~name:"deepseek"
       ~endpoint:(Fixed_uri (Uri.of_string "https://api.deepseek.com/v1/tools/search"))
-      ~credential:bearer ~default_cost:(Some 0.75)
+      ~credential:bearer ~default_cost:(Some 0.75) ~supports_images:true
       ~probe:(probe_at (Uri.of_string "https://api.deepseek.com/v1/tools/search"))
       ~build:
         (Adapter
@@ -255,20 +255,23 @@ let rows =
        whose quota a search spends. REST, not the authenticated MCP, is the surface
        that carries the filter fields, and [mode] is the preset that decides price. *)
     make_row ~name:"parallel" ~endpoint:(Fixed_uri Parallel.endpoint)
-      ~credential:(key_header "x-api-key") ~default_cost:(Some 1.00)
+      ~credential:(key_header "x-api-key") ~default_cost:(Some 1.00) ~supports_images:true
+      ~image_pricing:
+        (Mode_rates { modes = [ ("advanced", 5.00); ("fast", 1.00) ]; fallback_rate = 1.00 })
       ~probe:(probe_at Parallel.endpoint)
       ~build:
         (Adapter
            (fun a ->
-             Parallel.make ~cost_for:a.cost_for ~text_chars:a.text_chars ~mode:a.entry.Config.mode
-               ~key:(require_key "parallel" a) ~now:a.now ~net:a.net ()))
+             Parallel.make ~cost_for:a.cost_for ~image_cost_for:a.image_cost_for
+               ~text_chars:a.text_chars ~mode:a.entry.Config.mode ~key:(require_key "parallel" a)
+               ~now:a.now ~net:a.net ()))
       ();
     (* Keyless anonymous hosted MCP, priced at zero like [exa:free], and proven by
        its MCP handshake rather than a bodyless GET — the readiness contract's
        vocabulary cannot drive a handshake, so its {!Provider.session.warmup} is
        the proof this row carries instead. *)
     make_row ~name:"parallel:free" ~endpoint:(Url_override Parallel.mcp_uri) ~requires:[]
-      ~timeout_floor:30.0
+      ~supports_images:true ~timeout_floor:30.0
       ~ocaml_live_tested:true
         (* [ParallelMcpProvider] is a subclass of [ExaMcpProvider] in the oracle, so
          its [cost_for] is Exa's rung and this row spells the same shape; a config

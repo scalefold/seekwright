@@ -1800,7 +1800,7 @@ let image_config_cases =
       fun () ->
         A.(
           check strings "image_providers"
-            [ "scrappa"; "searxng"; "serpapi"; "serper" ]
+            [ "deepseek"; "parallel"; "parallel:free"; "scrappa"; "searxng"; "serpapi"; "serper" ]
             Config.image_providers;
           check (option string) "image_default" None Config.default.search.image_default;
           check (option strings) "image_fallback" None Config.default.search.image_fallback) );

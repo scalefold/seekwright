@@ -45,6 +45,7 @@ in [`../configuration.md`](../configuration.md).
 | 2026-11-14 | `parallel:free` | `806df05` | passed, 3/3 (keyless, anonymous MCP endpoint) |
 | 2026-11-14 | `fetch:local` | `806df05` | passed, 5/5 (keyless read of a public page) |
 | 2026-11-14 | `fetch:metadata` | `806df05` | passed, 3/3 (the cloud-metadata refusal is the assertion; no endpoint was dialed) |
+| 2026-12-30 | `parallel:free` | `f9cefd2` | passed, 3/3 via `seekwright-live` plus live MCP stdio verification of both `web_search` and `image_search` on `https://mcp.parallel.ai/mcp` (keyless, anonymous) |
 
 **No billed endpoint has a recorded live run yet.** The fetch fallbacks
 (`fetch:jina`, which is keyless, and the keyed `fetch:scrappa`, `fetch:tavily`,
