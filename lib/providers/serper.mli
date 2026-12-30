@@ -1,6 +1,7 @@
 (** Serper.dev — raw Google SERP backend.
 
-    Endpoint: [POST https://google.serper.dev/search] with [X-API-KEY] header.
+    Endpoints: [POST https://google.serper.dev/search] for web search and
+    [POST https://google.serper.dev/images] for image search, with [X-API-KEY] header.
 
     Pricing: the vendor bills 1 credit up to 10 results and 2 credits above — the factory's registry
     row for [serper] encodes that rule and hands this adapter the per-query figure. Supports domains
@@ -15,6 +16,9 @@ val name : string
 val endpoint : Uri.t
 (** [https://google.serper.dev/search]. *)
 
+val images_endpoint : Uri.t
+(** [https://google.serper.dev/images]. *)
+
 val make :
   cost_for:(int -> float) ->
   ?snippet_chars:int ->
@@ -26,3 +30,6 @@ val make :
 
 val parse : snippet_chars:int -> Yojson.Safe.t -> limit:int -> Seekwright.Provider.hit list
 (** Parses hits from [organic[]]. *)
+
+val parse_images : Yojson.Safe.t -> limit:int -> Seekwright.Provider.hit list
+(** Parses image hits from [images[]]. *)

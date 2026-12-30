@@ -390,6 +390,107 @@ let the_adapter_dials_the_endpoint_it_declares () =
   check_bool "the key is in the URL, as documented" true
     (contains ~haystack:(Uri.to_string request.Caps.Authority.Net.uri) ~needle:test_key)
 
+let image_sample =
+  {|{
+  "images_results": [
+    {
+      "position": 1,
+      "title": "Coffee Beans Close-Up",
+      "original": "https://img.example.com/beans.jpg",
+      "original_width": 1600,
+      "original_height": 900,
+      "thumbnail": "https://thumbs.example.com/beans.jpg",
+      "link": "https://blog.example.com/coffee-beans",
+      "source": "Coffee Blog"
+    },
+    {
+      "title": "",
+      "original": "https://img.example.com/cup.png",
+      "original_width": 0,
+      "original_height": -10,
+      "thumbnail": "data:image/png;base64,abc"
+    },
+    {
+      "title": "No original",
+      "link": "https://blog.example.com/missing"
+    }
+  ]
+}|}
+
+let image_sample_json = json_object image_sample
+
+let image_supports_flag () =
+  let provider, _ = dial () in
+  check_bool "serpapi supports_images" true (Provider.supports_images provider)
+
+let image_request_uses_google_images_and_single_call () =
+  let net, sent = recording (fun _ -> Ok (response ~status:200 ~body:image_sample)) in
+  let provider = Serpapi.make ~cost_for:(published_price 0.0) ~key:test_key ~net () in
+  let outcome =
+    ok_search provider
+      (query ~search_type:Model.Image ~text:"coffee" ~max_results:1
+         ~include_domains:[ "blog.example.com" ] ~exclude_domains:[ "spam.example" ] ~country:"de"
+         ~language:"DE" ~recency:Model.Day ~safe_search:true ())
+  in
+  let requests = sent () in
+  check_int "single HTTP call" 1 (List.length requests);
+  let request = List.hd requests in
+  check_bool "GET" true (request.Caps.Authority.Net.meth = `GET);
+  check_opt_string "api_key" (Some test_key) (param request "api_key");
+  check_opt_string "engine=google_images" (Some "google_images") (param request "engine");
+  check_opt_string "q with site operators" (Some "coffee site:blog.example.com -site:spam.example")
+    (param request "q");
+  check_opt_string "gl" (Some "de") (param request "gl");
+  check_opt_string "hl lowercased" (Some "de") (param request "hl");
+  check_opt_string "tbs" (Some "qdr:d") (param request "tbs");
+  check_opt_string "safe" (Some "active") (param request "safe");
+  check_bool "no ijn pagination param" false (has_param request "ijn");
+  check_int "sliced to max_results" 1 (List.length outcome.results);
+  check_opt_string "all constraints honoured" None outcome.notice
+
+let image_response_parsing () =
+  let hits = Serpapi.parse_images image_sample_json ~limit:10 in
+  check_int "two valid records" 2 (List.length hits);
+  let first = (List.hd hits).result in
+  check_string "title" "Coffee Beans Close-Up" first.title;
+  check_string "url" "https://blog.example.com/coffee-beans" first.url;
+  check_opt_string "image_url" (Some "https://img.example.com/beans.jpg") first.image_url;
+  check_opt_string "thumbnail_url" (Some "https://thumbs.example.com/beans.jpg") first.thumbnail_url;
+  check_opt_int "width" (Some 1600) first.width;
+  check_opt_int "height" (Some 900) first.height;
+  check_opt_string "source" (Some "Coffee Blog") first.source;
+  let second = (List.nth hits 1).result in
+  check_string "url falls back to original" "https://img.example.com/cup.png" second.url;
+  check_string "title falls back to url" "https://img.example.com/cup.png" second.title;
+  check_opt_string "non-http thumbnail dropped" None second.thumbnail_url;
+  check_opt_int "zero width dropped" None second.width;
+  check_opt_int "negative height dropped" None second.height
+
+let image_failure_never_leaks_api_key () =
+  let img_q = query ~search_type:Model.Image ~text:"coffee" () in
+  List.iter
+    (fun (label, provider) ->
+      match Provider.search provider img_q with
+      | Ok _ -> A.failf "%s was accepted" label
+      | Error failure ->
+          let surfaced = Provider.render_error failure in
+          check_bool (label ^ ": no key") false (contains ~haystack:surfaced ~needle:test_key);
+          check_bool (label ^ ": no parameter name") false
+            (contains ~haystack:surfaced ~needle:"api_key=");
+          check_bool (label ^ ": no host") false (contains ~haystack:surfaced ~needle:"serpapi.com"))
+    [
+      ( "timeout",
+        refusal Caps.Error.Timeout
+          ~message:
+            "timed out connecting to \
+             https://serpapi.com/search?api_key=test-key&engine=google_images" );
+      ( "connect",
+        refusal Caps.Error.Denied
+          ~message:"refused https://serpapi.com/search?api_key=test-key&engine=google_images" );
+      ("http 500", fst (dial ~status:500 ~body:("error " ^ test_key) ()));
+      ("malformed json", fst (dial ~body:("<html>" ^ test_key ^ "</html>") ()));
+    ]
+
 let () =
   A.(
     run "seekwright/serpapi"
@@ -456,5 +557,13 @@ let () =
             test_case "a paid plan corrects the cost" `Quick a_paid_plan_corrects_the_cost;
             test_case "the adapter dials the endpoint it declares" `Quick
               the_adapter_dials_the_endpoint_it_declares;
+          ] );
+        ( "image search",
+          [
+            test_case "supports_images is true" `Quick image_supports_flag;
+            test_case "uses google_images and single call" `Quick
+              image_request_uses_google_images_and_single_call;
+            test_case "parses images_results with fallbacks" `Quick image_response_parsing;
+            test_case "image failures never leak api_key" `Quick image_failure_never_leaks_api_key;
           ] );
       ])

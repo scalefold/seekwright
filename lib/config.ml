@@ -61,7 +61,7 @@ let keyless_providers = [ "exa:free"; "parallel:free"; "freeserp" ]
 
 let free_provider_order = keyless_providers @ [ "searxng"; "tinyfish" ]
 
-let image_providers = []
+let image_providers = [ "scrappa"; "searxng"; "serpapi"; "serper" ]
 
 let untested_providers = [ "deepseek"; "querit"; "search1api"; "serpapi"; "synthetic" ]
 

@@ -298,8 +298,8 @@ let rows =
        every endpoint, so the row is [Flat] where [serper] above is not, and the
        cheapest figure in the table. *)
     make_row ~name:"scrappa" ~endpoint:(Fixed_uri Scrappa.endpoint)
-      ~credential:(key_header "x-api-key") ~default_cost:(Some 0.30) ~timeout_floor:15.0
-      ~probe:(probe_at Scrappa.endpoint)
+      ~credential:(key_header "x-api-key") ~default_cost:(Some 0.30) ~supports_images:true
+      ~timeout_floor:15.0 ~probe:(probe_at Scrappa.endpoint)
       ~build:
         (Adapter
            (fun a ->
@@ -325,7 +325,8 @@ let rows =
        Its builder gets the destination from {!args} rather than re-reading the
        config key, so the URL it dials and the entry its grant allows are the one
        reading of one value. *)
-    make_row ~name:"searxng" ~endpoint:Url_required ~requires:[ Config_url ] ~timeout_floor:15.0
+    make_row ~name:"searxng" ~endpoint:Url_required ~requires:[ Config_url ] ~supports_images:true
+      ~timeout_floor:15.0
       ~probe:(Probe (Health.searxng_endpoint, Health.accept_any))
       ~build:
         (Adapter
@@ -339,7 +340,7 @@ let rows =
        error must be reduced to its host first. *)
     make_row ~name:"serpapi"
       ~endpoint:(Fixed_uri (Uri.of_string "https://serpapi.com/search"))
-      ~credential:(Key_in_query "api_key")
+      ~credential:(Key_in_query "api_key") ~supports_images:true
       ~probe:(serpapi_probe (Uri.of_string "https://serpapi.com/search"))
       ~build:
         (Adapter
@@ -354,7 +355,7 @@ let rows =
     make_row ~name:"serper" ~endpoint:(Fixed_uri Serper.endpoint)
       ~credential:(key_header "X-API-KEY") ~default_cost:(Some 1.00)
       ~cost_model:(Credit_multiplier { over = 10; multiplier = 2 })
-      ~probe:(probe_at Serper.endpoint)
+      ~supports_images:true ~probe:(probe_at Serper.endpoint)
       ~build:
         (Adapter
            (fun a ->

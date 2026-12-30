@@ -396,9 +396,9 @@ let expected_message adapter row status =
   | _ -> row.message status
 
 (* Every way one adapter departs from one row. *)
-let problems adapter row probe =
+let problems ~query adapter row probe =
   let provider = adapter.build (net_of probe) in
-  match Provider.search provider probe_query with
+  match Provider.search provider query with
   | Ok outcome ->
       [
         Printf.sprintf "%s: returned %d results instead of failing" (where adapter row probe)
@@ -452,6 +452,11 @@ let problems adapter row probe =
       in
       kind @ wording @ retry @ naming @ leak
 
+let image_probe_query = { probe_query with Model.search_type = Model.Image }
+
+let image_capable_adapters =
+  List.filter (fun a -> List.mem a.name Seekwright.Config.image_providers) adapters
+
 let () =
   A.(
     run "seekwright/provider-contract"
@@ -465,7 +470,7 @@ let () =
                     List.concat_map
                       (fun row ->
                         List.concat_map
-                          (fun probe -> problems adapter row probe)
+                          (fun probe -> problems ~query:probe_query adapter row probe)
                           (probes_for adapter row))
                       rows
                   in
@@ -475,6 +480,26 @@ let () =
                       A.failf "%s departs from the Failures table:@\n%s" adapter.name
                         (String.concat "\n" found)))
             adapters );
+        ( "the Failures table, over every image-capable adapter (Model.Image)",
+          List.map
+            (fun adapter ->
+              A.test_case
+                (Printf.sprintf "%s honours the failure rows for image search" adapter.name) `Quick
+                (fun () ->
+                  let problems =
+                    List.concat_map
+                      (fun row ->
+                        List.concat_map
+                          (fun probe -> problems ~query:image_probe_query adapter row probe)
+                          (probes_for adapter row))
+                      rows
+                  in
+                  match problems with
+                  | [] -> ()
+                  | found ->
+                      A.failf "%s departs from the Failures table on Model.Image:@\n%s" adapter.name
+                        (String.concat "\n" found)))
+            image_capable_adapters );
         ( "the adapter set",
           [
             A.test_case "every adapter module on disk is driven here" `Quick (fun () ->
@@ -503,7 +528,6 @@ let () =
             A.test_case
               "every web-only adapter rejects image search pre-dispatch without network I/O" `Quick
               (fun () ->
-                let image_query = { probe_query with Model.search_type = Model.Image } in
                 let calls = ref 0 in
                 let counting_net : Provider.Net.t =
                   {
@@ -513,21 +537,34 @@ let () =
                         Error (Caps.Error.make Caps.Error.Failed ~message:"must not dial"));
                   }
                 in
+                let image_capable_names = ref [] in
                 List.iter
                   (fun adapter ->
                     let p = adapter.build counting_net in
-                    A.(check bool)
-                      (adapter.name ^ " supports_images=false")
-                      false (Provider.supports_images p);
-                    match Provider.search p image_query with
-                    | Ok _ -> A.failf "%s unexpectedly succeeded on image search" adapter.name
-                    | Error err ->
-                        A.(check bool)
-                          (adapter.name ^ " non-retryable") false err.Provider.retryable;
-                        A.(check string)
-                          (adapter.name ^ " message")
-                          "image search is not supported by this provider" err.Provider.message)
+                    if List.mem adapter.name Seekwright.Config.image_providers then begin
+                      A.(check bool)
+                        (adapter.name ^ " supports_images=true")
+                        true (Provider.supports_images p);
+                      image_capable_names := adapter.name :: !image_capable_names
+                    end
+                    else begin
+                      A.(check bool)
+                        (adapter.name ^ " supports_images=false")
+                        false (Provider.supports_images p);
+                      match Provider.search p image_probe_query with
+                      | Ok _ -> A.failf "%s unexpectedly succeeded on image search" adapter.name
+                      | Error err ->
+                          A.(check bool)
+                            (adapter.name ^ " non-retryable") false err.Provider.retryable;
+                          A.(check string)
+                            (adapter.name ^ " message")
+                            "image search is not supported by this provider" err.Provider.message
+                    end)
                   adapters;
+                A.(check (list string))
+                  "image-capable HTTP adapters match Config.image_providers"
+                  (List.sort String.compare Seekwright.Config.image_providers)
+                  (List.sort String.compare !image_capable_names);
                 (* Also verify MCP-backed adapters (exa, exa:free, parallel:free). *)
                 let exa_free =
                   (Seekwright_providers.Exa.make_mcp ~cost_for:no_price ~name:"exa:free"
@@ -548,7 +585,7 @@ let () =
                   (fun p ->
                     let n = Provider.name p in
                     A.(check bool) (n ^ " supports_images=false") false (Provider.supports_images p);
-                    match Provider.search p image_query with
+                    match Provider.search p image_probe_query with
                     | Ok _ -> A.failf "%s unexpectedly succeeded on image search" n
                     | Error err ->
                         A.(check bool) (n ^ " non-retryable") false err.Provider.retryable;

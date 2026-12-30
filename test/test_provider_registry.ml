@@ -1047,6 +1047,9 @@ let image_capability_parity () =
   in
   let config_image = List.sort String.compare Config.image_providers in
   A.(
+    check (list string) "Tier A image providers"
+      [ "scrappa"; "searxng"; "serpapi"; "serper" ]
+      config_image;
     check (list string) "Config.image_providers == Registry supports_images" config_image
       registry_image;
     check (list string) "Config.image_providers == built adapter supports_images" config_image

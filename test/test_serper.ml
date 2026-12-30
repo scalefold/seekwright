@@ -297,6 +297,109 @@ let the_adapter_dials_the_endpoint_it_declares () =
   check_bool "and the adapter dials that host" true
     (Uri.host request.Caps.Authority.Net.uri = Uri.host Serper.endpoint)
 
+let image_sample =
+  {|{
+  "images": [
+    {
+      "title": "Red Panda in Tree",
+      "imageUrl": "https://cdn.example.com/panda.jpg",
+      "imageWidth": 1200,
+      "imageHeight": 800,
+      "thumbnailUrl": "https://thumbs.example.com/panda-sm.jpg",
+      "source": "Wildlife Org",
+      "domain": "wildlife.example.com",
+      "link": "https://wildlife.example.com/red-panda"
+    },
+    {
+      "title": "   ",
+      "imageUrl": "https://cdn.example.com/fallback.png",
+      "imageWidth": 0,
+      "imageHeight": -5,
+      "thumbnailUrl": "javascript:alert(1)",
+      "source": "  ",
+      "domain": "photos.example.org"
+    },
+    {
+      "title": "Invalid image url",
+      "imageUrl": "ftp://cdn.example.com/bad.jpg",
+      "link": "https://example.com/bad"
+    }
+  ]
+}|}
+
+let image_sample_json = json_object image_sample
+
+let image_supports_flag () =
+  let provider, _ = dial () in
+  check_bool "serper supports_images" true (Provider.supports_images provider)
+
+let image_request_shape_and_host () =
+  let _, request =
+    search_of ~body:image_sample
+      ~query:
+        (query ~search_type:Model.Image ~text:"red panda" ~max_results:4
+           ~include_domains:[ "wildlife.example.com" ] ~exclude_domains:[ "spam.example" ]
+           ~country:"us" ~language:"EN" ~recency:Model.Week ~safe_search:true ())
+      ()
+  in
+  check_bool "method is POST" true (request.Caps.Authority.Net.meth = `POST);
+  check_string "images endpoint" "https://google.serper.dev/images"
+    (Uri.to_string request.Caps.Authority.Net.uri);
+  check_bool "same host as web endpoint" true
+    (Uri.host request.Caps.Authority.Net.uri = Uri.host Serper.endpoint);
+  check_opt_string "key header" (Some test_key)
+    (List.assoc_opt "X-API-KEY" request.Caps.Authority.Net.headers);
+  let q = Option.get (body_field "q" request) in
+  includes "include operator" "site:wildlife.example.com" q;
+  includes "exclude operator" "-site:spam.example" q;
+  check_opt_string "num" (Some "4") (body_field "num" request);
+  check_opt_string "gl" (Some "us") (body_field "gl" request);
+  check_opt_string "hl lowercased" (Some "en") (body_field "hl" request);
+  check_opt_string "tbs" (Some "qdr:w") (body_field "tbs" request);
+  check_bool "no safe parameter sent" false (has_body_field "safe" request);
+  check_bool "no safe_search parameter sent" false (has_body_field "safe_search" request)
+
+let image_response_parsing () =
+  let hits = Serper.parse_images image_sample_json ~limit:10 in
+  check_int "invalid imageUrl dropped, two survive" 2 (List.length hits);
+  let first = (List.hd hits).result in
+  check_string "first title" "Red Panda in Tree" first.title;
+  check_string "first url" "https://wildlife.example.com/red-panda" first.url;
+  check_opt_string "first image_url" (Some "https://cdn.example.com/panda.jpg") first.image_url;
+  check_opt_string "first thumbnail_url" (Some "https://thumbs.example.com/panda-sm.jpg")
+    first.thumbnail_url;
+  check_opt_int "first width" (Some 1200) first.width;
+  check_opt_int "first height" (Some 800) first.height;
+  check_opt_string "first source" (Some "Wildlife Org") first.source;
+  let second = (List.nth hits 1).result in
+  check_string "url falls back to image_url" "https://cdn.example.com/fallback.png" second.url;
+  check_string "blank title falls back to url" "https://cdn.example.com/fallback.png" second.title;
+  check_opt_string "invalid thumbnail dropped" None second.thumbnail_url;
+  check_opt_int "zero width dropped" None second.width;
+  check_opt_int "negative height dropped" None second.height;
+  check_opt_string "blank source falls back to domain" (Some "photos.example.org") second.source;
+  check_int "limit slices upstream list" 1
+    (List.length (Serper.parse_images image_sample_json ~limit:1))
+
+let image_constraints_and_credit_multiplier () =
+  let outcome_safe, _ =
+    search_of ~body:image_sample
+      ~query:(query ~search_type:Model.Image ~max_results:10 ~safe_search:true ())
+      ()
+  in
+  check_opt_string "safe-search noticed"
+    (Some "cannot filter by safe-search; that constraint was ignored") outcome_safe.notice;
+  check_opt_number "10 results = 1 credit" (Some 0.001) outcome_safe.cost_usd;
+  let outcome_big, _ =
+    search_of ~body:image_sample
+      ~query:
+        (query ~search_type:Model.Image ~max_results:15 ~include_domains:[ "sqlite.org" ]
+           ~country:"de" ~language:"de" ~recency:Model.Month ())
+      ()
+  in
+  check_opt_string "honored constraints draw no notice" None outcome_big.notice;
+  check_opt_number "past 10 results = 2 credits" (Some 0.002) outcome_big.cost_usd
+
 let () =
   A.(
     run "seekwright/serper"
@@ -366,5 +469,14 @@ let () =
               the_result_carries_the_credit_figure;
             test_case "the adapter dials the endpoint it declares" `Quick
               the_adapter_dials_the_endpoint_it_declares;
+          ] );
+        ( "image search",
+          [
+            test_case "supports_images is true" `Quick image_supports_flag;
+            test_case "image request posts to /images without safe" `Quick
+              image_request_shape_and_host;
+            test_case "image parsing maps fields and fallbacks" `Quick image_response_parsing;
+            test_case "image constraints and credit multiplier pricing" `Quick
+              image_constraints_and_credit_multiplier;
           ] );
       ])

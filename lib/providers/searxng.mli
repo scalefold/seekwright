@@ -27,3 +27,8 @@ val make :
 
 val parse : snippet_chars:int -> Yojson.Safe.t -> limit:int -> Seekwright.Provider.hit list
 (** Parses hits from [results[]]. *)
+
+val parse_images :
+  endpoint:Uri.t -> snippet_chars:int -> Yojson.Safe.t -> limit:int -> Seekwright.Provider.hit list
+(** Parses image hits from [results[]], filtering out [/image_proxy] and same-host fallback
+    thumbnails. *)

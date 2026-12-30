@@ -1796,24 +1796,49 @@ let cases name pairs = (name, List.map (fun (label, run) -> A.test_case label `Q
 
 let image_config_cases =
   [
-    ( "image_providers is empty in PR 1 and defaults are unset",
+    ( "image_providers lists the Tier A adapters and defaults are unset",
       fun () ->
         A.(
-          check strings "image_providers" [] Config.image_providers;
+          check strings "image_providers"
+            [ "scrappa"; "searxng"; "serpapi"; "serper" ]
+            Config.image_providers;
           check (option string) "image_default" None Config.default.search.image_default;
           check (option strings) "image_fallback" None Config.default.search.image_fallback) );
     ( "empty image_fallback list loads cleanly",
       fun () ->
         let cfg = expect (load "[search]\nimage_fallback = []\n") in
         A.(check (option strings) "empty list" (Some []) cfg.Config.search.image_fallback) );
-    ( "image_default rejects unknown and web-only providers",
+    ( "valid image_default and image_fallback load cleanly",
+      fun () ->
+        let cfg =
+          expect
+            (load
+               "[providers.serper]\n\
+                enabled = true\n\
+                [providers.serpapi]\n\
+                enabled = true\n\
+                [providers.searxng]\n\
+                enabled = true\n\
+                url = \"http://searx.internal:8080\"\n\
+                [search]\n\
+                image_default = \"serper\"\n\
+                image_fallback = [\"serpapi\", \"searxng\"]\n")
+        in
+        A.(
+          check (option string) "image_default" (Some "serper") cfg.Config.search.image_default;
+          check (option strings) "image_fallback"
+            (Some [ "serpapi"; "searxng" ])
+            cfg.Config.search.image_fallback) );
+    ( "image_default rejects unknown, web-only, disabled, and wrong types",
       fun () ->
         refuses_with "search.image_default"
           (load "[providers.serper]\nenabled = true\n[search]\nimage_default = \"nosuch\"\n");
         refuses_with "search.image_default"
-          (load "[providers.serper]\nenabled = true\n[search]\nimage_default = \"serper\"\n");
+          (load "[providers.exa]\nenabled = true\n[search]\nimage_default = \"exa\"\n");
+        refuses_with "search.image_default"
+          (load "[providers.exa]\nenabled = true\n[search]\nimage_default = \"serper\"\n");
         refuses_with "search.image_default" (load "[search]\nimage_default = 42\n") );
-    ( "image_fallback rejects duplicates, unknown, web-only, and wrong types",
+    ( "image_fallback rejects duplicates, unknown, web-only, disabled, and wrong types",
       fun () ->
         refuses_with "search.image_fallback"
           (load
@@ -1824,7 +1849,9 @@ let image_config_cases =
         refuses_with "search.image_fallback"
           (load "[providers.serper]\nenabled = true\n[search]\nimage_fallback = [\"nosuch\"]\n");
         refuses_with "search.image_fallback"
-          (load "[providers.serper]\nenabled = true\n[search]\nimage_fallback = [\"serper\"]\n");
+          (load "[providers.exa]\nenabled = true\n[search]\nimage_fallback = [\"exa\"]\n");
+        refuses_with "search.image_fallback"
+          (load "[providers.serper]\nenabled = true\n[search]\nimage_fallback = [\"serpapi\"]\n");
         refuses_with "search.image_fallback" (load "[search]\nimage_fallback = \"serper\"\n") );
     ( "reference-config.md documents image_default and image_fallback",
       fun () ->

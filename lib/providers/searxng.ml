@@ -21,6 +21,11 @@ let search_uri (instance : Uri.t) =
 let base_params (q : Provider.search_query) =
   let params = [ ("q", [ Provider.site_filtered_query q ]); ("format", [ "json" ]) ] in
   let params =
+    match q.Model.search_type with
+    | Model.Web -> params
+    | Model.Image -> params @ [ ("categories", [ "images" ]) ]
+  in
+  let params =
     match q.Model.recency with
     | Some period ->
         let range =
@@ -45,6 +50,68 @@ let base_params (q : Provider.search_query) =
 let parse ~snippet_chars data ~limit =
   Provider.map_records ~list_path:[ "results" ] ~url_field:"url" ~title_field:"title"
     ~snippet_field:"content" ~snippet_chars
+    ~date:(Provider.Json.string_field "publishedDate")
+    ~score:(Provider.Json.number_field "score")
+    ~limit data
+
+let contains_substring ~needle haystack =
+  let n = String.length haystack and m = String.length needle in
+  if m = 0 then true
+  else if m > n then false
+  else
+    let rec at i =
+      if i + m > n then false else if String.sub haystack i m = needle then true else at (i + 1)
+    in
+    at 0
+
+let is_proxy_url url =
+  contains_substring ~needle:"/image_proxy" (String.lowercase_ascii (Uri.path (Uri.of_string url)))
+
+let is_instance_host ~instance_host url =
+  match (instance_host, Uri.host (Uri.of_string url)) with
+  | Some ih, Some h -> String.lowercase_ascii h = ih
+  | _ -> false
+
+(* Never emit internal SearXNG [/image_proxy] or same-host fallback thumbnail URLs. *)
+let thumbnail_of ~instance_host item =
+  let candidate ~allow_same_host field =
+    match Provider.http_url (Provider.Json.string_field field item) with
+    | None -> None
+    | Some url ->
+        if is_proxy_url url then None
+        else if (not allow_same_host) && is_instance_host ~instance_host url then None
+        else Some url
+  in
+  match candidate ~allow_same_host:true "thumbnail_src" with
+  | Some _ as url -> url
+  | None -> candidate ~allow_same_host:false "thumbnail"
+
+let dimensions_of item =
+  match
+    (Provider.Json.positive_int_field "width" item, Provider.Json.positive_int_field "height" item)
+  with
+  | (Some _ as w), (Some _ as h) -> (w, h)
+  | w, h -> (
+      match
+        Option.bind (Provider.Json.string_field "resolution" item) Provider.parse_resolution
+      with
+      | Some (rw, rh) -> (Some rw, Some rh)
+      | None -> (w, h))
+
+let non_blank_content item =
+  match Provider.Json.string_field "content" item with
+  | None -> None
+  | Some s -> ( match Seekwright_text.Utf8.split_whitespace s with [] -> None | _ -> Some s)
+
+let parse_images ~endpoint ~snippet_chars data ~limit =
+  let instance_host = Option.map String.lowercase_ascii (Uri.host endpoint) in
+  Provider.map_image_records ~list_path:[ "results" ]
+    ~image_url:(Provider.Json.string_field "img_src")
+    ~url:(Provider.Json.string_field "url")
+    ~title:(Provider.Json.string_field "title")
+    ~thumbnail_url:(thumbnail_of ~instance_host) ~dimensions:dimensions_of
+    ~source:(Provider.Json.string_field "source")
+    ~snippet:(non_blank_content, snippet_chars)
     ~date:(Provider.Json.string_field "publishedDate")
     ~score:(Provider.Json.number_field "score")
     ~limit data
@@ -77,6 +144,11 @@ let get_page net uri ~required =
 
 let search ~cost_for ~snippet_chars ~endpoint (net : Provider.Net.t) (q : Provider.search_query) =
   let search = search_uri endpoint in
+  let parse_page =
+    match q.Model.search_type with
+    | Model.Web -> parse ~snippet_chars
+    | Model.Image -> parse_images ~endpoint ~snippet_chars
+  in
   let page_uri pageno =
     Uri.with_query search (base_params q @ [ ("pageno", [ string_of_int pageno ]) ])
   in
@@ -85,7 +157,7 @@ let search ~cost_for ~snippet_chars ~endpoint (net : Provider.Net.t) (q : Provid
     | Error failure -> Error failure
     | Ok None -> Ok collected
     | Ok (Some data) ->
-        let page = parse ~snippet_chars data ~limit:q.Model.max_results in
+        let page = parse_page data ~limit:q.Model.max_results in
         let collected = List.rev page @ collected in
         if List.length collected >= q.Model.max_results || page = [] then Ok collected
         else if pageno >= max_pages then Ok collected
@@ -107,7 +179,7 @@ let search ~cost_for ~snippet_chars ~endpoint (net : Provider.Net.t) (q : Provid
 let make ~cost_for ?(snippet_chars = 500) ~endpoint ~net () : Provider.t =
   (module struct
     let name = name
-    let supports_images = false
+    let supports_images = true
     let search = search ~cost_for ~snippet_chars ~endpoint net
 
     (* Shared network grant; must not be closed by adapter instance. *)

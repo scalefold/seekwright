@@ -289,6 +289,98 @@ let the_adapter_dials_the_endpoint_it_declares () =
   check_bool "no key in the URL" false
     (contains ~haystack:(Uri.to_string request.Caps.Authority.Net.uri) ~needle:test_key)
 
+let image_sample =
+  {|{
+  "data": {
+    "results": [
+      {
+        "title": "SQLite Diagram",
+        "image_url": "https://cdn.example.com/sqlite.png",
+        "source_url": "https://www.sqlite.org/arch.html",
+        "thumbnail_url": "https://thumbs.example.com/sqlite-sm.png",
+        "width": 1024,
+        "height": 768,
+        "domain": "sqlite.org"
+      },
+      {
+        "title": "",
+        "image_url": "https://cdn.example.com/wal.jpg",
+        "width": 0,
+        "height": -1,
+        "thumbnail_url": "ftp://bad.example/thumb.jpg"
+      },
+      {
+        "title": "Missing image_url",
+        "source_url": "https://example.com/no-img"
+      }
+    ]
+  }
+}|}
+
+let image_sample_json = json_object image_sample
+
+let image_supports_flag () =
+  let provider, _ = dial () in
+  check_bool "scrappa supports_images" true (Provider.supports_images provider)
+
+let image_request_shape_and_conservative_constraints () =
+  let outcome, request =
+    search_of ~body:image_sample
+      ~query:
+        (query ~search_type:Model.Image ~text:"sqlite architecture" ~max_results:50
+           ~include_domains:[ "sqlite.org" ] ~exclude_domains:[ "spam.example" ] ~country:"de"
+           ~language:"de" ~recency:Model.Week ~safe_search:true ())
+      ()
+  in
+  check_bool "method is GET" true (request.Caps.Authority.Net.meth = `GET);
+  check_string "images endpoint path" "https://scrappa.co/api/images"
+    (Uri.with_query request.Caps.Authority.Net.uri [] |> Uri.to_string);
+  check_bool "same host as web endpoint" true
+    (Uri.host request.Caps.Authority.Net.uri = Uri.host Scrappa.endpoint);
+  check_opt_string "key header" (Some test_key)
+    (List.assoc_opt "x-api-key" request.Caps.Authority.Net.headers);
+  let q = Option.get (param request "query") in
+  includes "include operator" "site:sqlite.org" q;
+  includes "exclude operator" "-site:spam.example" q;
+  check_opt_string "num clamped to 20" (Some "20") (param request "num");
+  check_bool "no gl sent" false (has_param request "gl");
+  check_bool "no hl sent" false (has_param request "hl");
+  check_bool "no dateRestrict sent" false (has_param request "dateRestrict");
+  check_bool "no safe sent" false (has_param request "safe");
+  check_opt_string "conservative ignored constraints reported"
+    (Some "cannot filter by dates or country/language or safe-search; that constraint was ignored")
+    outcome.notice;
+  check_opt_number "flat cost" (Some 0.0003) outcome.cost_usd;
+  let domains_only, _ =
+    search_of ~body:image_sample
+      ~query:(query ~search_type:Model.Image ~include_domains:[ "sqlite.org" ] ())
+      ()
+  in
+  check_opt_string "domain filter alone draws no notice" None domains_only.notice
+
+let image_response_parsing () =
+  let hits = Scrappa.parse_images image_sample_json ~limit:10 in
+  check_int "two valid records" 2 (List.length hits);
+  let first = (List.hd hits).result in
+  check_string "title" "SQLite Diagram" first.title;
+  check_string "url from source_url" "https://www.sqlite.org/arch.html" first.url;
+  check_opt_string "image_url" (Some "https://cdn.example.com/sqlite.png") first.image_url;
+  check_opt_string "thumbnail_url" (Some "https://thumbs.example.com/sqlite-sm.png")
+    first.thumbnail_url;
+  check_opt_int "width" (Some 1024) first.width;
+  check_opt_int "height" (Some 768) first.height;
+  check_opt_string "source from domain" (Some "sqlite.org") first.source;
+  let second = (List.nth hits 1).result in
+  check_string "url falls back to image_url" "https://cdn.example.com/wal.jpg" second.url;
+  check_string "title falls back to url" "https://cdn.example.com/wal.jpg" second.title;
+  check_opt_string "invalid thumbnail dropped" None second.thumbnail_url;
+  check_opt_int "zero width dropped" None second.width;
+  check_opt_int "negative height dropped" None second.height;
+  check_int "limit slices upstream list" 1
+    (List.length (Scrappa.parse_images image_sample_json ~limit:1));
+  check_int "missing data.results is empty" 0
+    (List.length (Scrappa.parse_images (`Assoc []) ~limit:10))
+
 let () =
   A.(
     run "seekwright/scrappa"
@@ -346,5 +438,12 @@ let () =
           [
             test_case "the adapter dials the endpoint it declares" `Quick
               the_adapter_dials_the_endpoint_it_declares;
+          ] );
+        ( "image search",
+          [
+            test_case "supports_images is true" `Quick image_supports_flag;
+            test_case "image request dials /api/images with conservative constraints" `Quick
+              image_request_shape_and_conservative_constraints;
+            test_case "image parsing maps data.results with fallbacks" `Quick image_response_parsing;
           ] );
       ])

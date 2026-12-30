@@ -432,6 +432,200 @@ let the_endpoint_is_the_instance_the_grant_allows () =
   check_string "the port is the instance's" "8888"
     (string_of_int (Option.value ~default:0 (Uri.port request.uri)))
 
+let image_sample =
+  {|{
+  "query": "mountain",
+  "results": [
+    {
+      "title": "Alpine Peak",
+      "url": "https://photos.example.com/peak",
+      "img_src": "https://cdn.example.com/peak.jpg",
+      "thumbnail_src": "https://thumbs.example.com/peak.jpg",
+      "thumbnail": "http://searx.internal:8080/image_proxy?url=abc",
+      "width": 1920,
+      "height": 1080,
+      "resolution": "640 x 480",
+      "content": "A snow-capped alpine peak at sunrise.",
+      "source": "Wikimedia",
+      "publishedDate": "2024-05-01",
+      "score": 9.5
+    },
+    {
+      "title": "   ",
+      "img_src": "https://cdn.example.com/valley.png",
+      "thumbnail": "https://thumbs.example.org/valley.png",
+      "resolution": "1280 × 720",
+      "content": "   \t  "
+    },
+    {
+      "title": "Bad img_src",
+      "img_src": "/relative/image.jpg",
+      "url": "https://example.com/bad"
+    }
+  ]
+}|}
+
+let image_sample_json = json_object image_sample
+
+let n_image_results n =
+  `Assoc
+    [
+      ( "results",
+        `List
+          (List.init n (fun i ->
+               `Assoc
+                 [
+                   ("title", `String (Printf.sprintf "img %d" i));
+                   ("url", `String (Printf.sprintf "https://example.com/p/%d" i));
+                   ("img_src", `String (Printf.sprintf "https://cdn.example.com/%d.jpg" i));
+                 ])) );
+    ]
+
+let image_supports_flag_and_web_has_no_categories () =
+  let provider, _ = dial () in
+  check_bool "searxng supports_images" true (Provider.supports_images provider);
+  let _, web_req = search_of ~query:(query ~max_results:2 ()) () in
+  check_bool "web request omits categories" false (has_param web_req "categories")
+
+let image_request_and_paging () =
+  let handler request =
+    let pageno = int_of_string (Option.value ~default:"1" (param request "pageno")) in
+    answering ~body:(Yojson.Safe.to_string (n_image_results (if pageno = 1 then 2 else 2))) ()
+  in
+  let outcome, sent =
+    search_pages_of ~handler
+      ~query:
+        (query ~search_type:Model.Image ~text:"mountain" ~max_results:3
+           ~include_domains:[ "photos.example.com" ] ~country:"de" ~language:"de"
+           ~recency:Model.Month ~safe_search:true ())
+      ()
+  in
+  check_int "two pages fetched" 2 (List.length sent);
+  check_int "sliced to max_results" 3 (List.length outcome.results);
+  List.iteri
+    (fun i req ->
+      check_opt_string "categories=images" (Some "images") (param req "categories");
+      check_opt_string "format=json" (Some "json") (param req "format");
+      check_opt_string "pageno" (Some (string_of_int (i + 1))) (param req "pageno");
+      check_opt_string "time_range" (Some "month") (param req "time_range");
+      check_opt_string "language" (Some "de") (param req "language");
+      check_opt_string "safesearch" (Some "2") (param req "safesearch"))
+    sent;
+  check_opt_string "only country ignored"
+    (Some "cannot filter by country; that constraint was ignored") outcome.notice
+
+let image_parsing_fields_and_resolution () =
+  let hits =
+    Searxng.parse_images ~endpoint:instance ~snippet_chars:20 image_sample_json ~limit:10
+  in
+  check_int "two valid image records" 2 (List.length hits);
+  let first = (List.hd hits).result in
+  check_string "title" "Alpine Peak" first.title;
+  check_string "url" "https://photos.example.com/peak" first.url;
+  check_opt_string "image_url" (Some "https://cdn.example.com/peak.jpg") first.image_url;
+  check_opt_string "thumbnail_src preferred" (Some "https://thumbs.example.com/peak.jpg")
+    first.thumbnail_url;
+  check_opt_int "explicit width wins over resolution" (Some 1920) first.width;
+  check_opt_int "explicit height wins over resolution" (Some 1080) first.height;
+  check_opt_string "source" (Some "Wikimedia") first.source;
+  check_opt_string "published_date" (Some "2024-05-01") first.published_date;
+  check_opt_number "score" (Some 9.5) first.score;
+  check_int "snippet truncated at snippet_chars + ellipsis" 21
+    (Utf8.count (Option.get first.snippet));
+  let second = (List.nth hits 1).result in
+  check_string "url falls back to img_src" "https://cdn.example.com/valley.png" second.url;
+  check_string "blank title falls back to url" "https://cdn.example.com/valley.png" second.title;
+  check_opt_string "safe external thumbnail fallback" (Some "https://thumbs.example.org/valley.png")
+    second.thumbnail_url;
+  check_opt_int "resolution width parsed" (Some 1280) second.width;
+  check_opt_int "resolution height parsed" (Some 720) second.height;
+  check_opt_string "whitespace-only content becomes None" None second.snippet;
+  let bad_res =
+    results
+      [
+        `Assoc
+          [
+            ("img_src", `String "https://cdn.example.com/x.jpg");
+            ("width", `Int 0);
+            ("height", `Int (-2));
+            ("resolution", `String "0x100");
+          ];
+        `Assoc
+          [
+            ("img_src", `String "https://cdn.example.com/y.jpg"); ("resolution", `String "not-a-res");
+          ];
+      ]
+  in
+  let bad_hits = Searxng.parse_images ~endpoint:instance ~snippet_chars:500 bad_res ~limit:10 in
+  check_int "both records survive with None dimensions" 2 (List.length bad_hits);
+  List.iter
+    (fun (h : Provider.hit) ->
+      check_opt_int "width None" None h.result.width;
+      check_opt_int "height None" None h.result.height)
+    bad_hits;
+  let partial_res =
+    results
+      [
+        `Assoc
+          [
+            ("img_src", `String "https://cdn.example.com/partial.jpg");
+            ("width", `Int 1920);
+            ("resolution", `String "640x480");
+          ];
+      ]
+  in
+  let partial_hits =
+    Searxng.parse_images ~endpoint:instance ~snippet_chars:500 partial_res ~limit:10
+  in
+  check_int "partial explicit dimension record survives" 1 (List.length partial_hits);
+  let partial = (List.hd partial_hits).result in
+  check_opt_int "uses resolution width instead of mixing" (Some 640) partial.width;
+  check_opt_int "uses resolution height instead of mixing" (Some 480) partial.height
+
+let image_proxy_and_same_host_thumbnail_filtering () =
+  let payload =
+    results
+      [
+        `Assoc
+          [
+            ("img_src", `String "https://cdn.example.com/1.jpg");
+            ("thumbnail", `String "http://searx.internal:8080/image_proxy?url=a");
+          ];
+        `Assoc
+          [
+            ("img_src", `String "https://cdn.example.com/2.jpg");
+            ("thumbnail", `String "https://other.example.com/searx/image_proxy?url=b");
+          ];
+        `Assoc
+          [
+            ("img_src", `String "https://cdn.example.com/3.jpg");
+            ("thumbnail", `String "http://SEARX.INTERNAL:8080/static/thumb.jpg");
+          ];
+        `Assoc
+          [
+            ("img_src", `String "https://cdn.example.com/4.jpg");
+            ("thumbnail_src", `String "http://searx.internal:8080/image_proxy?url=c");
+            ("thumbnail", `String "https://cdn.thumbs.example/4.jpg");
+          ];
+        `Assoc
+          [
+            ("img_src", `String "https://cdn.example.com/5.jpg");
+            ("thumbnail_src", `String "/relative-bad.jpg");
+            ("thumbnail", `String "https://cdn.thumbs.example/5.jpg");
+          ];
+      ]
+  in
+  let hits = Searxng.parse_images ~endpoint:instance ~snippet_chars:500 payload ~limit:10 in
+  check_int "five records" 5 (List.length hits);
+  check_opt_string "instance /image_proxy dropped" None (List.nth hits 0).result.thumbnail_url;
+  check_opt_string "external /image_proxy dropped" None (List.nth hits 1).result.thumbnail_url;
+  check_opt_string "case-insensitive same-host thumbnail dropped" None
+    (List.nth hits 2).result.thumbnail_url;
+  check_opt_string "proxy thumbnail_src rejected and falls back to safe thumbnail"
+    (Some "https://cdn.thumbs.example/4.jpg") (List.nth hits 3).result.thumbnail_url;
+  check_opt_string "invalid thumbnail_src falls back to safe external thumbnail"
+    (Some "https://cdn.thumbs.example/5.jpg") (List.nth hits 4).result.thumbnail_url
+
 let () =
   A.(
     run "seekwright/searxng"
@@ -515,5 +709,16 @@ let () =
           [
             test_case "the endpoint is the instance the grant allows" `Quick
               the_endpoint_is_the_instance_the_grant_allows;
+          ] );
+        ( "image search",
+          [
+            test_case "supports_images is true and web omits categories" `Quick
+              image_supports_flag_and_web_has_no_categories;
+            test_case "image request sends categories=images and paginates" `Quick
+              image_request_and_paging;
+            test_case "image parsing maps fields, content, and resolution" `Quick
+              image_parsing_fields_and_resolution;
+            test_case "proxy and same-host thumbnail filtering" `Quick
+              image_proxy_and_same_host_thumbnail_filtering;
           ] );
       ])
