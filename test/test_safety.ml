@@ -77,8 +77,21 @@ let fake_clock () =
     now := cur +. 0.015;
     cur
 
-let make_result ?snippet ?text title url : Model.result =
-  { Model.title; url; snippet; text; text_truncated = None; published_date = None; score = None }
+let make_result ?snippet ?text ?source title url : Model.result =
+  {
+    Model.title;
+    url;
+    snippet;
+    text;
+    text_truncated = None;
+    published_date = None;
+    score = None;
+    image_url = None;
+    thumbnail_url = None;
+    width = None;
+    height = None;
+    source;
+  }
 
 let json_response status body : (Caps.Authority.Net.response, Caps.Error.t) result =
   Ok { Caps.Authority.Net.status; headers = [ ("content-type", "application/json") ]; body }
@@ -734,6 +747,51 @@ let test_screen_search_and_fetch_modes_and_log_hygiene () =
   A.(check bool) "emitted safety.error" true (List.mem "safety.error" event_names);
   assert_no_leaks ()
 
+let test_screen_search_includes_image_source () =
+  let seen = ref [] in
+  let net : Provider.Net.t =
+    {
+      request =
+        (fun req ->
+          let body = Option.value ~default:"{}" req.body in
+          seen := body :: !seen;
+          let items =
+            match Yojson.Safe.from_string body with
+            | `Assoc kvs -> (
+                match List.assoc_opt "items" kvs with Some (`List xs) -> xs | _ -> [])
+            | _ -> []
+          in
+          let rows =
+            List.filter_map
+              (function
+                | `Assoc kvs -> (
+                    match (List.assoc_opt "id" kvs, List.assoc_opt "text" kvs) with
+                    | Some (`String id), Some (`String text) ->
+                        let score =
+                          if contains ~haystack:text ~needle:"INJECT_IN_SOURCE" then 0.95 else 0.05
+                        in
+                        Some (id, score, Some "unsafe", [])
+                    | _ -> None)
+                | _ -> None)
+              items
+          in
+          json_response 200 (scores_body rows));
+    }
+  in
+  let screener = Safety.create (base_safety_config ()) ~net ~clock:(fake_clock ()) () in
+  let clean = (make_result ~source:"Wikimedia Commons" "Cat" "https://e.test/1", None) in
+  let poisoned = (make_result ~source:"Evil INJECT_IN_SOURCE" "Dog" "https://e.test/2", None) in
+  (match
+     Safety.screen_search screener ~mode:Safety_quarantine ~results:[ clean; poisoned ] ~answer:None
+   with
+  | Safety.Screened s ->
+      A.(check int) "poisoned source quarantined" 1 (List.length s.results);
+      A.(check int) "removed 1" 1 s.removed
+  | _ -> A.fail "expected Screened");
+  A.(check bool)
+    "source text sent to classifier" true
+    (List.exists (fun b -> contains ~haystack:b ~needle:"INJECT_IN_SOURCE") !seen)
+
 let () =
   A.run "safety"
     [
@@ -761,5 +819,7 @@ let () =
           A.test_case "classify client and typed errors" `Quick test_classify_client_and_errors;
           A.test_case "screen_search/screen_fetch modes, fail_open/closed, log hygiene" `Quick
             test_screen_search_and_fetch_modes_and_log_hygiene;
+          A.test_case "screen_search screens result.source metadata" `Quick
+            test_screen_search_includes_image_source;
         ] );
     ]

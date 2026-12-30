@@ -72,6 +72,7 @@ let search_properties =
       ("query", str ~min:2 ~max:400 ());
       ("provider", provider_enum);
       ("mode", enum [ "free" ]);
+      ("search_type", enum [ "web"; "image" ]);
       ("max_results", int ~min:1 ~max:20 ~default:5 ());
       ("include_domains", string_list ~max_items:20 ());
       ("exclude_domains", string_list ~max_items:20 ());
@@ -123,6 +124,11 @@ let result_properties =
       ("text_truncated", bool ());
       ("published_date", str ());
       ("score", `Assoc [ ("type", `String "number") ]);
+      ("image_url", str ());
+      ("thumbnail_url", str ());
+      ("width", int ~min:1 ());
+      ("height", int ~min:1 ());
+      ("source", str ());
     ]
 
 let result_schema = obj ~additional:false result_properties [ "title"; "url" ]
@@ -254,6 +260,7 @@ let mode_of (mode : Model.mode option) : Router.search_mode option =
 let search_query_of (req : Model.search_request) : Model.search_query =
   {
     Model.query = req.Model.query;
+    search_type = Option.value ~default:Model.Web req.Model.search_type;
     max_results = req.Model.max_results;
     include_domains = Option.value ~default:[] req.Model.include_domains;
     exclude_domains = Option.value ~default:[] req.Model.exclude_domains;
@@ -321,13 +328,31 @@ let search_text_block (r : Model.search_response) =
   let wrapper label = function Some value -> [ label ^ ": " ^ one_line value ] | None -> [] in
   let score_text = float_text in
   let meta (result : Model.result) =
-    match (result.published_date, Option.map score_text result.score) with
-    | Some date, Some score -> [ Printf.sprintf "(%s · %s)" date score ]
-    | Some date, None -> [ Printf.sprintf "(%s)" date ]
-    | None, Some score -> [ Printf.sprintf "(score: %s)" score ]
-    | None, None -> []
+    let dims =
+      match (result.width, result.height) with
+      | Some w, Some h -> Some (Printf.sprintf "%dx%d" w h)
+      | _ -> None
+    in
+    let source =
+      match result.source with
+      | Some s ->
+          let s = one_line s in
+          if s = "" then None else Some s
+      | None -> None
+    in
+    let leading = List.filter_map Fun.id [ dims; source; result.published_date ] in
+    let score = Option.map score_text result.score in
+    match (leading, score) with
+    | [], None -> []
+    | [], Some score -> [ Printf.sprintf "(score: %s)" score ]
+    | tokens, None -> [ Printf.sprintf "(%s)" (String.concat " · " tokens) ]
+    | tokens, Some score -> [ Printf.sprintf "(%s · %s)" (String.concat " · " tokens) score ]
   in
   let block index (result : Model.result) =
+    let image_lines =
+      (match result.image_url with Some u -> [ "image: " ^ one_line u ] | None -> [])
+      @ match result.thumbnail_url with Some u -> [ "thumbnail: " ^ one_line u ] | None -> []
+    in
     let body =
       match (result.snippet, result.text) with
       | Some body, _ -> one_line body
@@ -339,8 +364,8 @@ let search_text_block (r : Model.search_response) =
       match result.text_truncated with Some true -> [ "(truncated: full text at URL)" ] | _ -> []
     in
     String.concat "\n"
-      ((Printf.sprintf "[%d] %s" index (one_line result.title) :: one_line result.url :: meta result)
-      @ body @ truncated)
+      ((Printf.sprintf "[%d] %s" index (one_line result.title) :: one_line result.url :: image_lines)
+      @ meta result @ body @ truncated)
   in
   let blocks = List.mapi (fun index result -> block (index + 1) result) r.results in
   let head =

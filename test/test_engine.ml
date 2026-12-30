@@ -52,13 +52,28 @@ let money label expected = function
 
 (* Python builds these with keyword defaults; an OCaml record has none, so the
    optional argument is the field a case cares about and the rest are [None]. *)
-let result ?snippet ?text ?(url = "https://example.com/a") title =
-  { Model.title; url; snippet; text; text_truncated = None; published_date = None; score = None }
+let result ?snippet ?text ?(url = "https://example.com/a") ?image_url ?thumbnail_url ?width ?height
+    ?source title =
+  {
+    Model.title;
+    url;
+    snippet;
+    text;
+    text_truncated = None;
+    published_date = None;
+    score = None;
+    image_url;
+    thumbnail_url;
+    width;
+    height;
+    source;
+  }
 
-let query ?(max_results = 5) ?(include_domains = []) ?(exclude_domains = []) ?country ?language
-    ?recency ?safe_search text =
+let query ?(search_type = Model.Web) ?(max_results = 5) ?(include_domains = [])
+    ?(exclude_domains = []) ?country ?language ?recency ?safe_search text =
   {
     Model.query = text;
+    search_type;
     max_results;
     include_domains;
     exclude_domains;
@@ -74,6 +89,7 @@ let query ?(max_results = 5) ?(include_domains = []) ?(exclude_domains = []) ?co
    [no_hits] and [recording]. *)
 type stub = {
   name : string;
+  supports_images : bool;
   calls : int ref;
   seen : Model.search_query list ref;
   answer : string option ref;
@@ -81,11 +97,12 @@ type stub = {
   behavior : (Model.search_query -> (Provider.outcome, Provider.error) result) ref;
 }
 
-let stub ?(name = "serper") ?fail ?(results = `Default) ?(cost_usd = Some 0.001) ?answer ?notice ()
-    =
+let stub ?(name = "serper") ?(supports_images = false) ?fail ?(results = `Default)
+    ?(cost_usd = Some 0.001) ?answer ?notice () =
   let s =
     {
       name;
+      supports_images;
       calls = ref 0;
       seen = ref [];
       answer = ref answer;
@@ -167,7 +184,7 @@ let no_hits ?answer ?notice s =
 let provider (s : stub) : Provider.t =
   (module struct
     let name = s.name
-    let supports_images = false
+    let supports_images = s.supports_images
     let search q = !(s.behavior) q
     let aclose () = ()
   end : Provider.S)
@@ -211,8 +228,8 @@ let level_name = function
    config {i is} its prerequisite. The health board and the usage recorder are
    always built here and handed back, because the engine has no accessors for
    them and a case needs to read the board a walk left behind. *)
-let config ?default ?permitted ?fallback ?free_fallback ?(logging = Config.default_logging_config)
-    names =
+let config ?default ?permitted ?fallback ?free_fallback ?image_default ?image_fallback
+    ?(logging = Config.default_logging_config) names =
   let entry name =
     ( name,
       {
@@ -228,14 +245,15 @@ let config ?default ?permitted ?fallback ?free_fallback ?(logging = Config.defau
       ~logging ()
   with
   | Error message -> A.failf "the fixture config was refused: %s" message
-  | Ok config -> config
+  | Ok config ->
+      { config with Config.search = { config.Config.search with image_default; image_fallback } }
 
 type rig = { stub : stub; provider : Provider.t; name : string }
 
 let rig_of s = { stub = s; provider = provider s; name = s.name }
 
-let rig ?name ?fail ?results ?cost_usd ?answer ?notice ?order () =
-  let s = stub ?name ?fail ?results ?cost_usd ?notice ?answer () in
+let rig ?name ?supports_images ?fail ?results ?cost_usd ?answer ?notice ?order () =
+  let s = stub ?name ?supports_images ?fail ?results ?cost_usd ?notice ?answer () in
   (match order with Some seen -> ignore (recording seen s) | None -> ());
   { stub = s; provider = provider s; name = s.name }
 
@@ -255,11 +273,14 @@ type board = {
   config : Config.t;
 }
 
-let make_engine ?default ?permitted ?fallback ?free_fallback ?(health = Health.create ~now ())
-    ?usage ?logging rigs =
+let make_engine ?default ?permitted ?fallback ?free_fallback ?image_default ?image_fallback
+    ?(health = Health.create ~now ()) ?usage ?logging rigs =
   let lines = ref [] in
   let names = List.map (fun (r : rig) -> r.name) rigs in
-  let config = config ?default ?permitted ?fallback ?free_fallback ?logging names in
+  let config =
+    config ?default ?permitted ?fallback ?free_fallback ?image_default ?image_fallback ?logging
+      names
+  in
   let engine =
     Engine.Search.create config ~health ?usage ~log:(sink lines)
       (List.map (fun (r : rig) -> (r.name, r.provider)) rigs)
@@ -1662,6 +1683,147 @@ let routable_set_cases =
       the_no_adapter_guard_is_a_value_not_a_crash;
   ]
 
+let image_search_routes_to_image_default_and_logs_search_type () =
+  let board =
+    make_engine ~default:"exa" ~image_default:"serper"
+      [ rig ~name:"exa" (); rig ~name:"serper" ~supports_images:true () ]
+  in
+  (match Engine.Search.resolve board.engine ~search_type:Model.Image None with
+  | Ok name -> check_string "resolve picks image_default" "serper" name
+  | Error msg -> A.failf "expected Ok serper, got Error %s" msg);
+  let r_img = served board (query ~search_type:Model.Image "red panda") in
+  check_string "image query served by image_default" "serper" r_img.Model.provider;
+  check_int "web default not dialed for image query" 0 (calls board "exa");
+  check_string "search.ok logs search_type=image" "image"
+    (str (field (last_event board.lines "search.ok") "search_type"));
+  let r_web = served board (query ~search_type:Model.Web "red panda") in
+  check_string "web query served by default" "exa" r_web.Model.provider;
+  check_string "search.ok logs search_type=web" "web"
+    (str (field (last_event board.lines "search.ok") "search_type"))
+
+let image_default_walks_only_image_fallback_never_web_fallback () =
+  let with_image_fallback =
+    make_engine ~default:"exa" ~image_default:"serper" ~image_fallback:[ "searxng" ]
+      ~fallback:[ "linkup" ]
+      [
+        rig ~name:"exa" ();
+        rig ~name:"serper" ~supports_images:true ~fail:(failure ~name:"serper" "upstream 503") ();
+        rig ~name:"searxng" ~supports_images:true ();
+        rig ~name:"linkup" ~supports_images:true ();
+      ]
+  in
+  let r = served with_image_fallback (query ~search_type:Model.Image "red panda") in
+  check_string "image_fallback serves" "searxng" r.Model.provider;
+  check_int "web fallback never dialed" 0 (calls with_image_fallback "linkup");
+  let without_image_fallback =
+    make_engine ~default:"exa" ~image_default:"serper" ~fallback:[ "linkup" ]
+      [
+        rig ~name:"exa" ();
+        rig ~name:"serper" ~supports_images:true ~fail:(failure ~name:"serper" "upstream 503") ();
+        rig ~name:"linkup" ~supports_images:true ();
+      ]
+  in
+  let err = failed without_image_fallback (query ~search_type:Model.Image "red panda") in
+  includes "original failure leads" "serper: upstream 503" err;
+  check_int "web fallback never dialed when image_default is set" 0
+    (calls without_image_fallback "linkup")
+
+let web_only_default_refuses_image_search_and_logs_search_type () =
+  let board =
+    make_engine ~default:"exa" [ rig ~name:"exa" (); rig ~name:"serper" ~supports_images:true () ]
+  in
+  let msg = refused board (query ~search_type:Model.Image "red panda") in
+  includes "refusal explains web-only default" "does not support image search" msg;
+  check_int "web-only default never dialed" 0 (calls board "exa");
+  let rejected = event board.lines "search.rejected" in
+  check_string "search.rejected logs search_type=image" "image" (str (field rejected "search_type"))
+
+let mode_free_image_routing_uses_free_image_walk_only () =
+  let order = ref [] in
+  let board =
+    make_engine ~default:"serper"
+      [
+        rig ~name:"serper" ~supports_images:true ~order ();
+        rig ~name:"exa:free" ~order ();
+        rig ~name:"searxng" ~supports_images:true ~fail:(failure ~name:"searxng" "503") ~order ();
+        rig ~name:"freeserp" ~supports_images:true ~order ();
+      ]
+  in
+  let r = served board ~mode:Router.Free (query ~search_type:Model.Image "red panda") in
+  check_string "free image walk reaches freeserp" "freeserp" r.Model.provider;
+  check_int "paid image provider never dialed" 0 (calls board "serper");
+  check_int "web-only free provider never dialed" 0 (calls board "exa:free");
+  let no_free_img =
+    make_engine ~default:"serper" [ rig ~name:"exa:free" (); rig ~name:"serper" () ]
+  in
+  ignore (refused no_free_img ~mode:Router.Free (query ~search_type:Model.Image "red panda"));
+  check_string "search.rejected logs search_type=image on free refusal" "image"
+    (str (field (event no_free_img.lines "search.rejected") "search_type"))
+
+let unnamed_image_fallback_skips_incapable_web_only_rungs () =
+  let board =
+    make_engine ~default:"serper" ~fallback:[ "exa"; "linkup" ]
+      [
+        rig ~name:"serper" ~supports_images:true ~fail:(failure ~name:"serper" "upstream 503") ();
+        rig ~name:"exa" ();
+        rig ~name:"linkup" ~supports_images:true ();
+      ]
+  in
+  let r = served board (query ~search_type:Model.Image "red panda") in
+  check_string "incapable rung skipped, image-capable rung serves" "linkup" r.Model.provider;
+  check_int "web-only fallback rung never dialed" 0 (calls board "exa");
+  check_int "no fallback_failed logged for skipped web-only rung" 0
+    (count board.lines "search.fallback_failed")
+
+let image_zero_results_notice_lists_only_image_capable_candidates () =
+  let serper = stub ~name:"serper" ~supports_images:true () |> no_hits in
+  let board =
+    make_engine ~default:"serper"
+      [ rig_of serper; rig ~name:"exa" (); rig ~name:"linkup" ~supports_images:true () ]
+  in
+  let r = served board (query ~search_type:Model.Image "red panda") in
+  let notice = Option.value ~default:"" r.Model.notice in
+  includes "image-capable peer listed" "linkup" notice;
+  excludes "web-only peer omitted" "exa" notice
+
+let image_result_fields_logged_when_log_content_is_true () =
+  let hit =
+    result ~snippet:"a panda" ~image_url:"https://cdn.example.com/panda.jpg"
+      ~thumbnail_url:"https://cdn.example.com/panda-thumb.jpg" ~width:1200 ~height:800
+      ~source:"Wikimedia" "Red Panda"
+  in
+  let board =
+    make_engine ~default:"serper"
+      ~logging:{ Config.default_logging_config with Config.log_content = true }
+      [ rig ~name:"serper" ~supports_images:true ~results:(`List [ hit ]) () ]
+  in
+  ignore (served board (query ~search_type:Model.Image "red panda"));
+  let logged = event board.lines "search.result" in
+  check_string "search.result carries search_type=image" "image" (str (field logged "search_type"));
+  includes "image_url logged" "panda.jpg" (str (field logged "image_url"));
+  includes "thumbnail_url logged" "panda-thumb.jpg" (str (field logged "thumbnail_url"));
+  check_int "width logged" 1200 (int (field logged "width"));
+  check_int "height logged" 800 (int (field logged "height"));
+  includes "source logged" "Wikimedia" (str (field logged "source"))
+
+let image_search_cases =
+  [
+    A.test_case "image search routes to image_default and logs search_type" `Quick
+      image_search_routes_to_image_default_and_logs_search_type;
+    A.test_case "image_default walks only image_fallback, never web fallback" `Quick
+      image_default_walks_only_image_fallback_never_web_fallback;
+    A.test_case "web-only default refuses image search and logs search_type" `Quick
+      web_only_default_refuses_image_search_and_logs_search_type;
+    A.test_case "mode=free image routing uses free image walk only" `Quick
+      mode_free_image_routing_uses_free_image_walk_only;
+    A.test_case "unnamed image fallback skips incapable web-only rungs" `Quick
+      unnamed_image_fallback_skips_incapable_web_only_rungs;
+    A.test_case "image zero-results notice lists only image-capable candidates" `Quick
+      image_zero_results_notice_lists_only_image_capable_candidates;
+    A.test_case "image result fields logged when log_content is true" `Quick
+      image_result_fields_logged_when_log_content_is_true;
+  ]
+
 let () =
   A.run "engine"
     [
@@ -1673,6 +1835,7 @@ let () =
       ("the free-only default route", free_only_default_route_cases);
       ("the allow-list", allow_list_cases);
       ("one routable set", routable_set_cases);
+      ("image search", image_search_cases);
       ("zero results", zero_results_cases);
       ("observability", observability_cases);
       ("usage recording", usage_recording_cases);

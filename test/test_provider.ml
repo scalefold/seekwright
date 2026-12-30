@@ -12,10 +12,11 @@ module Provider = Seekwright.Provider
 module A = Alcotest
 open Test_support
 
-let query ?(text = "q") ?(max_results = 5) ?(include_domains = []) ?(exclude_domains = []) ?country
-    ?language ?recency ?safe_search () : Model.search_query =
+let query ?(text = "q") ?(search_type = Model.Web) ?(max_results = 5) ?(include_domains = [])
+    ?(exclude_domains = []) ?country ?language ?recency ?safe_search () : Model.search_query =
   {
     Model.query = text;
+    search_type;
     max_results;
     include_domains;
     exclude_domains;
@@ -530,6 +531,128 @@ let image_helpers_cases =
         List.iter
           (fun bad -> A.check pair_t ("rejects " ^ bad) None (Provider.parse_resolution bad))
           [ ""; "1920"; "0x1080"; "1920x0"; "-10x20"; "+10x20"; "1920x1080x32"; "axb" ]);
+    A.test_case "map_image_records slices before validation and normalizes fields" `Quick (fun () ->
+        let data =
+          `Assoc
+            [
+              ( "images",
+                `List
+                  [
+                    (* Invalid image_url spends slot 1 of limit=3. *)
+                    `Assoc [ ("img", `String "javascript:evil"); ("title", `String "Dropped") ];
+                    (* Valid with page url, thumbnail, dims, source. *)
+                    `Assoc
+                      [
+                        ("img", `String " https://cdn.e.test/1.jpg ");
+                        ("page", `String "https://e.test/post1");
+                        ("thumb", `String "https://cdn.e.test/1t.jpg");
+                        ("title", `String "Photo One");
+                        ("w", `Int 1200);
+                        ("h", `Int 800);
+                        ("src", `String "Unsplash");
+                      ];
+                    (* Missing page url -> falls back to image_url; empty title -> url; bad thumb -> None; non-positive dims -> None. *)
+                    `Assoc
+                      [
+                        ("img", `String "https://cdn.e.test/2.jpg");
+                        ("page", `String "ftp://bad");
+                        ("thumb", `String "https://cdn.e.test/[INST].jpg");
+                        ("title", `String "   ");
+                        ("w", `Int 0);
+                        ("h", `Int (-10));
+                      ];
+                    (* Beyond limit=3: must not be visited even though slot 1 was invalid. *)
+                    `Assoc
+                      [ ("img", `String "https://cdn.e.test/4.jpg"); ("title", `String "Fourth") ];
+                  ] );
+            ]
+        in
+        let hits =
+          Provider.map_image_records ~list_path:[ "images" ]
+            ~image_url:(Provider.Json.string_field "img")
+            ~url:(Provider.Json.string_field "page")
+            ~title:(Provider.Json.string_field "title")
+            ~thumbnail_url:(Provider.Json.string_field "thumb")
+            ~dimensions:(fun item ->
+              (Provider.Json.int_field "w" item, Provider.Json.int_field "h" item))
+            ~source:(Provider.Json.string_field "src")
+            ~limit:3 data
+        in
+        check_int "slice-before-validate leaves 2 hits" 2 (List.length hits);
+        let r1 = (List.nth hits 0).Provider.result in
+        check_string "r1 title" "Photo One" r1.Model.title;
+        check_string "r1 url" "https://e.test/post1" r1.Model.url;
+        check_opt_string "r1 image_url" (Some "https://cdn.e.test/1.jpg") r1.Model.image_url;
+        check_opt_string "r1 thumbnail_url" (Some "https://cdn.e.test/1t.jpg")
+          r1.Model.thumbnail_url;
+        A.(check (option int)) "r1 width" (Some 1200) r1.Model.width;
+        A.(check (option int)) "r1 height" (Some 800) r1.Model.height;
+        check_opt_string "r1 source" (Some "Unsplash") r1.Model.source;
+        let r2 = (List.nth hits 1).Provider.result in
+        check_string "r2 url falls back to image_url" "https://cdn.e.test/2.jpg" r2.Model.url;
+        check_string "r2 empty title falls back to url" "https://cdn.e.test/2.jpg" r2.Model.title;
+        check_opt_string "r2 bad thumb dropped" None r2.Model.thumbnail_url;
+        A.(check (option int)) "r2 width 0 dropped" None r2.Model.width;
+        A.(check (option int)) "r2 height neg dropped" None r2.Model.height);
+    A.test_case "Provider.search rejects image queries centrally when supports_images is false"
+      `Quick (fun () ->
+        let web_only_calls = ref 0 in
+        let web_only : Provider.t =
+          (module struct
+            let name = "web_only"
+            let supports_images = false
+
+            let search _q =
+              incr web_only_calls;
+              Ok
+                {
+                  Provider.provider = name;
+                  results = [];
+                  answer = None;
+                  cost_usd = None;
+                  notice = None;
+                }
+
+            let aclose () = ()
+          end)
+        in
+        let img_calls = ref 0 in
+        let img_capable : Provider.t =
+          (module struct
+            let name = "img_capable"
+            let supports_images = true
+
+            let search _q =
+              incr img_calls;
+              Ok
+                {
+                  Provider.provider = name;
+                  results = [];
+                  answer = None;
+                  cost_usd = None;
+                  notice = None;
+                }
+
+            let aclose () = ()
+          end)
+        in
+        (match Provider.search web_only (query ~search_type:Model.Image ()) with
+        | Ok _ -> A.fail "expected unsupported_image_search error"
+        | Error err ->
+            check_string "provider" "web_only" err.Provider.provider;
+            A.(check bool) "Failure kind" true (err.Provider.kind = Provider.Failure);
+            A.(check bool) "non-retryable" false err.Provider.retryable;
+            check_string "message" "image search is not supported by this provider"
+              err.Provider.message);
+        check_int "web-only adapter search not called for Image" 0 !web_only_calls;
+        (match Provider.search web_only (query ~search_type:Model.Web ()) with
+        | Ok _ -> ()
+        | Error e -> A.fail (Provider.render_error e));
+        check_int "web-only adapter search called for Web" 1 !web_only_calls;
+        (match Provider.search img_capable (query ~search_type:Model.Image ()) with
+        | Ok _ -> ()
+        | Error e -> A.fail (Provider.render_error e));
+        check_int "image-capable adapter search called for Image" 1 !img_calls);
   ]
 
 let () =

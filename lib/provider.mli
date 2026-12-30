@@ -268,6 +268,24 @@ val map_content_records :
     [~snippet:(field, chars)] adds a second, separately-capped snippet beside the extract for a
     vendor that sends both. *)
 
+val map_image_records :
+  list_path:string list ->
+  image_url:(Yojson.Safe.t -> string option) ->
+  ?url:(Yojson.Safe.t -> string option) ->
+  ?title:(Yojson.Safe.t -> string option) ->
+  ?thumbnail_url:(Yojson.Safe.t -> string option) ->
+  ?dimensions:(Yojson.Safe.t -> int option * int option) ->
+  ?source:(Yojson.Safe.t -> string option) ->
+  ?snippet:(Yojson.Safe.t -> string option) * int ->
+  ?date:(Yojson.Safe.t -> string option) ->
+  ?score:(Yojson.Safe.t -> float option) ->
+  limit:int ->
+  Yojson.Safe.t ->
+  hit list
+(** Slices with {!take} before per-record validation, validates [image_url] and optional
+    [thumbnail_url] via {!http_url}, falls back [url] to [image_url] and empty [title] to [url], and
+    retains only positive [width]/[height]. *)
+
 val http_search :
   provider:name ->
   net:Net.t ->
@@ -311,7 +329,11 @@ type t = (module S)
 
 val name : t -> string
 val supports_images : t -> bool
+
 val search : t -> search_query -> (outcome, error) result
+(** Rejects [Model.Image] with {!unsupported_image_search} before calling [P.search] when
+    [not P.supports_images]. *)
+
 val aclose : t -> unit
 
 type session = { adapter : t; warmup : unit -> bool }

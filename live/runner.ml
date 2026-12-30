@@ -80,6 +80,7 @@ let inconclusive emit reason =
 let to_query (spec : Cases.query_spec) : Model.search_query =
   {
     query = spec.Cases.query;
+    search_type = Model.Web;
     max_results = spec.Cases.max_results;
     include_domains = spec.Cases.include_domains;
     exclude_domains = spec.Cases.exclude_domains;

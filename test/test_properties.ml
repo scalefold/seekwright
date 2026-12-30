@@ -25,6 +25,8 @@
 module Jsondoc = Seekwright_fetch.Jsondoc
 module Tabledoc = Seekwright_fetch.Tabledoc
 module Fetcher = Seekwright_fetch.Fetcher
+module Model = Seekwright.Model
+module Provider = Seekwright.Provider
 module Sanitize = Seekwright.Sanitize
 module Utf8 = Seekwright_text.Utf8
 
@@ -345,6 +347,88 @@ let tabledoc_properties =
   in
   [ cell_paths_round_trip ]
 
+let image_properties =
+  let url_input =
+    let piece =
+      QCheck2.Gen.oneof_list
+        [
+          "https://";
+          "http://";
+          "ftp://";
+          "javascript:";
+          "example.com";
+          "[2001:db8::1]";
+          "[INST]";
+          "/img.jpg";
+          "?q=1";
+          " ";
+          "\t";
+          "\n";
+          "\x00";
+          "\x7f";
+          "<";
+          ">";
+          "[";
+          "]";
+        ]
+    in
+    QCheck2.Gen.map (String.concat "") (QCheck2.Gen.list_size QCheck2.Gen.(int_range 0 6) piece)
+  in
+  let http_url_safety =
+    check ~salt:15 "http_url outputs are strictly clean http(s) URLs" url_input (fun raw ->
+        match Provider.http_url (Some raw) with
+        | None -> true
+        | Some u ->
+            let lower = String.lowercase_ascii u in
+            let has_scheme =
+              String.starts_with ~prefix:"http://" lower
+              || String.starts_with ~prefix:"https://" lower
+            in
+            let no_bad_chars =
+              let ok = ref true in
+              String.iter
+                (fun c ->
+                  let code = Char.code c in
+                  if code <= 0x20 || code = 0x7f || c = '<' || c = '>' then ok := false)
+                u;
+              !ok
+            in
+            has_scheme && no_bad_chars
+            && Option.value ~default:"" (Uri.host (Uri.of_string u)) <> "")
+  in
+  let parse_resolution_roundtrip =
+    check ~salt:16 "positive dimensions round-trip through parse_resolution"
+      QCheck2.Gen.(
+        triple (int_range 1 10000) (int_range 1 10000)
+          (oneof_list [ "x"; " x "; "X"; "\xc3\x97"; " \xc3\x97 " ]))
+      (fun (w, h, sep) -> Provider.parse_resolution (Printf.sprintf "%d%s%d" w sep h) = Some (w, h))
+  in
+  let image_result_roundtrip =
+    check ~salt:17 "Model.result with positive dims round-trips through JSON"
+      QCheck2.Gen.(pair (int_range 1 8000) (int_range 1 8000))
+      (fun (w, h) ->
+        let r : Model.result =
+          {
+            title = "Photo";
+            url = "https://example.com/p";
+            snippet = None;
+            text = None;
+            text_truncated = None;
+            published_date = None;
+            score = None;
+            image_url = Some "https://cdn.example.com/i.jpg";
+            thumbnail_url = Some "https://cdn.example.com/t.jpg";
+            width = Some w;
+            height = Some h;
+            source = Some "Gallery";
+          }
+        in
+        match Model.result_of_yojson (Model.result_to_yojson r) with
+        | Ok r' -> r' = r
+        | Error _ -> false)
+  in
+  [ http_url_safety; parse_resolution_roundtrip; image_result_roundtrip ]
+
 let suite () =
   Alcotest.run "differential-properties"
     [
@@ -353,6 +437,7 @@ let suite () =
       ("fetch window", window_properties);
       ("jsondoc", jsondoc_properties);
       ("tabledoc", tabledoc_properties);
+      ("image", image_properties);
     ]
 
 let () = suite ()

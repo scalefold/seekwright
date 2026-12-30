@@ -50,9 +50,30 @@ let result_fields (item : Model.result) (rank : int) ~(snippet_chars : int) ~(te
     | None -> base
     | Some text -> base @ [ ("text", `String (safe ~limit:text_chars (Some text))) ]
   in
-  match item.Model.text_truncated with
-  | Some true -> base @ [ ("text_truncated", `Bool true) ]
-  | _ -> base
+  let base =
+    match item.Model.text_truncated with
+    | Some true -> base @ [ ("text_truncated", `Bool true) ]
+    | _ -> base
+  in
+  let base =
+    match item.Model.image_url with
+    | None -> base
+    | Some url -> base @ [ ("image_url", `String (safe ~limit:200 (Some url))) ]
+  in
+  let base =
+    match item.Model.thumbnail_url with
+    | None -> base
+    | Some url -> base @ [ ("thumbnail_url", `String (safe ~limit:200 (Some url))) ]
+  in
+  let base =
+    match item.Model.width with None -> base | Some width -> base @ [ ("width", `Int width) ]
+  in
+  let base =
+    match item.Model.height with None -> base | Some height -> base @ [ ("height", `Int height) ]
+  in
+  match item.Model.source with
+  | None -> base
+  | Some source -> base @ [ ("source", `String (safe ~limit:200 (Some source))) ]
 
 let strip (text : string) : string = Utf8.strip text
 
@@ -159,8 +180,12 @@ module Search = struct
       known_image_capable = Config.image_providers;
     }
 
-  let resolve t ?mode requested =
-    guard_route (fun () -> Router.resolve_search (table t) ?mode requested)
+  let router_search_type = function Model.Web -> Router.Web | Model.Image -> Router.Image
+
+  let resolve t ?mode ?(search_type = Model.Web) requested =
+    guard_route (fun () ->
+        Router.resolve_search (table t) ?mode ~search_type:(router_search_type search_type)
+          requested)
 
   let record_failure t ~(provider : Config.name) ~(ms : int) ~(fell_back : bool) ~(error : string)
       ?run ?step () =
@@ -266,14 +291,15 @@ module Search = struct
             [ ("answer", `String (safe ~limit:policy.Config.max_result_text_chars (Some answer))) ]
     end
 
-  let resolve_or_reject t ?mode requested =
-    match resolve t ?mode requested with
+  let resolve_or_reject t ?mode ?(search_type = Model.Web) requested =
+    match resolve t ?mode ~search_type requested with
     | Ok name -> Ok name
     | Error sentence ->
         emit { log = t.ctx.log; fields = [] } Config.Log_warning "search.rejected"
           [
             ("requested", `String (safe ~limit:40 requested));
             ("mode", match mode with None -> `Null | Some Router.Free -> `String "free");
+            ("search_type", `String (Model.show_search_type search_type));
             ("enabled", `String (String.concat "," (providers t)));
             ( "permitted",
               match t.ctx.config.Config.permitted_providers with
@@ -299,8 +325,8 @@ module Search = struct
     ^ Router.retry_advice ~quota:(failure.kind = Provider.Quota)
 
   let walk_fallbacks t (tried : Config.name) (q : Model.search_query) (original : Provider.error)
-      base ~(started : float) ?(fallbacks : Config.name list option) ?mode ?run ?step () :
-      (Provider.outcome, error) result =
+      base ~(started : float) ?(fallbacks : Config.name list option) ?mode
+      ?(search_type = Router.Web) ?run ?step () : (Provider.outcome, error) result =
     (* Each fallback at most once; when every rung fails the original error is what
        the caller reads. *)
     let failed : Config.name list ref = ref [] in
@@ -363,7 +389,7 @@ module Search = struct
                              ~fallback ~notice:outcome.notice);
                     }))
     in
-    go (Router.fallback_rungs table ~ladder ~tried ~gated)
+    go (Router.fallback_rungs ~search_type table ~ladder ~tried ~gated)
 
   let search t ?provider ?mode ?safety ?run ?step (q : Model.search_query) :
       (Model.search_response, error) result =
@@ -374,17 +400,37 @@ module Search = struct
       | Error sentence -> Error (Refused sentence)
       | Ok effective_safety -> (
           let table = table t in
+          let rtype = router_search_type q.Model.search_type in
           let free = mode <> None in
-          let walking_free = free || (provider = None && Router.unnamed_walks_free table) in
-          let fallbacks = if walking_free then Some (Router.free_walk table) else None in
-          match resolve_or_reject t ?mode provider with
+          let walking_free =
+            free
+            || provider = None
+               && (q.Model.search_type = Model.Web || table.Router.image_default = None)
+               && Router.unnamed_walks_free table
+          in
+          let fallbacks =
+            if walking_free then Some (Router.free_walk ~search_type:rtype table) else None
+          in
+          let unnamed_fallbacks =
+            match q.Model.search_type with
+            | Model.Web -> table.Router.fallback
+            | Model.Image ->
+                if table.Router.image_default <> None then table.Router.image_fallback
+                else if table.Router.image_fallback <> [] then table.Router.image_fallback
+                else table.Router.fallback
+          in
+          match resolve_or_reject t ?mode ~search_type:q.Model.search_type provider with
           | Error sentence -> Error (Refused sentence)
           | Ok name -> (
               let base =
                 {
                   log = t.ctx.log;
                   fields =
-                    [ ("provider", `String name); ("max_results", `Int q.Model.max_results) ]
+                    [
+                      ("provider", `String name);
+                      ("search_type", `String (Model.show_search_type q.Model.search_type));
+                      ("max_results", `Int q.Model.max_results);
+                    ]
                     @ query_fields t.ctx.config.Config.logging q.Model.query;
                 }
               in
@@ -397,12 +443,13 @@ module Search = struct
                       (* The free walk cannot reach a paid name. *)
                       Result.map
                         (fun outcome -> (outcome, true))
-                        (walk_fallbacks t name q failure base ~started ?fallbacks ?mode ?run ?step
-                           ())
-                    else if provider = None && table.Router.fallback <> [] then
+                        (walk_fallbacks t name q failure base ~started ?fallbacks ?mode
+                           ~search_type:rtype ?run ?step ())
+                    else if provider = None && unnamed_fallbacks <> [] then
                       Result.map
                         (fun outcome -> (outcome, true))
-                        (walk_fallbacks t name q failure base ~started ?mode ?run ?step ())
+                        (walk_fallbacks t name q failure base ~started ~fallbacks:unnamed_fallbacks
+                           ?mode ~search_type:rtype ?run ?step ())
                     else begin
                       let ms = elapsed t.ctx.clock started in
                       failure_line base failure ~ms;
@@ -415,7 +462,14 @@ module Search = struct
               | Error refused -> Error refused
               | Ok (outcome, fell_back) -> (
                   let candidates =
-                    if walking_free then Router.free_walk table else table.Router.effective
+                    let raw =
+                      if walking_free then Router.free_walk ~search_type:rtype table
+                      else table.Router.effective
+                    in
+                    match q.Model.search_type with
+                    | Model.Web -> raw
+                    | Model.Image ->
+                        List.filter (fun p -> List.mem p table.Router.image_capable) raw
                   in
                   let base_notice = compose_notice candidates outcome outcome.Provider.provider in
                   (* Escaped once: the screener, the log, the content events and the agent read this object. *)

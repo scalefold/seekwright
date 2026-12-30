@@ -69,6 +69,11 @@ let parse ~text_chars text ~limit =
                 text_truncated = (if truncated then Some true else None);
                 published_date = List.assoc_opt "published" !current;
                 score = None;
+                image_url = None;
+                thumbnail_url = None;
+                width = None;
+                height = None;
+                source = None;
               };
             uncapped_chars;
           }

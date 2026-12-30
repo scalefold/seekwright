@@ -34,11 +34,12 @@ fields included.
 - `structure`
 - `safety`
 
-### `search` (10 arguments)
+### `search` (11 arguments)
 
 - `query`
 - `provider`
 - `mode`
+- `search_type`
 - `max_results`
 - `include_domains`
 - `exclude_domains`
@@ -72,7 +73,7 @@ fields included.
 - `structure`
 - `url`
 
-### `POST /api/v1/search` (`SearchRequest`, 10 body keys)
+### `POST /api/v1/search` (`SearchRequest`, 11 body keys)
 
 - `exclude_domains`
 - `include_domains`
@@ -84,6 +85,7 @@ fields included.
 - `recency`
 - `safe_search`
 - `safety`
+- `search_type`
 
 ## Routes outside the frozen projection (4)
 

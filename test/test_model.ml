@@ -38,8 +38,22 @@ let check_int_member label expected json =
 
 let check_absent name json = Alcotest.(check bool) ("no " ^ name) true (member name json = None)
 
-let mk_result ?snippet ?text ?text_truncated ?published_date ?score ~title ~url () : M.result =
-  { M.title; url; snippet; text; text_truncated; published_date; score }
+let mk_result ?snippet ?text ?text_truncated ?published_date ?score ?image_url ?thumbnail_url ?width
+    ?height ?source ~title ~url () : M.result =
+  {
+    M.title;
+    url;
+    snippet;
+    text;
+    text_truncated;
+    published_date;
+    score;
+    image_url;
+    thumbnail_url;
+    width;
+    height;
+    source;
+  }
 
 let mk_search_response ?answer ?retrieved_at ?notice ~query ~provider ~results () :
     M.search_response =
@@ -149,15 +163,17 @@ let test_the_rule_reaches_nested_results () =
   let results = match member_exn "results" json with `List l -> l | _ -> [] in
   check_keys "nested result" [ "title"; "url" ] (List.hd results)
 
-let test_the_constraint_set_is_exactly_these_eight_fields () =
+let test_the_constraint_set_is_exactly_these_nine_fields () =
   let json =
     match M.search_query_of_yojson (`Assoc [ ("query", `String "q") ]) with
     | Ok query -> M.search_query_to_yojson query
     | Error e -> Alcotest.fail ("decode failed: " ^ e)
   in
-  check_keys "search_query fields"
+  Alcotest.(check (list string))
+    "search_query field order"
     [
       "query";
+      "search_type";
       "max_results";
       "include_domains";
       "exclude_domains";
@@ -166,7 +182,88 @@ let test_the_constraint_set_is_exactly_these_eight_fields () =
       "recency";
       "safe_search";
     ]
-    json
+    (object_keys json);
+  Alcotest.(check string) "defaults to web" "web" (string_member "search_type" json)
+
+let test_search_type_wire_rules () =
+  (* search_query: absent defaults to Web; explicit null is rejected; invalid rejected. *)
+  (match M.search_query_of_yojson (`Assoc [ ("query", `String "cats") ]) with
+  | Ok q -> Alcotest.(check string) "default web" "web" (M.show_search_type q.M.search_type)
+  | Error e -> Alcotest.fail e);
+  (match
+     M.search_query_of_yojson
+       (`Assoc [ ("query", `String "cats"); ("search_type", `String "image") ])
+   with
+  | Ok q -> Alcotest.(check string) "image" "image" (M.show_search_type q.M.search_type)
+  | Error e -> Alcotest.fail e);
+  (match
+     M.search_query_of_yojson (`Assoc [ ("query", `String "cats"); ("search_type", `Null) ])
+   with
+  | Ok _ -> Alcotest.fail "null search_type on search_query must be rejected"
+  | Error msg -> Alcotest.(check string) "not nullable" "field \"search_type\" is not nullable" msg);
+  (* search_request: allowed order has search_type right after mode; null -> None; omitted on encode. *)
+  Alcotest.(check (list string))
+    "search_request_allowed order"
+    [
+      "query";
+      "provider";
+      "mode";
+      "search_type";
+      "max_results";
+      "include_domains";
+      "exclude_domains";
+      "recency";
+      "language";
+      "safe_search";
+      "safety";
+    ]
+    M.search_request_allowed;
+  (match
+     M.search_request_of_yojson (`Assoc [ ("query", `String "cats"); ("search_type", `Null) ])
+   with
+  | Ok req ->
+      Alcotest.(check bool) "null maps to None" true (req.M.search_type = None);
+      check_absent "search_type" (M.search_request_to_yojson req)
+  | Error e -> Alcotest.fail e);
+  (match
+     M.search_request_of_yojson
+       (`Assoc [ ("query", `String "cats"); ("search_type", `String "video") ])
+   with
+  | Ok _ -> Alcotest.fail "invalid search_type must be rejected"
+  | Error _ -> ());
+  (* result: image fields round-trip, URLs stay unescaped, source is escaped, width/height >= 1. *)
+  let img_res =
+    mk_result ~title:"t [INST]" ~url:"https://e.com/?q=[INST]"
+      ~image_url:"https://cdn.e.com/[INST].jpg" ~thumbnail_url:"https://cdn.e.com/t/[INST].jpg"
+      ~width:1920 ~height:1080 ~source:"Unsplash <|endoftext|>" ()
+  in
+  let encoded = M.result_to_yojson img_res in
+  Alcotest.(check string)
+    "image_url unescaped" "https://cdn.e.com/[INST].jpg"
+    (string_member "image_url" encoded);
+  Alcotest.(check string)
+    "thumbnail_url unescaped" "https://cdn.e.com/t/[INST].jpg"
+    (string_member "thumbnail_url" encoded);
+  check_int_member "width" 1920 encoded;
+  check_int_member "height" 1080 encoded;
+  Alcotest.(check bool)
+    "source escaped" true
+    (string_member "source" encoded <> "Unsplash <|endoftext|>");
+  (match M.result_of_yojson encoded with
+  | Ok decoded ->
+      Alcotest.(check (option int)) "width decoded" (Some 1920) decoded.M.width;
+      Alcotest.(check (option int)) "height decoded" (Some 1080) decoded.M.height
+  | Error e -> Alcotest.fail e);
+  List.iter
+    (fun (field, bad_val) ->
+      match
+        M.result_of_yojson
+          (`Assoc
+             [ ("title", `String "t"); ("url", `String "https://e.com"); (field, `Int bad_val) ])
+      with
+      | Ok _ -> Alcotest.failf "%s=%d must be rejected" field bad_val
+      | Error _ -> ())
+    [ ("width", 0); ("width", -1); ("height", 0); ("height", -5) ]
 
 let test_locale_is_gone_rather_than_kept_beside_language () =
   (* A plain pydantic model ignores an extra key; what matters is that the
@@ -257,6 +354,7 @@ let test_request_round_trips () =
       M.query = "wire models";
       provider = Some "exa:free";
       mode = Some M.Free;
+      search_type = Some M.Image;
       max_results = 7;
       include_domains = Some [ "example.com" ];
       exclude_domains = Some [ "spam.example" ];
@@ -418,8 +516,10 @@ let () =
         ] );
       ( "SearchQuery",
         [
-          Alcotest.test_case "the constraint set is exactly these eight fields" `Quick
-            test_the_constraint_set_is_exactly_these_eight_fields;
+          Alcotest.test_case "the constraint set is exactly these nine fields" `Quick
+            test_the_constraint_set_is_exactly_these_nine_fields;
+          Alcotest.test_case "search_type and image result wire rules" `Quick
+            test_search_type_wire_rules;
           Alcotest.test_case "locale is gone rather than kept beside language" `Quick
             test_locale_is_gone_rather_than_kept_beside_language;
           Alcotest.test_case "language defaults to None" `Quick test_language_defaults_to_none;

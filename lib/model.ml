@@ -5,6 +5,9 @@ let ( let* ) = Result.bind
 type recency = Day | Week | Month | Year
 type depth = Brief | Report
 type mode = Free
+type search_type = Web | Image
+
+let show_search_type = function Web -> "web" | Image -> "image"
 
 type safety_mode = Config.safety_mode =
   | Safety_off
@@ -14,6 +17,7 @@ type safety_mode = Config.safety_mode =
 
 type search_query = {
   query : string;
+  search_type : search_type;
   max_results : int;
   include_domains : string list;
   exclude_domains : string list;
@@ -31,6 +35,11 @@ type result = {
   text_truncated : bool option;
   published_date : string option;
   score : float option;
+  image_url : string option;
+  thumbnail_url : string option;
+  width : int option;
+  height : int option;
+  source : string option;
 }
 
 type search_response = {
@@ -66,6 +75,7 @@ type search_request = {
   query : string;
   provider : string option;
   mode : mode option;
+  search_type : search_type option;
   max_results : int;
   include_domains : string list option;
   exclude_domains : string list option;
@@ -290,6 +300,11 @@ let mode_of_yojson = function
   | `String "free" -> Ok Free
   | json -> Error (type_error "\"free\"" json)
 
+let search_type_of_yojson = function
+  | `String "web" -> Ok Web
+  | `String "image" -> Ok Image
+  | json -> Error (type_error "one of web|image" json)
+
 let safety_mode_of_yojson = function
   | `String "off" -> Ok Safety_off
   | `String "warn" -> Ok Safety_warn
@@ -325,6 +340,19 @@ let opt_mode name kvs =
       let* value = mode_of_yojson json in
       Ok (Some value)
 
+let opt_search_type name kvs =
+  match find name kvs with
+  | None | Some `Null -> Ok None
+  | Some json ->
+      let* value = search_type_of_yojson json in
+      Ok (Some value)
+
+let default_search_type name kvs default =
+  match find name kvs with
+  | None -> Ok default
+  | Some `Null -> Error (Printf.sprintf "field %S is not nullable" name)
+  | Some json -> search_type_of_yojson json
+
 let escaped text = fst (Sanitize.sanitize_text text)
 
 (* The absent-field rule in one place: an unset field contributes no pair to the
@@ -351,7 +379,9 @@ let result_to_yojson (r : result) : Yojson.Safe.t =
     @ field_esc "snippet" r.snippet @ field_esc "text" r.text
     @ field_bool "text_truncated" r.text_truncated
     @ field_str "published_date" r.published_date
-    @ field_float "score" r.score)
+    @ field_float "score" r.score @ field_str "image_url" r.image_url
+    @ field_str "thumbnail_url" r.thumbnail_url
+    @ field_int "width" r.width @ field_int "height" r.height @ field_esc "source" r.source)
 
 let search_response_to_yojson (r : search_response) : Yojson.Safe.t =
   `Assoc
@@ -390,6 +420,7 @@ let search_request_to_yojson (r : search_request) : Yojson.Safe.t =
     ([ ("query", `String r.query) ]
     @ field_str "provider" r.provider
     @ field_value "mode" (fun m -> `String (string_of_mode m)) r.mode
+    @ field_value "search_type" (fun st -> `String (show_search_type st)) r.search_type
     @ [ ("max_results", `Int r.max_results) ]
     @ field_words "include_domains" r.include_domains
     @ field_words "exclude_domains" r.exclude_domains
@@ -447,6 +478,7 @@ let search_query_to_yojson (q : search_query) : Yojson.Safe.t =
   `Assoc
     [
       ("query", `String q.query);
+      ("search_type", `String (show_search_type q.search_type));
       ("max_results", `Int q.max_results);
       ("include_domains", words q.include_domains);
       ("exclude_domains", words q.exclude_domains);
@@ -468,7 +500,20 @@ let provider_result_to_yojson (r : provider_result) : Yojson.Safe.t =
     ]
 
 let result_allowed =
-  [ "title"; "url"; "snippet"; "text"; "text_truncated"; "published_date"; "score" ]
+  [
+    "title";
+    "url";
+    "snippet";
+    "text";
+    "text_truncated";
+    "published_date";
+    "score";
+    "image_url";
+    "thumbnail_url";
+    "width";
+    "height";
+    "source";
+  ]
 
 let result_of_yojson (json : Yojson.Safe.t) =
   let* kvs = as_assoc json in
@@ -480,7 +525,40 @@ let result_of_yojson (json : Yojson.Safe.t) =
   let* text_truncated = opt_bool "text_truncated" kvs in
   let* published_date = opt_string "published_date" kvs in
   let* score = opt_float "score" kvs in
-  Ok { title; url; snippet; text; text_truncated; published_date; score }
+  let* image_url = opt_string "image_url" kvs in
+  let* thumbnail_url = opt_string "thumbnail_url" kvs in
+  let* width = opt_int "width" kvs in
+  let* width =
+    match width with
+    | None -> Ok None
+    | Some n ->
+        let* n = check_min_int ~name:"width" ~min:1 n in
+        Ok (Some n)
+  in
+  let* height = opt_int "height" kvs in
+  let* height =
+    match height with
+    | None -> Ok None
+    | Some n ->
+        let* n = check_min_int ~name:"height" ~min:1 n in
+        Ok (Some n)
+  in
+  let* source = opt_string "source" kvs in
+  Ok
+    {
+      title;
+      url;
+      snippet;
+      text;
+      text_truncated;
+      published_date;
+      score;
+      image_url;
+      thumbnail_url;
+      width;
+      height;
+      source;
+    }
 
 let search_response_allowed = [ "query"; "provider"; "results"; "answer"; "retrieved_at"; "notice" ]
 let search_response_of_yojson (json : Yojson.Safe.t) =
@@ -582,6 +660,7 @@ let fetch_response_of_yojson (json : Yojson.Safe.t) =
 let search_query_of_yojson (json : Yojson.Safe.t) =
   let* kvs = as_assoc json in
   let* query = req_string "query" kvs in
+  let* search_type = default_search_type "search_type" kvs Web in
   let* max_results = default_int "max_results" kvs 5 in
   let* include_domains = default_string_list "include_domains" kvs [] in
   let* exclude_domains = default_string_list "exclude_domains" kvs [] in
@@ -592,6 +671,7 @@ let search_query_of_yojson (json : Yojson.Safe.t) =
   Ok
     {
       query;
+      search_type;
       max_results;
       include_domains;
       exclude_domains;
@@ -606,6 +686,7 @@ let search_request_allowed =
     "query";
     "provider";
     "mode";
+    "search_type";
     "max_results";
     "include_domains";
     "exclude_domains";
@@ -622,6 +703,7 @@ let search_request_of_yojson (json : Yojson.Safe.t) =
   let* query = check_length ~name:"query" ~min:2 ~max:400 query in
   let* provider = opt_string "provider" kvs in
   let* mode = opt_mode "mode" kvs in
+  let* search_type = opt_search_type "search_type" kvs in
   let* max_results = default_int "max_results" kvs 5 in
   let* max_results = check_int_range ~name:"max_results" ~min:1 ~max:20 max_results in
   let* include_domains = opt_string_list "include_domains" kvs in
@@ -656,6 +738,7 @@ let search_request_of_yojson (json : Yojson.Safe.t) =
       query;
       provider;
       mode;
+      search_type;
       max_results;
       include_domains;
       exclude_domains;
@@ -855,7 +938,8 @@ let sanitize_result (r : result) : result * int =
   let title, title_count = Sanitize.sanitize_text r.title in
   let snippet, snippet_count = sanitize_option r.snippet in
   let text, text_count = sanitize_option r.text in
-  ({ r with title; snippet; text }, title_count + snippet_count + text_count)
+  let source, source_count = sanitize_option r.source in
+  ({ r with title; snippet; text; source }, title_count + snippet_count + text_count + source_count)
 
 let sanitize_results results =
   List.fold_left

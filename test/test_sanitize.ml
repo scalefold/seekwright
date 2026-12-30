@@ -28,8 +28,22 @@ let string_member name json =
   | `String s -> s
   | _ -> Alcotest.fail (Printf.sprintf "member %S is not a string" name)
 
-let mk_result ?snippet ?text ?text_truncated ?published_date ?score ~title ~url () : M.result =
-  { M.title; url; snippet; text; text_truncated; published_date; score }
+let mk_result ?snippet ?text ?text_truncated ?published_date ?score ?image_url ?thumbnail_url ?width
+    ?height ?source ~title ~url () : M.result =
+  {
+    M.title;
+    url;
+    snippet;
+    text;
+    text_truncated;
+    published_date;
+    score;
+    image_url;
+    thumbnail_url;
+    width;
+    height;
+    source;
+  }
 
 let mk_search_response ?answer ?retrieved_at ?notice ~query ~provider ~results () :
     M.search_response =
@@ -361,6 +375,24 @@ let test_the_payload_travels_the_boundary_and_back () =
     (Yojson.Safe.equal json (M.search_response_to_yojson reread));
   Alcotest.(check string) "reversible" golden_incident_text (drop_zwsp served)
 
+let test_source_field_is_sanitized_and_image_urls_untouched () =
+  Alcotest.(check bool) "source in text_fields" true (S.is_text_field "source");
+  let res =
+    mk_result ~title:"t <|endoftext|>" ~url:"https://e.com/?q=[INST]"
+      ~image_url:"https://img.e.com/[INST].jpg" ~thumbnail_url:"https://img.e.com/t/[INST].jpg"
+      ~source:"Gallery [INST]" ()
+  in
+  let escaped, count = M.sanitize_result res in
+  Alcotest.(check int) "counts title and source only" 2 count;
+  Alcotest.(check (option string))
+    "source escaped"
+    (Some (Printf.sprintf "Gallery [%sINST]" z))
+    escaped.source;
+  Alcotest.(check (option string))
+    "image_url untouched" (Some "https://img.e.com/[INST].jpg") escaped.image_url;
+  Alcotest.(check (option string))
+    "thumbnail_url untouched" (Some "https://img.e.com/t/[INST].jpg") escaped.thumbnail_url
+
 let () =
   Alcotest.run "sanitize"
     [
@@ -386,6 +418,8 @@ let () =
           Alcotest.test_case "fetch and answer shapes recurse into their lists" `Quick
             test_fetch_and_answer_shapes_recurse_into_their_lists;
           Alcotest.test_case "a clean response counts zero" `Quick test_a_clean_response_counts_zero;
+          Alcotest.test_case "source is sanitized while image URLs stay untouched" `Quick
+            test_source_field_is_sanitized_and_image_urls_untouched;
         ] );
       ( "SerializationBoundary",
         [

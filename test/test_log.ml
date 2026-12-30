@@ -139,6 +139,7 @@ let test_one_function_records_from_the_engine_and_the_board () =
   let query =
     {
       Model.query = "anything";
+      search_type = Model.Web;
       max_results = 5;
       include_domains = [];
       exclude_domains = [];

@@ -35,6 +35,9 @@ let path_sentinel = "SENTINEL_PATH"
 let snippet_sentinel = "SENTINEL_SNIPPET"
 let body_sentinel = "SENTINEL_BODY"
 let answer_sentinel = "SENTINEL_ANSWER"
+let image_url_sentinel = "SENTINEL_IMAGE_URL"
+let thumbnail_url_sentinel = "SENTINEL_THUMBNAIL_URL"
+let source_sentinel = "SENTINEL_SOURCE"
 
 let sentinels =
   [
@@ -45,6 +48,9 @@ let sentinels =
     snippet_sentinel;
     body_sentinel;
     answer_sentinel;
+    image_url_sentinel;
+    thumbnail_url_sentinel;
+    source_sentinel;
   ]
 
 type captured = { level : Config.log_level; event : string; fields : (string * Yojson.Safe.t) list }
@@ -85,7 +91,7 @@ let search_config ~log_content =
   | Ok config -> config
   | Error message -> A.failf "the search fixture config was refused: %s" message
 
-let hit ?snippet ?text title url : Provider.hit =
+let hit ?snippet ?text ?image_url ?thumbnail_url ?width ?height ?source title url : Provider.hit =
   {
     Provider.result =
       {
@@ -96,6 +102,11 @@ let hit ?snippet ?text title url : Provider.hit =
         text_truncated = None;
         published_date = None;
         score = None;
+        image_url;
+        thumbnail_url;
+        width;
+        height;
+        source;
       };
     uncapped_chars = None;
   }
@@ -111,7 +122,11 @@ let search_provider () : Provider.t =
           Provider.provider = name;
           results =
             [
-              hit ~snippet:snippet_sentinel title_sentinel ("https://example.test/" ^ url_sentinel);
+              hit ~snippet:snippet_sentinel
+                ~image_url:("https://cdn.example.test/" ^ image_url_sentinel)
+                ~thumbnail_url:("https://thumb.example.test/" ^ thumbnail_url_sentinel)
+                ~width:800 ~height:600 ~source:source_sentinel title_sentinel
+                ("https://example.test/" ^ url_sentinel);
               hit ~text:body_sentinel ("Second " ^ title_sentinel) "https://example.test/second";
             ];
           answer = Some answer_sentinel;
@@ -125,6 +140,7 @@ let search_provider () : Provider.t =
 let query text : Model.search_query =
   {
     Model.query = text;
+    search_type = Model.Web;
     max_results = 5;
     include_domains = [];
     exclude_domains = [];
@@ -159,6 +175,7 @@ let search_ok_keys =
     "qlen";
     "results";
     "sanitized";
+    "search_type";
   ]
 
 let test_search_ok_field_set_with_content_off () =
@@ -186,6 +203,9 @@ let test_search_ok_field_set_with_content_on () =
   check_present "search.result" content url_sentinel;
   check_present "search.result" content snippet_sentinel;
   check_present "search.result" content body_sentinel;
+  check_present "search.result" content image_url_sentinel;
+  check_present "search.result" content thumbnail_url_sentinel;
+  check_present "search.result" content source_sentinel;
   check_present "search.answer" content answer_sentinel
 
 let fetch_config ~log_content =

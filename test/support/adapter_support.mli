@@ -13,6 +13,7 @@ val test_key : string
 
 val query :
   ?text:string ->
+  ?search_type:Seekwright.Model.search_type ->
   ?max_results:int ->
   ?include_domains:string list ->
   ?exclude_domains:string list ->

@@ -69,6 +69,11 @@ let parse_results data ~limit ~text_chars =
                   text_truncated = (if truncated then Some true else None);
                   published_date = Provider.Json.string_field "publish_date" item;
                   score = None;
+                  image_url = None;
+                  thumbnail_url = None;
+                  width = None;
+                  height = None;
+                  source = None;
                 };
               uncapped_chars;
             })

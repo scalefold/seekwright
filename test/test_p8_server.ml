@@ -47,6 +47,11 @@ let stub ?(name = "serper") ?fail () =
                         text_truncated = None;
                         published_date = None;
                         score = None;
+                        image_url = None;
+                        thumbnail_url = None;
+                        width = None;
+                        height = None;
+                        source = None;
                       };
                     uncapped_chars = None;
                   };
@@ -57,10 +62,10 @@ let stub ?(name = "serper") ?fail () =
             });
   s
 
-let provider (s : stub) : Provider.t =
+let provider ?(supports_images = false) (s : stub) : Provider.t =
   (module struct
     let name = s.name
-    let supports_images = false
+    let supports_images = supports_images
     let search q = s.behavior q
     let aclose () = ()
   end : Provider.S)
@@ -222,6 +227,7 @@ let the_surface_data_matches_the_freeze _ =
           "query";
           "provider";
           "mode";
+          "search_type";
           "max_results";
           "include_domains";
           "exclude_domains";
@@ -261,6 +267,7 @@ let the_surface_data_matches_the_freeze _ =
             "query";
             "provider";
             "mode";
+            "search_type";
             "max_results";
             "include_domains";
             "exclude_domains";
@@ -795,9 +802,22 @@ let test_header_lines_fold_into_the_header_type () =
   A.(
     check (option string) "a second header survives" (Some "*/*") (Http.Header.get headers "accept"))
 
-let model_result ?snippet ?text ?text_truncated ?published_date ?score ~title ~url () : Model.result
-    =
-  { Model.title; url; snippet; text; text_truncated; published_date; score }
+let model_result ?snippet ?text ?text_truncated ?published_date ?score ?image_url ?thumbnail_url
+    ?width ?height ?source ~title ~url () : Model.result =
+  {
+    Model.title;
+    url;
+    snippet;
+    text;
+    text_truncated;
+    published_date;
+    score;
+    image_url;
+    thumbnail_url;
+    width;
+    height;
+    source;
+  }
 
 let a_search_text_block_renders_the_model_surface _ =
   let response : Model.search_response =
@@ -936,6 +956,94 @@ let a_search_call_keeps_structured_content_json _ =
    schema that does not mention it. A field the encoder emits and the schema
    omits is a lie to the model that reads the schema before calling, so the
    difference is asserted by name here. *)
+let a_search_text_block_renders_image_results _ =
+  let response : Model.search_response =
+    {
+      Model.query = "cats";
+      provider = "serper";
+      results =
+        [
+          model_result ~title:"Cat Photo" ~url:"https://page.test/cat"
+            ~image_url:"https://cdn.test/cat.jpg" ~thumbnail_url:"https://cdn.test/cat-t.jpg"
+            ~width:1920 ~height:1080 ~source:"Unsplash" ~published_date:"2026-01-02" ~score:0.9
+            ~snippet:"A fluffy cat" ();
+          model_result ~title:"Solo Score" ~url:"https://page.test/solo"
+            ~image_url:"https://cdn.test/solo.jpg" ~score:0.75 ();
+        ];
+      answer = None;
+      retrieved_at = None;
+      notice = None;
+    }
+  in
+  A.(check string)
+    "image lines and extended meta"
+    "query: cats\n\
+     provider: serper\n\
+     [1] Cat Photo\n\
+     https://page.test/cat\n\
+     image: https://cdn.test/cat.jpg\n\
+     thumbnail: https://cdn.test/cat-t.jpg\n\
+     (1920x1080 · Unsplash · 2026-01-02 · 0.9)\n\
+     A fluffy cat\n\n\
+     [2] Solo Score\n\
+     https://page.test/solo\n\
+     image: https://cdn.test/solo.jpg\n\
+     (score: 0.75)"
+    (Server.search_text_block response)
+
+let a_search_call_wires_search_type _ =
+  let seen = ref None in
+  let img_stub =
+    {
+      name = "serper";
+      behavior =
+        (fun q ->
+          seen := Some q.Model.search_type;
+          Ok
+            {
+              Provider.provider = "serper";
+              results =
+                [
+                  {
+                    Provider.result =
+                      model_result ~title:"Cat" ~url:"https://e.test/cat"
+                        ~image_url:"https://cdn.e.test/cat.jpg" ~width:800 ~height:600
+                        ~source:"Unsplash" ();
+                    uncapped_chars = None;
+                  };
+                ];
+              answer = None;
+              cost_usd = Some 0.001;
+              notice = None;
+            });
+    }
+  in
+  let cfg = config [ "serper" ] in
+  let app =
+    {
+      Server.config = cfg;
+      search =
+        Engine.Search.create cfg
+          [ ("serper", provider ~supports_images:true img_stub) ]
+          ~log:no_log ~clock ~now ();
+      usage = usage ();
+      fetch = None;
+      agent = None;
+      started_at = 0.0;
+      mono_now = clock;
+      allowed_hosts = [];
+      api_key = None;
+      health = None;
+    }
+  in
+  let resp =
+    Server.handle_custom app ~meth:"POST" ~path:"/api/v1/search" ~host:(Some "localhost")
+      ~origin:None ~body:{|{"query":"cats","search_type":"image"}|}
+  in
+  A.(check int) "200 ok" 200 resp.Server.status;
+  A.(check bool) "received Image" true (!seen = Some Model.Image);
+  includes "response carries image_url" "https://cdn.e.test/cat.jpg" resp.Server.body
+
 let every_wire_field_has_a_property_schema _ =
   A.(
     check (list string) "no wire field is missing a property schema" [] Server.untabled_wire_fields)
@@ -959,6 +1067,10 @@ let () =
             a_search_text_block_collapses_every_field_onto_its_line;
           A.test_case "the search text block writes the shortest score text" `Quick
             a_search_text_block_writes_the_shortest_score_text;
+          A.test_case "the search text block renders image results and extended meta" `Quick
+            a_search_text_block_renders_image_results;
+          A.test_case "search wires search_type through to the engine" `Quick
+            a_search_call_wires_search_type;
           A.test_case "a search call keeps structuredContent JSON" `Quick
             a_search_call_keeps_structured_content_json;
           A.test_case "every wire field has a property schema" `Quick

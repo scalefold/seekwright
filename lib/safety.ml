@@ -547,7 +547,8 @@ let result_text (r : Model.result) =
   let parts =
     (if r.title <> "" then [ r.title ] else [])
     @ (match r.snippet with Some s when s <> "" -> [ s ] | _ -> [])
-    @ match r.text with Some s when s <> "" -> [ s ] | _ -> []
+    @ (match r.text with Some s when s <> "" -> [ s ] | _ -> [])
+    @ match r.source with Some s when s <> "" -> [ s ] | _ -> []
   in
   String.concat "\n" parts
 

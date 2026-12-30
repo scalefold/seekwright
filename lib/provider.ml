@@ -394,6 +394,11 @@ let map_rows ~list_path ~url_field ~title_field ~body ?date ?score ~limit data =
                   text_truncated;
                   published_date = date_of item;
                   score = score_of item;
+                  image_url = None;
+                  thumbnail_url = None;
+                  width = None;
+                  height = None;
+                  source = None;
                 };
               uncapped_chars;
             }
@@ -411,6 +416,71 @@ let map_content_records ~list_path ~url_field ~title_field ~content_field ~conte
   map_rows ~list_path ~url_field ~title_field
     ~body:(Content { field = content_field; chars = content_chars; snippet })
     ?date ?score ~limit data
+
+let map_image_records ~list_path ~image_url ?url ?title ?thumbnail_url ?dimensions ?source ?snippet
+    ?date ?score ~limit data =
+  let rec walk keys json =
+    match keys with [] -> json | key :: rest -> walk rest (Json.field key json)
+  in
+  let records = match Json.list (walk list_path data) with Some items -> items | None -> [] in
+  let positive = function Some n when n >= 1 -> Some n | _ -> None in
+  List.filter_map
+    (fun item ->
+      match http_url (image_url item) with
+      | None -> None
+      | Some img_url ->
+          let page_url =
+            match Option.bind url (fun read -> http_url (read item)) with
+            | Some u -> u
+            | None -> img_url
+          in
+          let title =
+            match Option.bind title (fun read -> read item) with
+            | Some t ->
+                let trimmed = String.trim t in
+                if trimmed = "" then page_url else trimmed
+            | None -> page_url
+          in
+          let thumbnail_url = Option.bind thumbnail_url (fun read -> http_url (read item)) in
+          let width, height =
+            match dimensions with
+            | None -> (None, None)
+            | Some read ->
+                let w, h = read item in
+                (positive w, positive h)
+          in
+          let source =
+            match Option.bind source (fun read -> read item) with
+            | Some s ->
+                let trimmed = String.trim s in
+                if trimmed = "" then None else Some trimmed
+            | None -> None
+          in
+          let snippet, uncapped_chars =
+            match snippet with
+            | None -> (None, None)
+            | Some (read, chars) -> truncate_snippet (read item) chars
+          in
+          Some
+            {
+              result =
+                {
+                  Model.title;
+                  url = page_url;
+                  snippet;
+                  text = None;
+                  text_truncated = None;
+                  published_date = Option.bind date (fun read -> read item);
+                  score = Option.bind score (fun read -> read item);
+                  image_url = Some img_url;
+                  thumbnail_url;
+                  width;
+                  height;
+                  source;
+                };
+              uncapped_chars;
+            })
+    (take limit records)
 
 (* One request through the grant, then status, decode, the optional payload
    check, and the outcome record. [parse] and [notice] read the decoded object
@@ -461,7 +531,12 @@ type t = (module S)
 
 let name (module P : S) = P.name
 let supports_images (module P : S) = P.supports_images
-let search (module P : S) q = P.search q
+
+let search (module P : S) (q : search_query) =
+  if q.Model.search_type = Model.Image && not P.supports_images then
+    Error (unsupported_image_search ~provider:P.name)
+  else P.search q
+
 let aclose (module P : S) = P.aclose ()
 
 type session = { adapter : t; warmup : unit -> bool }

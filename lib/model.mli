@@ -8,6 +8,11 @@ type depth = Brief | Report
 type mode =
   | Free  (** [mode] is the [search] tool's [Literal["free"]]; [Free] is its only value. *)
 
+type search_type = Web | Image
+
+val show_search_type : search_type -> string
+(** ["web"] or ["image"]. *)
+
 type safety_mode = Config.safety_mode =
   | Safety_off
   | Safety_warn
@@ -16,6 +21,7 @@ type safety_mode = Config.safety_mode =
 
 type search_query = {
   query : string;
+  search_type : search_type;
   max_results : int;
   include_domains : string list;
   exclude_domains : string list;
@@ -36,6 +42,11 @@ type result = {
   text_truncated : bool option;
   published_date : string option;
   score : float option;
+  image_url : string option;
+  thumbnail_url : string option;
+  width : int option;
+  height : int option;
+  source : string option;
 }
 (** One search hit. A provider fills [snippet] or [text], never both; [text_truncated] is an option
     because a [false] would otherwise serialise on every result. *)
@@ -80,6 +91,7 @@ type search_request = {
   query : string;
   provider : string option;
   mode : mode option;
+  search_type : search_type option;
   max_results : int;
   include_domains : string list option;
   exclude_domains : string list option;

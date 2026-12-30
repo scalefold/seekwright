@@ -69,7 +69,20 @@ let rsplit_once separator text =
   match find_sub ~haystack:text ~needle:separator () with None -> None | Some first -> go first
 
 let result ?snippet ?text ?(url = "https://example.com/a") title =
-  { Model.title; url; snippet; text; text_truncated = None; published_date = None; score = None }
+  {
+    Model.title;
+    url;
+    snippet;
+    text;
+    text_truncated = None;
+    published_date = None;
+    score = None;
+    image_url = None;
+    thumbnail_url = None;
+    width = None;
+    height = None;
+    source = None;
+  }
 
 (* [Provider.t] is a packaged module, so the stub is a record of mutable state
    plus a [behavior] field the module's [search] delegates to; a case that

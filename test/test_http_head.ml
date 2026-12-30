@@ -49,6 +49,11 @@ let stub ?(name = "serper") () =
                   text_truncated = None;
                   published_date = None;
                   score = None;
+                  image_url = None;
+                  thumbnail_url = None;
+                  width = None;
+                  height = None;
+                  source = None;
                 };
               uncapped_chars = None;
             };

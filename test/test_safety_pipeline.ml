@@ -143,6 +143,11 @@ let make_hit ?snippet ?text ?uncapped_chars title url : Provider.hit =
         text_truncated = None;
         published_date = None;
         score = None;
+        image_url = None;
+        thumbnail_url = None;
+        width = None;
+        height = None;
+        source = None;
       };
     uncapped_chars;
   }
@@ -165,6 +170,7 @@ let make_provider ~name ?(cost_usd = Some 0.005) ?answer ?notice ?fail ?(calls =
 let mk_query q : Model.search_query =
   {
     Model.query = q;
+    search_type = Model.Web;
     max_results = 5;
     include_domains = [];
     exclude_domains = [];

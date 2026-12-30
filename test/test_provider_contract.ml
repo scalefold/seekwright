@@ -38,6 +38,7 @@ let probe_key = "contract-probe-key-4c1f"
 let probe_query =
   {
     Model.query = "wal";
+    search_type = Model.Web;
     max_results = 3;
     include_domains = [];
     exclude_domains = [];
@@ -499,5 +500,62 @@ let () =
                 (* Six shared rows plus the quota row's kind. A row dropped
                       from [rows] would leave an adapter free to skip it. *)
                 A.(check int) "rows driven" 7 (List.length rows));
+            A.test_case
+              "every web-only adapter rejects image search pre-dispatch without network I/O" `Quick
+              (fun () ->
+                let image_query = { probe_query with Model.search_type = Model.Image } in
+                let calls = ref 0 in
+                let counting_net : Provider.Net.t =
+                  {
+                    request =
+                      (fun _ ->
+                        incr calls;
+                        Error (Caps.Error.make Caps.Error.Failed ~message:"must not dial"));
+                  }
+                in
+                List.iter
+                  (fun adapter ->
+                    let p = adapter.build counting_net in
+                    A.(check bool)
+                      (adapter.name ^ " supports_images=false")
+                      false (Provider.supports_images p);
+                    match Provider.search p image_query with
+                    | Ok _ -> A.failf "%s unexpectedly succeeded on image search" adapter.name
+                    | Error err ->
+                        A.(check bool)
+                          (adapter.name ^ " non-retryable") false err.Provider.retryable;
+                        A.(check string)
+                          (adapter.name ^ " message")
+                          "image search is not supported by this provider" err.Provider.message)
+                  adapters;
+                (* Also verify MCP-backed adapters (exa, exa:free, parallel:free). *)
+                let exa_free =
+                  (Seekwright_providers.Exa.make_mcp ~cost_for:no_price ~name:"exa:free"
+                     ~uri:Seekwright_providers.Exa.default_uri ~net:counting_net ())
+                    .Provider.adapter
+                in
+                let exa_tiered =
+                  (Seekwright_providers.Exa.make_tiered ~cost_for:no_price ~now:clock ~key:probe_key
+                     ~uri:Seekwright_providers.Exa.default_uri ~net:counting_net ())
+                    .Provider.adapter
+                in
+                let parallel_free =
+                  (Seekwright_providers.Parallel.make_mcp ~cost_for:no_price ~name:"parallel:free"
+                     ~uri:Seekwright_providers.Parallel.mcp_uri ~net:counting_net ())
+                    .Provider.adapter
+                in
+                List.iter
+                  (fun p ->
+                    let n = Provider.name p in
+                    A.(check bool) (n ^ " supports_images=false") false (Provider.supports_images p);
+                    match Provider.search p image_query with
+                    | Ok _ -> A.failf "%s unexpectedly succeeded on image search" n
+                    | Error err ->
+                        A.(check bool) (n ^ " non-retryable") false err.Provider.retryable;
+                        A.(check string)
+                          (n ^ " message") "image search is not supported by this provider"
+                          err.Provider.message)
+                  [ exa_free; exa_tiered; parallel_free ];
+                A.(check int) "zero network calls made" 0 !calls);
           ] );
       ])

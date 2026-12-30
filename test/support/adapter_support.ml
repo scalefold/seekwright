@@ -8,10 +8,11 @@ module Provider = Seekwright.Provider
 
 let test_key = "test-key"
 
-let query ?(text = "q") ?(max_results = 5) ?(include_domains = []) ?(exclude_domains = []) ?country
-    ?language ?recency ?safe_search () : Model.search_query =
+let query ?(text = "q") ?(search_type = Model.Web) ?(max_results = 5) ?(include_domains = [])
+    ?(exclude_domains = []) ?country ?language ?recency ?safe_search () : Model.search_query =
   {
     Model.query = text;
+    search_type;
     max_results;
     include_domains;
     exclude_domains;

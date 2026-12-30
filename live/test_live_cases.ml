@@ -19,7 +19,20 @@ let contains haystack needle =
 let names selectors = List.map Cases.name selectors
 
 let result ?snippet ?text ?(title = "A title") ?(url = "https://example.com/page") () =
-  { Model.title; url; snippet; text; text_truncated = None; published_date = None; score = None }
+  {
+    Model.title;
+    url;
+    snippet;
+    text;
+    text_truncated = None;
+    published_date = None;
+    score = None;
+    image_url = None;
+    thumbnail_url = None;
+    width = None;
+    height = None;
+    source = None;
+  }
 
 let response ?(query = "q") ?(provider = "freeserp") ?(results = []) ?answer ?notice () =
   { Model.query; provider; results; answer; retrieved_at = None; notice }

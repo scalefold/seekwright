@@ -1,7 +1,7 @@
 module Utf8 = Seekwright_text.Utf8
 
 let zwsp = "\xe2\x80\x8b"
-let text_fields = [ "title"; "snippet"; "text"; "answer" ]
+let text_fields = [ "title"; "snippet"; "text"; "answer"; "source" ]
 let is_text_field name = List.mem name text_fields
 
 let literal_tokens =

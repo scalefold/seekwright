@@ -326,6 +326,7 @@ let retrieve t ~run ~tally ~started ~spend_at_start ~depth ~query ~extra_queries
             let search_query : Model.search_query =
               {
                 Model.query = text;
+                search_type = Model.Web;
                 max_results = results_per_query;
                 include_domains =
                   (match include_domains with None -> [] | Some domains -> domains);

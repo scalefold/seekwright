@@ -120,6 +120,7 @@ let search_body scanned =
       Model.query;
       provider = flag_one scanned "--provider";
       mode = None;
+      search_type = None;
       max_results;
       include_domains;
       exclude_domains;

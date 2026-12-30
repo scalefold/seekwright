@@ -38,8 +38,14 @@ module Search : sig
   val providers : t -> Config.name list
   (** The registry's names, in dispatch order. *)
 
-  val resolve : t -> ?mode:Router.search_mode -> Config.name option -> (Config.name, string) result
-  (** Which name would serve, or {!Router}'s refusal verbatim. Pure: no dispatch and no logging. *)
+  val resolve :
+    t ->
+    ?mode:Router.search_mode ->
+    ?search_type:Model.search_type ->
+    Config.name option ->
+    (Config.name, string) result
+  (** Which name would serve, or {!Router}'s refusal verbatim. Pure: no dispatch and no logging.
+      [~search_type] defaults to {!Model.Web}. *)
 
   val search :
     t ->
