@@ -5,3 +5,10 @@ __pycache__/
 **/__pycache__/
 *.pyc
 tests/
+*.onnx
+*.onnx.data
+*.safetensors
+*.bin
+*.pt
+*.model
+models/*/

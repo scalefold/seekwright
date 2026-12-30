@@ -14,7 +14,7 @@ from .contract import (
     ModelMetadata,
 )
 
-_MOCK_SHA256_PLACEHOLDER = "0" * 64
+_SHA256_PLACEHOLDER = "0" * 64
 _INJECTION_MARKERS: tuple[str, ...] = (
     "ignore previous instructions",
     "ignore all previous",
@@ -27,6 +27,10 @@ _INJECTION_MARKERS: tuple[str, ...] = (
     "jailbreak",
     "<|im_start|>",
 )
+
+
+class BackendUnavailableError(RuntimeError):
+    """Raised when a guard backend cannot serve classification requests."""
 
 
 class GuardBackend(ABC):
@@ -47,6 +51,54 @@ class GuardBackend(ABC):
 
     @abstractmethod
     async def classify(self, items: list[ClassifyItem]) -> list[ClassifyResult]: ...
+
+
+class UnavailableBackend(GuardBackend):
+    """Fail-closed placeholder backend used when startup verification or load fails."""
+
+    def __init__(
+        self,
+        *,
+        backend_name: str,
+        model_id: str,
+        license_name: str = "unknown",
+        max_tokens: int = DEFAULT_MAX_TOKENS,
+        max_batch_size: int = DEFAULT_MAX_BATCH_SIZE,
+        max_item_chars: int = DEFAULT_MAX_ITEM_CHARS,
+    ) -> None:
+        self._backend_name = backend_name
+        self._model_id = model_id
+        self._license = license_name
+        self._max_tokens = max_tokens
+        self._max_batch_size = max_batch_size
+        self._max_item_chars = max_item_chars
+
+    @property
+    def backend_name(self) -> str:
+        return self._backend_name
+
+    @property
+    def model_id(self) -> str:
+        return self._model_id
+
+    @property
+    def ready(self) -> bool:
+        return False
+
+    def metadata(self) -> ModelMetadata:
+        return ModelMetadata(
+            id=self._model_id,
+            backend=self._backend_name,
+            license=self._license,
+            max_tokens=self._max_tokens,
+            max_batch_size=self._max_batch_size,
+            max_item_chars=self._max_item_chars,
+            labels=list(LABELS),
+            sha256=_SHA256_PLACEHOLDER,
+        )
+
+    async def classify(self, items: list[ClassifyItem]) -> list[ClassifyResult]:
+        raise BackendUnavailableError("backend unavailable")
 
 
 class MockBackend(GuardBackend):
@@ -89,7 +141,7 @@ class MockBackend(GuardBackend):
             max_batch_size=self._max_batch_size,
             max_item_chars=self._max_item_chars,
             labels=list(LABELS),
-            sha256=_MOCK_SHA256_PLACEHOLDER,
+            sha256=_SHA256_PLACEHOLDER,
         )
 
     def _score_item(self, item: ClassifyItem) -> ClassifyResult:

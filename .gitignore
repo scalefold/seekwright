@@ -45,6 +45,12 @@ site/dist/
 .dagger/.venv/
 guard/.venv/
 guard/.pytest_cache/
+guard/models/*/
+guard/**/*.onnx
+guard/**/*.onnx.data
+guard/**/*.safetensors
+guard/**/*.bin
+guard/**/*.pt
 *.egg-info/
 dist/
 *.pyc

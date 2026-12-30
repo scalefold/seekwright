@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "id": "protectai-deberta-v3-base-prompt-injection-v2",
+  "hf_repo": "protectai/deberta-v3-base-prompt-injection-v2",
+  "hf_revision": "90c9989b1a342275dd0d1a95aad283c04e075671",
+  "license": "Apache-2.0",
+  "license_url": "https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2/blob/90c9989b1a342275dd0d1a95aad283c04e075671/LICENSE",
+  "gated": false,
+  "attribution": "ProtectAI deberta-v3-base-prompt-injection-v2 (Apache-2.0). Source: https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2",
+  "notice": "ProtectAI deberta-v3-base-prompt-injection-v2\nLicense: Apache-2.0\nSource: https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2\nPinned revision: 90c9989b1a342275dd0d1a95aad283c04e075671\n",
+  "max_tokens": 512,
+  "model_file": "model.onnx",
+  "tokenizer_file": "tokenizer.json",
+  "label_map": {
+    "0": "benign",
+    "1": "prompt_injection"
+  },
+  "files": [
+    {
+      "path": "model.onnx",
+      "hf_path": "onnx/model.onnx",
+      "sha256": "f0ea7f239f765aedbde7c9e163a7cb38a79c5b8853d3f76db5152172047b228c",
+      "size_bytes": 738563188,
+      "source": "huggingface"
+    },
+    {
+      "path": "tokenizer.json",
+      "hf_path": "onnx/tokenizer.json",
+      "sha256": "752fe5f0d5678ad563e1bd2ecc1ddf7a3ba7e2024d0ac1dba1a72975e26dff2f",
+      "size_bytes": 8648886,
+      "source": "huggingface"
+    },
+    {
+      "path": "config.json",
+      "hf_path": "onnx/config.json",
+      "sha256": "3093743035223c46b1497a72e939e56fa0a50afbd7bafbf7eb8aad060b8d23f8",
+      "size_bytes": 1014,
+      "source": "huggingface"
+    },
+    {
+      "path": "LICENSE",
+      "hf_path": "LICENSE",
+      "sha256": "59899c6091b540582ed617e8eeaac4919dc985ccfc35459ee9752b699be5205b",
+      "size_bytes": 10172,
+      "source": "huggingface"
+    }
+  ],
+  "notes": "Default ungated Apache-2.0 baseline. Download and verify with: python3 guard/scripts/fetch_model.py --model-id protectai-deberta-v3-base-prompt-injection-v2 --target-dir /path/to/models/protectai-deberta-v3-base-prompt-injection-v2"
+}

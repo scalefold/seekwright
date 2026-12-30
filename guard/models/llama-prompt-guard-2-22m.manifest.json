@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "id": "llama-prompt-guard-2-22m",
+  "hf_repo": "meta-llama/Llama-Prompt-Guard-2-22M",
+  "hf_revision": "11614a155199674a0a95e6602d6ab0417b790ed0",
+  "license": "Llama-4-Community",
+  "license_url": "https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-22M/blob/11614a155199674a0a95e6602d6ab0417b790ed0/LICENSE",
+  "gated": true,
+  "attribution": "Llama 4 is licensed under the Llama 4 Community License, Copyright (c) Meta Platforms, Inc. All Rights Reserved. Built with Llama.",
+  "notice": "Llama 4 is licensed under the Llama 4 Community License, Copyright (c) Meta Platforms, Inc. All Rights Reserved.\nBuilt with Llama.\nSource: https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-22M\nPinned revision: 11614a155199674a0a95e6602d6ab0417b790ed0\n",
+  "max_tokens": 512,
+  "model_file": "model.onnx",
+  "tokenizer_file": "tokenizer.json",
+  "label_map": {
+    "0": "benign",
+    "1": "prompt_injection"
+  },
+  "files": [
+    {
+      "path": "model.onnx",
+      "sha256": "UNPINNED_OPERATOR_EXPORT_REQUIRED",
+      "source": "local_export"
+    },
+    {
+      "path": "tokenizer.json",
+      "hf_path": "tokenizer.json",
+      "sha256": "UNPINNED_GATED_HF_TOKEN_REQUIRED",
+      "source": "huggingface"
+    },
+    {
+      "path": "config.json",
+      "hf_path": "config.json",
+      "sha256": "UNPINNED_GATED_HF_TOKEN_REQUIRED",
+      "source": "huggingface"
+    },
+    {
+      "path": "LICENSE",
+      "hf_path": "LICENSE",
+      "sha256": "73755cee886613ae3135140882289e0a4955d5f0e90f8b1c1ffc962aa9082917",
+      "size_bytes": 7554,
+      "source": "huggingface"
+    }
+  ],
+  "notes": "Optional gated Llama 4 Community License profile. Upstream ships PyTorch weights (model.safetensors) behind a license gate. Operator steps: (1) accept the Llama 4 Community License at https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-22M and export HF_TOKEN; (2) export model.onnx locally from revision 11614a155199674a0a95e6602d6ab0417b790ed0 (for example via optimum-cli export onnx --model meta-llama/Llama-Prompt-Guard-2-22M --task text-classification); (3) copy this manifest and replace the UNPINNED_* sha256 values with the exact sha256sum outputs for model.onnx, tokenizer.json, and config.json; (4) verify offline with: python3 guard/scripts/fetch_model.py --manifest <your-manifest.json> --target-dir <model-dir> --verify."
+}

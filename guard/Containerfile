@@ -25,9 +25,11 @@ RUN groupadd --system --gid 10001 guard \
 
 COPY VERSION pyproject.toml ./
 COPY app ./app
+COPY models ./models
 
 RUN pip install --no-cache-dir . \
-    && chown -R 10001:10001 /srv/guard
+    && mkdir -p /models \
+    && chown -R 10001:10001 /srv/guard /models
 
 USER 10001:10001
 EXPOSE 8080
