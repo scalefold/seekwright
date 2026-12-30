@@ -83,3 +83,43 @@ python3 guard/scripts/fetch_model.py \
 5. Start the service with `GUARD_BACKEND=onnx`,
    `GUARD_MANIFEST_PATH=/path/to/llama-prompt-guard-2-22m.manifest.json`, and
    `GUARD_MODEL_DIR=/models/llama-prompt-guard-2-22m`.
+
+## Offline calibration and evaluation harness
+
+`guard/eval/` provides an offline evaluation CLI for sweeping score thresholds
+and chunking parameters (`--chunk-chars`, `--overlap`, `--max-chunks`,
+defaulting to `1600`/`200`/`32` with head+tail capping and conservative OR
+aggregation across chunks).
+
+Run a hermetic check against the committed synthetic fixtures using the mock
+backend:
+
+```bash
+python3 -m guard.eval \
+  --backend mock \
+  --fixtures guard/eval/fixtures.jsonl
+```
+
+Evaluate a locally verified ONNX model directory (no network access):
+
+```bash
+python3 -m guard.eval \
+  --backend onnx \
+  --model-id protectai-deberta-v3-base-prompt-injection-v2 \
+  --model-dir /var/lib/seekwright-guard/models/protectai-deberta-v3-base-prompt-injection-v2 \
+  --fixtures guard/eval/fixtures.jsonl \
+  --format json
+```
+
+Replay local seekwright `[fetch] capture_dir` JSON records (directory or
+`.jsonl`) to measure flag rates or false-positive rates on your own captured
+pages:
+
+```bash
+python3 -m guard.eval \
+  --backend onnx \
+  --model-id protectai-deberta-v3-base-prompt-injection-v2 \
+  --model-dir /var/lib/seekwright-guard/models/protectai-deberta-v3-base-prompt-injection-v2 \
+  --capture-dir /var/lib/seekwright/corpus \
+  --capture-label benign
+```
