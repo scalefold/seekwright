@@ -47,6 +47,7 @@ type scenario =
 let provider scenario : Provider.t =
   (module struct
     let name = "serper"
+    let supports_images = false
 
     let search (q : Model.search_query) =
       (match scenario with

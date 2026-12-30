@@ -52,6 +52,9 @@ val timeout_error : provider:name -> error
 val network_error : provider:name -> error
 (** The [httpx.HTTPError] row: [network error]. *)
 
+val unsupported_image_search : provider:name -> error
+(** Non-retryable {!Failure} returned when an image query reaches a web-only adapter. *)
+
 val transport_error : provider:name -> Mcp_caps.Error.t -> error
 (** The two transport rows, from the failure a {!Net.t} grant answers with. [Timeout] is the
     operation bound; every other kind — an endpoint refused by the allowlist, a name that did not
@@ -124,9 +127,12 @@ module Json : sig
   val members : Yojson.Safe.t -> (string * Yojson.Safe.t) list option
   val list : Yojson.Safe.t -> Yojson.Safe.t list option
   val string : Yojson.Safe.t -> string option
+  val int : Yojson.Safe.t -> int option
   val number : Yojson.Safe.t -> float option
   val field : string -> Yojson.Safe.t -> Yojson.Safe.t
   val string_field : string -> Yojson.Safe.t -> string option
+  val int_field : string -> Yojson.Safe.t -> int option
+  val positive_int_field : string -> Yojson.Safe.t -> int option
   val number_field : string -> Yojson.Safe.t -> float option
   val is_true : Yojson.Safe.t -> bool
 
@@ -172,6 +178,14 @@ val redact_url : string -> string
 val escape_path_segment : string -> string
 (** [escape_path_segment s] percent-encodes all characters in [s] outside the unreserved set
     ([a-zA-Z0-9_.-~]). *)
+
+val http_url : string option -> string option
+(** Trims [raw] and returns [Some url] only when it is an [http]/[https] URL with a non-empty host
+    and no ASCII control characters (<= 0x1f / 0x7f), whitespace, raw [<]/[>], or raw [[ / ]]
+    outside a valid bracketed IPv6 literal host. *)
+
+val parse_resolution : string -> (int * int) option
+(** Parses ["1920 x 1080"], ["1920x1080"], or ["1920×1080"] into positive [(width, height)]. *)
 
 type hit = { result : Model.result; uncapped_chars : int option }
 (** One search hit, plus the pre-cap length of its snippet or text. *)
@@ -287,6 +301,7 @@ val http_search :
     reports the figure it was given. *)
 module type S = sig
   val name : string
+  val supports_images : bool
   val search : search_query -> (outcome, error) result
   val aclose : unit -> unit
 end
@@ -295,6 +310,7 @@ type t = (module S)
 (** Provider instance packed as a first-class module. *)
 
 val name : t -> string
+val supports_images : t -> bool
 val search : t -> search_query -> (outcome, error) result
 val aclose : t -> unit
 

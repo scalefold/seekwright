@@ -151,6 +151,7 @@ let make_provider ~name ?(cost_usd = Some 0.005) ?answer ?notice ?fail ?(calls =
     Provider.t =
   (module struct
     let name = name
+    let supports_images = false
 
     let search _q =
       incr calls;

@@ -122,6 +122,7 @@ let stub ?(name = "serper") ?(results : [ `Default | `List of Model.result list 
 let provider_of (s : stub) : Provider.t =
   (module struct
     let name = s.name
+    let supports_images = false
     let search q = !(s.behavior) q
     let aclose () = ()
   end : Provider.S)

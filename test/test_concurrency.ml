@@ -176,6 +176,7 @@ let result_of_query (q : Model.search_query) : Provider.hit =
 let provider_of_search_stub (s : search_stub) : Provider.t =
   (module struct
     let name = s.name
+    let supports_images = false
 
     let search (q : Model.search_query) =
       ignore (Atomic.fetch_and_add s.calls 1);

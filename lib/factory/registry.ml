@@ -34,6 +34,10 @@ type cost_model =
   | Extra_results of { first : int; per_extra_1k : float }
   | Credit_multiplier of { over : int; multiplier : int }
 
+type image_pricing =
+  | Same_as_web
+  | Mode_rates of { modes : (string * float) list; fallback_rate : float }
+
 type endpoint_source = Fixed_uri of Uri.t | Url_override of Uri.t | Url_required | Algolia_index
 
 type args = {
@@ -43,6 +47,7 @@ type args = {
   endpoint : Uri.t;
   entry : Config.provider_config;
   cost_for : int -> float;
+  image_cost_for : int -> float;
   snippet_chars : int;
   text_chars : int;
   log : Log.log option;
@@ -66,13 +71,16 @@ type row = {
   requires : prerequisite list;
   default_cost : float option;
   cost_model : cost_model;
+  supports_images : bool;
+  image_pricing : image_pricing;
   timeout_floor : float;
   probe : probe_source;
   ocaml_live_tested : bool;
 }
 
 let make_row ~name ~endpoint ~build ?(credential = No_credential) ?(requires = [ Api_key ])
-    ?(default_cost = Some 0.0) ?(cost_model = Flat) ?(timeout_floor = 0.0) ?(probe = No_probe)
+    ?(default_cost = Some 0.0) ?(cost_model = Flat) ?(supports_images = false)
+    ?(image_pricing = Same_as_web) ?(timeout_floor = 0.0) ?(probe = No_probe)
     ?(ocaml_live_tested = false) () =
   {
     name;
@@ -82,6 +90,8 @@ let make_row ~name ~endpoint ~build ?(credential = No_credential) ?(requires = [
     requires;
     default_cost;
     cost_model;
+    supports_images;
+    image_pricing;
     timeout_floor;
     probe;
     ocaml_live_tested;
@@ -477,6 +487,19 @@ let cost_of row ~cost_per_1k n =
    per-query figure comes from, which is what makes [--check --live]'s figure and the caller's
    [cost_usd] the same reading. *)
 let price row pc = cost_of row ~cost_per_1k:(rate row pc)
+
+let image_rate (row : row) (pc : Config.provider_config) =
+  match row.image_pricing with
+  | Same_as_web -> rate row pc
+  | Mode_rates { modes; fallback_rate } -> (
+      match row.default_cost with
+      | None -> 0.0
+      | Some _ -> (
+          match pc.Config.cost_per_1k with
+          | Some override -> override
+          | None -> Option.value ~default:fallback_rate (List.assoc_opt pc.Config.mode modes)))
+
+let image_price row pc = cost_of row ~cost_per_1k:(image_rate row pc)
 
 (* The credential decision, in one place: a keyless row answers [None] whatever the
    environment holds, so [exa:free] stays anonymous while [exa] spends the same

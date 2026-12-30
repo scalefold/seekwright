@@ -157,6 +157,7 @@ let make ~cost_for ?(snippet_chars = 500) ?(depth = "standard") ?(output = Sourc
     ~(now : unit -> float) ~net () : Provider.t =
   (module struct
     let name = name
+    let supports_images = false
     let search = search ~cost_for ~snippet_chars ~depth ~output ~key ~now net
 
     (* Shared network grant; must not be closed by adapter instance. *)

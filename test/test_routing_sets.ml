@@ -139,6 +139,7 @@ let only_exa_free_is_startup_fatal () =
 let stub (n : string) : Provider.t =
   (module struct
     let name = n
+    let supports_images = false
     let search _q = Error (Provider.provider_error ~provider:n "this test never dispatches")
     let aclose () = ()
   end)
@@ -212,6 +213,7 @@ let permission_narrowing_narrows_the_sets_not_the_startup () =
 let stub (n : string) : Provider.t =
   (module struct
     let name = n
+    let supports_images = false
     let search _q = Error (Provider.provider_error ~provider:n "this test never dispatches")
     let aclose () = ()
   end)

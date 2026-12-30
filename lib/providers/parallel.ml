@@ -160,6 +160,7 @@ let make ~cost_for ?(text_chars = 2000) ?(mode = "fast") ~key ~now ~net () =
   let adapter =
     (module struct
       let name = name
+      let supports_images = false
 
       (* This half keeps its own decode: a body that is valid JSON but not an
          object answers with an empty result set here — [parse_results] is shared
@@ -200,6 +201,7 @@ let make_mcp ~cost_for ?(text_chars = 2000) ~name ~uri ~net () =
   let adapter =
     (module struct
       let name = name
+      let supports_images = false
 
       let search q =
         let* answer = Mcp.call_tool client ~name:mcp_tool ~arguments:(mcp_arguments q) in

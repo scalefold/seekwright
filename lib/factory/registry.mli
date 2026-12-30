@@ -34,6 +34,10 @@ type cost_model =
   | Extra_results of { first : int; per_extra_1k : float }
   | Credit_multiplier of { over : int; multiplier : int }
 
+type image_pricing =
+  | Same_as_web
+  | Mode_rates of { modes : (string * float) list; fallback_rate : float }
+
 (** The destination, and whether the config gets a say in it. [Fixed_uri] is a module constant — for
     a built name it {i is} that adapter's own [endpoint] value, so the row and the adapter hold one
     URI rather than two. [Url_override] is [exa], [exa:free] and [parallel:free]:
@@ -49,6 +53,7 @@ type args = {
   endpoint : Uri.t;
   entry : Seekwright.Config.provider_config;
   cost_for : int -> float;
+  image_cost_for : int -> float;
   snippet_chars : int;
   text_chars : int;
   log : Seekwright.Log.log option;
@@ -84,6 +89,8 @@ type row = {
   requires : prerequisite list;
   default_cost : float option;
   cost_model : cost_model;
+  supports_images : bool;
+  image_pricing : image_pricing;
   timeout_floor : float;
   probe : probe_source;
   ocaml_live_tested : bool;
@@ -129,6 +136,12 @@ val price : row -> Seekwright.Config.provider_config -> int -> float
     — the one place a per-query figure comes from. The rule is the row's [cost_model], never the
     adapter's: an adapter is handed this function and reports its answer in the result's [cost_usd],
     so [--check --live] and the caller's figure cannot disagree. *)
+
+val image_rate : row -> Seekwright.Config.provider_config -> float
+(** Per-thousand image search rate for [row], falling back to {!rate} for {!Same_as_web}. *)
+
+val image_price : row -> Seekwright.Config.provider_config -> int -> float
+(** The row's [cost_model] applied to {!image_rate}. *)
 
 val key_for : row -> string option
 (** The name's credential, environment-only, and only for a row that declares [Api_key]. A keyless

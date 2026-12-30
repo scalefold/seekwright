@@ -103,6 +103,7 @@ let hit ?snippet ?text title url : Provider.hit =
 let search_provider () : Provider.t =
   (module struct
     let name = "exa"
+    let supports_images = false
 
     let search _query =
       Ok
@@ -326,6 +327,7 @@ let test_safety_search_no_leak_with_content_on () =
   let make_provider () : Provider.t =
     (module struct
       let name = "exa"
+      let supports_images = false
 
       let search _query =
         Ok

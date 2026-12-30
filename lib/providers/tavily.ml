@@ -286,6 +286,7 @@ let search ~cost_for ~text_chars ~key (net : Provider.Net.t) (q : Provider.searc
 let make ~cost_for ?(text_chars = 2000) ~key ~net () : Provider.t =
   (module struct
     let name = name
+    let supports_images = false
     let search = search ~cost_for ~text_chars ~key net
 
     (* Shared network grant; must not be closed by adapter instance. *)

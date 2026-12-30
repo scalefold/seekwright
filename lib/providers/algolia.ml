@@ -133,6 +133,7 @@ let make ~cost_for ?(snippet_chars = 500) ?title_attr ?url_attr ?snippet_attr ~a
     ~net () : Provider.t =
   (module struct
     let name = name
+    let supports_images = false
     let search =
       search ~app_id ~title_attr ~url_attr ~snippet_attr ~cost_for ~snippet_chars ~key ~endpoint net
 

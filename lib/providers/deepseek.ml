@@ -113,6 +113,7 @@ let search ~cost_for ~snippet_chars ~text_chars ~key ~(now : unit -> float) (net
 let make ~cost_for ?(snippet_chars = 500) ?(text_chars = 2000) ~key ~now ~net () : Provider.t =
   (module struct
     let name = name
+    let supports_images = false
     let search = search ~cost_for ~snippet_chars ~text_chars ~key ~now net
 
     (* Shared network grant; must not be closed by adapter instance. *)

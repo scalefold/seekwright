@@ -96,6 +96,7 @@ let build_providers ~sw ~net ~mono_clock ~now ?audit ?log config =
                                   endpoint = adapter.uri;
                                   entry = pc;
                                   cost_for = Registry.price row pc;
+                                  image_cost_for = Registry.image_price row pc;
                                   snippet_chars;
                                   text_chars;
                                   log;

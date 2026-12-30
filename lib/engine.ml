@@ -133,6 +133,11 @@ module Search = struct
      adapters, so no route can name a name with no adapter behind it. *)
   let table (t : t) : Router.search_table =
     let built = List.map fst t.providers in
+    let image_capable =
+      List.filter_map
+        (fun (name, adapter) -> if Provider.supports_images adapter then Some name else None)
+        t.providers
+    in
     {
       Router.providers = built;
       default = t.ctx.config.Config.default_provider;
@@ -147,6 +152,11 @@ module Search = struct
         (match t.ctx.config.Config.permitted_providers with
         | None -> built
         | Some permitted -> List.filter (fun name -> List.mem name permitted) built);
+      image_default = t.ctx.config.Config.search.image_default;
+      image_fallback =
+        (match t.ctx.config.Config.search.image_fallback with None -> [] | Some ladder -> ladder);
+      image_capable;
+      known_image_capable = Config.image_providers;
     }
 
   let resolve t ?mode requested =
@@ -313,7 +323,7 @@ module Search = struct
       | rung :: rest -> (
           let fallback = rung.Router.name in
           match rung.Router.status with
-          | Router.Skip -> go rest
+          | Router.Skip | Router.Incapable -> go rest
           | Router.Unpermitted ->
               emit
                 (bind base

@@ -439,6 +439,99 @@ let an_adapter_never_reaches_for_the_values_that_leak () =
       "tinyfish.ml";
     ]
 
+let image_helpers_cases =
+  [
+    A.test_case "unsupported_image_search is non-retryable Failure" `Quick (fun () ->
+        let err = Provider.unsupported_image_search ~provider:"serper" in
+        check_string "provider" "serper" err.Provider.provider;
+        check_bool "kind Failure" true (err.Provider.kind = Provider.Failure);
+        check_bool "non-retryable" false err.Provider.retryable;
+        check_string "message" "image search is not supported by this provider" err.Provider.message);
+    A.test_case "Json.int, int_field, positive_int_field" `Quick (fun () ->
+        let obj =
+          `Assoc
+            [
+              ("pos", `Int 1920);
+              ("zero", `Int 0);
+              ("neg", `Int (-5));
+              ("lit", `Intlit "640");
+              ("huge", `Intlit "999999999999999999999");
+              ("whole_float", `Float 1080.0);
+              ("frac_float", `Float 10.5);
+              ("nan_float", `Float Float.nan);
+              ("inf_float", `Float Float.infinity);
+              ("flag", `Bool true);
+              ("str", `String "42");
+            ]
+        in
+        A.(check (option int)) "int pos" (Some 1920) (Provider.Json.int_field "pos" obj);
+        A.(check (option int)) "int zero" (Some 0) (Provider.Json.int_field "zero" obj);
+        A.(check (option int)) "int neg" (Some (-5)) (Provider.Json.int_field "neg" obj);
+        A.(check (option int)) "int lit" (Some 640) (Provider.Json.int_field "lit" obj);
+        A.(check (option int)) "int huge" None (Provider.Json.int_field "huge" obj);
+        A.(check (option int)) "whole float" (Some 1080) (Provider.Json.int_field "whole_float" obj);
+        A.(check (option int)) "frac float" None (Provider.Json.int_field "frac_float" obj);
+        A.(check (option int)) "nan float" None (Provider.Json.int_field "nan_float" obj);
+        A.(check (option int)) "inf float" None (Provider.Json.int_field "inf_float" obj);
+        A.(check (option int)) "bool" None (Provider.Json.int_field "flag" obj);
+        A.(check (option int)) "str" None (Provider.Json.int_field "str" obj);
+        A.(check (option int))
+          "positive pos" (Some 1920)
+          (Provider.Json.positive_int_field "pos" obj);
+        A.(check (option int)) "positive zero" None (Provider.Json.positive_int_field "zero" obj);
+        A.(check (option int)) "positive neg" None (Provider.Json.positive_int_field "neg" obj));
+    A.test_case "http_url accepts valid http/https and IPv6 and rejects dangerous inputs" `Quick
+      (fun () ->
+        check_opt_string "trimmed https" (Some "https://cdn.example.com/a.jpg")
+          (Provider.http_url (Some "  https://cdn.example.com/a.jpg  "));
+        check_opt_string "http with port" (Some "http://example.com:8080/p?x=1")
+          (Provider.http_url (Some "http://example.com:8080/p?x=1"));
+        check_opt_string "ipv6 literal" (Some "https://[2001:db8::1]/img.png")
+          (Provider.http_url (Some "https://[2001:db8::1]/img.png"));
+        check_opt_string "ipv6 literal with port" (Some "http://[::1]:8080/img.png")
+          (Provider.http_url (Some "http://[::1]:8080/img.png"));
+        List.iter
+          (fun bad -> check_opt_string ("rejects " ^ bad) None (Provider.http_url (Some bad)))
+          [
+            "";
+            "   ";
+            "javascript:alert(1)";
+            "data:image/png;base64,AAAA";
+            "ftp://example.com/a.jpg";
+            "//cdn.example.com/a.jpg";
+            "https://";
+            "http:///path";
+            "https://example.com/a b.jpg";
+            "https://example.com/a\tb.jpg";
+            "https://example.com/a\nb.jpg";
+            "https://example.com/a\x00b.jpg";
+            "https://example.com/a\x7fb.jpg";
+            "https://example.com/a\xc2\xa0b.jpg";
+            "https://example.com/<script>";
+            "https://example.com/a>b";
+            "https://example.com/[INST].jpg";
+            "https://example.com/?q=[INST]";
+            "https://[INST]/a.jpg";
+            "https://[2001:db8::1]:abc/a.jpg";
+            "https://[2001:db8::1]/a[1].jpg";
+            "https://u[1]@example.com/a.jpg";
+          ]);
+    A.test_case "parse_resolution parses valid dimensions and rejects invalid" `Quick (fun () ->
+        let pair_t = A.(option (pair int int)) in
+        A.check pair_t "spaced x" (Some (1920, 1080)) (Provider.parse_resolution "1920 x 1080");
+        A.check pair_t "compact x" (Some (1920, 1080)) (Provider.parse_resolution "1920x1080");
+        A.check pair_t "uppercase X" (Some (800, 600)) (Provider.parse_resolution "800X600");
+        A.check pair_t "unicode times"
+          (Some (1920, 1080))
+          (Provider.parse_resolution "1920\xc3\x971080");
+        A.check pair_t "padded unicode times"
+          (Some (640, 480))
+          (Provider.parse_resolution " 640 \xc3\x97 480 ");
+        List.iter
+          (fun bad -> A.check pair_t ("rejects " ^ bad) None (Provider.parse_resolution bad))
+          [ ""; "1920"; "0x1080"; "1920x0"; "-10x20"; "+10x20"; "1920x1080x32"; "axb" ]);
+  ]
+
 let () =
   A.(
     run "seekwright/provider"
@@ -501,4 +594,5 @@ let () =
             test_case "no adapter reads the values the redaction rule bans" `Quick
               an_adapter_never_reaches_for_the_values_that_leak;
           ] );
+        ("image helpers", image_helpers_cases);
       ])

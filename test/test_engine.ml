@@ -167,6 +167,7 @@ let no_hits ?answer ?notice s =
 let provider (s : stub) : Provider.t =
   (module struct
     let name = s.name
+    let supports_images = false
     let search q = !(s.behavior) q
     let aclose () = ()
   end : Provider.S)

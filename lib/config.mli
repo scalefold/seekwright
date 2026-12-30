@@ -34,6 +34,9 @@ val free_provider_order : name list
 (** Walk order for [search(mode="free")] and for an unnamed search on an all-free deployment.
     [search.free_fallback] narrows it. *)
 
+val image_providers : name list
+(** Providers whose adapter supports [search_type = "image"]. *)
+
 val untested_providers : name list
 (** Shipped, but no live run in-repo. The startup line and [--check] say so; a name leaves only once
     a live run has passed. *)
@@ -147,6 +150,8 @@ type fetch_config = {
 type search_config = {
   fallback : string list option;
   free_fallback : string list option;
+  image_default : name option;
+  image_fallback : name list option;
   health_interval_seconds : float;  (** [0.0] disables the periodic ping *)
   health_failure_threshold : int;
   health_cooldown_seconds : float;

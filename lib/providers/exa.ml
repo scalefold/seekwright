@@ -149,6 +149,7 @@ let make_mcp ~cost_for ?(text_chars = 2000) ~name ?auth ~uri ~net () =
   let adapter =
     (module struct
       let name = name
+      let supports_images = false
       let search = mcp_search ~name ~cost_for ~text_chars ~tool:tool_name client
       let aclose () = Mcp.aclose client
     end : Provider.S)
@@ -231,6 +232,7 @@ let make_tiered ~cost_for ?(text_chars = 2000) ?(cooldown_seconds = 60.0) ~now ?
   let adapter =
     (module struct
       let name = "exa"
+      let supports_images = false
       let search = search
 
       let aclose () =

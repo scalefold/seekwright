@@ -33,7 +33,8 @@ let sorted_free = "exa:free, freeserp, parallel:free, searxng, tinyfish"
 
 (* A search table with the boring facts filled in. *)
 let table ?(providers = [ "serper"; "linkup" ]) ?(default = Some "serper") ?permitted
-    ?(fallback = []) ?(free_fallback = []) ?effective () =
+    ?(fallback = []) ?(free_fallback = []) ?effective ?image_default ?(image_fallback = [])
+    ?(image_capable = []) ?(known_image_capable = []) () =
   {
     Router.providers;
     default;
@@ -43,6 +44,10 @@ let table ?(providers = [ "serper"; "linkup" ]) ?(default = Some "serper") ?perm
     free = free_providers;
     free_order;
     effective = (match effective with Some names -> names | None -> providers);
+    image_default;
+    image_fallback;
+    image_capable;
+    known_image_capable;
   }
 
 let fetch_table ?(built = [ "crawl4ai"; "scrappa" ]) ?primary () = { Router.built; primary }
@@ -414,6 +419,174 @@ let fetch_route =
              ~reason:"rate limited" ~fallback:"scrappa"));
   ]
 
+let image_routing_cases =
+  [
+    A.test_case "show_rung_status Incapable is incapable" `Quick (fun () ->
+        check_string "incapable" "incapable" (Router.show_rung_status Router.Incapable));
+    A.test_case "free_walk filters to image_capable for Image" `Quick (fun () ->
+        let t =
+          table
+            ~providers:[ "exa:free"; "searxng"; "freeserp" ]
+            ~default:None ~image_capable:[ "searxng" ] ~known_image_capable:[ "searxng" ] ()
+        in
+        check_strings "web free walk" [ "exa:free"; "freeserp"; "searxng" ] (Router.free_walk t);
+        check_strings "image free walk" [ "searxng" ] (Router.free_walk ~search_type:Router.Image t));
+    A.test_case "explicit provider for Image checks enabled, permitted, then capability" `Quick
+      (fun () ->
+        let t =
+          table ~providers:[ "serper"; "linkup"; "serpapi" ] ~default:(Some "serper")
+            ~image_capable:[ "serper"; "serpapi" ] ~known_image_capable:[ "serper"; "serpapi" ] ()
+        in
+        check_string "image-capable named" "serpapi"
+          (Router.resolve_search t ~search_type:Router.Image (Some "serpapi"));
+        let incapable =
+          refused (fun () -> Router.resolve_search t ~search_type:Router.Image (Some "linkup"))
+        in
+        includes "names incapable" "does not support image search" incapable;
+        includes "lists available image" "serper, serpapi" incapable;
+        let unbuilt =
+          refused (fun () -> Router.resolve_search t ~search_type:Router.Image (Some "tavily"))
+        in
+        includes "unbuilt lists available image" "Available image providers: serper, serpapi"
+          unbuilt;
+        let unpermitted_t =
+          table ~providers:[ "serper"; "serpapi" ] ~default:(Some "serper") ~permitted:[ "serper" ]
+            ~image_capable:[ "serper"; "serpapi" ] ()
+        in
+        let unpermitted =
+          refused (fun () ->
+              Router.resolve_search unpermitted_t ~search_type:Router.Image (Some "serpapi"))
+        in
+        includes "unpermitted names provider" "not permitted" unpermitted;
+        includes "unpermitted lists available image" "serper" unpermitted);
+    A.test_case "mode=free for Image handles supported, none built, and none enabled" `Quick
+      (fun () ->
+        let no_known =
+          table ~providers:[ "exa:free"; "serper" ] ~default:(Some "serper")
+            ~image_capable:[ "serper" ] ~known_image_capable:[ "serper" ] ()
+        in
+        check_refused "no free image in build"
+          "No free image-capable providers are supported by this build." (fun () ->
+            Router.resolve_search no_known ~mode:Router.Free ~search_type:Router.Image None);
+        let with_free_known =
+          table ~providers:[ "exa:free"; "serper" ] ~default:(Some "serper")
+            ~image_capable:[ "serper" ] ~known_image_capable:[ "serper"; "searxng" ] ()
+        in
+        let none_enabled =
+          refused (fun () ->
+              Router.resolve_search with_free_known ~mode:Router.Free ~search_type:Router.Image None)
+        in
+        includes "mentions mode=free" "mode=\"free\"" none_enabled;
+        includes "names known free image" "searxng" none_enabled;
+        let permitted_away =
+          table ~providers:[ "searxng"; "serper" ] ~default:(Some "serper") ~permitted:[ "serper" ]
+            ~image_capable:[ "searxng"; "serper" ] ~known_image_capable:[ "searxng"; "serper" ] ()
+        in
+        let perm_msg =
+          refused (fun () ->
+              Router.resolve_search permitted_away ~mode:Router.Free ~search_type:Router.Image None)
+        in
+        includes "mentions mode=free when permitted away" "mode=\"free\"" perm_msg;
+        includes "names known free image when permitted away" "searxng" perm_msg;
+        let ready =
+          table ~providers:[ "exa:free"; "searxng" ] ~default:(Some "exa:free")
+            ~image_capable:[ "searxng" ] ~known_image_capable:[ "searxng" ] ()
+        in
+        check_string "dispatches free image provider" "searxng"
+          (Router.resolve_search ready ~mode:Router.Free ~search_type:Router.Image None));
+    A.test_case "unnamed Image precedence: image_default, default, web-only refusal, all-free"
+      `Quick (fun () ->
+        (* 1. image_default wins over web default. *)
+        let t1 =
+          table ~providers:[ "linkup"; "serper" ] ~default:(Some "linkup") ~image_default:"serper"
+            ~image_capable:[ "serper" ] ()
+        in
+        check_string "image_default wins" "serper"
+          (Router.resolve_search t1 ~search_type:Router.Image None);
+        (* image_default refused when unpermitted / unbuilt / incapable. *)
+        let t1_unperm = { t1 with Router.permitted = Some [ "linkup" ] } in
+        includes "image_default unpermitted" "not permitted"
+          (refused (fun () -> Router.resolve_search t1_unperm ~search_type:Router.Image None));
+        let t1_unbuilt = { t1 with Router.providers = [ "linkup" ] } in
+        includes "image_default unbuilt" "not enabled"
+          (refused (fun () -> Router.resolve_search t1_unbuilt ~search_type:Router.Image None));
+        let t1_incap = { t1 with Router.image_capable = [] } in
+        includes "image_default incapable" "does not support image search"
+          (refused (fun () -> Router.resolve_search t1_incap ~search_type:Router.Image None));
+        (* 2. No image_default, image-capable default dispatches. *)
+        let t2 =
+          table ~providers:[ "serper"; "linkup" ] ~default:(Some "serper")
+            ~image_capable:[ "serper" ] ()
+        in
+        check_string "image-capable default" "serper"
+          (Router.resolve_search t2 ~search_type:Router.Image None);
+        let t2_unperm = { t2 with Router.permitted = Some [ "linkup" ] } in
+        includes "image-capable default unpermitted" "not permitted"
+          (refused (fun () -> Router.resolve_search t2_unperm ~search_type:Router.Image None));
+        (* 3. Web-only default refuses, never substitutes another paid provider. *)
+        let t3_paid =
+          table ~providers:[ "linkup"; "serper" ] ~default:(Some "linkup")
+            ~image_capable:[ "serper" ] ()
+        in
+        let msg3 =
+          refused (fun () -> Router.resolve_search t3_paid ~search_type:Router.Image None)
+        in
+        includes "names image_default" "[search] image_default" msg3;
+        includes "names available image" "serper" msg3;
+        excludes "no mode=free hint when no free image available" "mode=\"free\"" msg3;
+        let t3_with_free =
+          table ~providers:[ "linkup"; "serper"; "searxng" ] ~default:(Some "linkup")
+            ~image_capable:[ "serper"; "searxng" ] ()
+        in
+        let msg3_free =
+          refused (fun () -> Router.resolve_search t3_with_free ~search_type:Router.Image None)
+        in
+        includes "mentions mode=free when free image is available" "mode=\"free\"" msg3_free;
+        (* 4a. No default, all-free deployment walks free image or refuses without mode="free". *)
+        let t4_free_ok =
+          table ~providers:[ "exa:free"; "searxng" ] ~default:None ~image_capable:[ "searxng" ]
+            ~known_image_capable:[ "searxng" ] ()
+        in
+        check_string "all-free unnamed image" "searxng"
+          (Router.resolve_search t4_free_ok ~search_type:Router.Image None);
+        let t4_free_none =
+          table ~providers:[ "exa:free"; "freeserp" ] ~default:None ~image_capable:[]
+            ~known_image_capable:[ "searxng" ] ()
+        in
+        let msg4_free =
+          refused (fun () -> Router.resolve_search t4_free_none ~search_type:Router.Image None)
+        in
+        excludes "unnamed free refusal never mentions mode=free" "mode=\"free\"" msg4_free;
+        includes "unnamed free refusal names known free image" "searxng" msg4_free;
+        (* 4b. No default, paid present refuses asking for provider or [search] image_default. *)
+        let t4_paid =
+          table ~providers:[ "serper"; "linkup" ] ~default:None ~image_capable:[ "serper" ] ()
+        in
+        let msg4_paid =
+          refused (fun () -> Router.resolve_search t4_paid ~search_type:Router.Image None)
+        in
+        includes "asks for provider" "`provider`" msg4_paid;
+        includes "asks for image_default" "[search] image_default" msg4_paid;
+        includes "lists available image" "serper" msg4_paid);
+    A.test_case "fallback_rungs marks Incapable before Unpermitted and Open" `Quick (fun () ->
+        let open Router in
+        let t =
+          table
+            ~providers:[ "serper"; "linkup"; "serpapi"; "tavily" ]
+            ~permitted:[ "serper"; "serpapi" ] ~image_capable:[ "serper"; "serpapi"; "tavily" ] ()
+        in
+        check_rungs "incapable outranks unpermitted and open"
+          [
+            { name = "serper"; status = Skip };
+            { name = "linkup"; status = Incapable };
+            { name = "tavily"; status = Unpermitted };
+            { name = "serpapi"; status = Open };
+          ]
+          (Router.fallback_rungs ~search_type:Image t
+             ~ladder:[ "serper"; "linkup"; "tavily"; "serpapi" ]
+             ~tried:"serper" ~gated:[ "linkup"; "tavily"; "serpapi" ]));
+  ]
+
 let () =
   Alcotest.run "seekwright/router"
     [
@@ -422,5 +595,6 @@ let () =
       ("free-route", free_route);
       ("fallback-rungs", fallback_rungs_cases);
       ("fallback-sentences", fallback_sentences);
+      ("image-routing", image_routing_cases);
       ("fetch-route", fetch_route);
     ]

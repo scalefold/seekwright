@@ -24,6 +24,9 @@ let http_status_error ~provider code = provider_error ~provider (Printf.sprintf 
 let timeout_error ~provider = provider_error ~provider "request timed out"
 let network_error ~provider = provider_error ~provider "network error"
 
+let unsupported_image_search ~provider =
+  provider_error ~retryable:false ~provider "image search is not supported by this provider"
+
 let transport_error ~provider (failure : Caps.Error.t) =
   match Caps.Error.kind failure with
   | Caps.Error.Timeout -> timeout_error ~provider
@@ -112,6 +115,15 @@ module Json = struct
   let list json = match json with `List items -> Some items | _ -> None
   let string json = match json with `String text -> Some text | _ -> None
 
+  let int json =
+    match json with
+    | `Int n -> Some n
+    | `Intlit text -> int_of_string_opt text
+    | `Float f ->
+        if Float.is_finite f && Float.is_integer f && Float.abs f < 1e18 then Some (int_of_float f)
+        else None
+    | _ -> None
+
   let number json =
     match json with
     | `Int n -> Some (Float.of_int n)
@@ -128,6 +140,11 @@ module Json = struct
     | None -> `Null
 
   let string_field key json = string (field key json)
+  let int_field key json = int (field key json)
+
+  let positive_int_field key json =
+    match int_field key json with Some n when n >= 1 -> Some n | _ -> None
+
   let number_field key json = number (field key json)
 
   let is_true json = match json with `Bool true -> true | _ -> false
@@ -165,6 +182,124 @@ let escape_path_segment (value : string) : string =
       else Buffer.add_string out (Printf.sprintf "%%%02X" (Char.code c)))
     value;
   Buffer.contents out
+
+let is_ascii_digits s =
+  let n = String.length s in
+  n > 0
+  &&
+  let rec go i = if i >= n then true else s.[i] >= '0' && s.[i] <= '9' && go (i + 1) in
+  go 0
+
+let has_disallowed_url_chars s =
+  let len = String.length s in
+  let rec loop i =
+    if i >= len then false
+    else
+      let c = s.[i] in
+      let code = Char.code c in
+      if code <= 0x20 || code = 0x7f || c = '<' || c = '>' then true else loop (i + 1)
+  in
+  loop 0 || Array.exists Utf8.is_python_space (Utf8.of_string s)
+
+let has_bracket s = String.contains s '[' || String.contains s ']'
+
+let valid_ipv6_hostport hostport =
+  let n = String.length hostport in
+  if n < 3 || hostport.[0] <> '[' then false
+  else
+    match String.index_opt hostport ']' with
+    | None -> false
+    | Some rb -> (
+        let inside = String.sub hostport 1 (rb - 1) in
+        let after = String.sub hostport (rb + 1) (n - rb - 1) in
+        if has_bracket inside || has_bracket after then false
+        else
+          match Ipaddr.V6.of_string inside with
+          | Error _ -> false
+          | Ok _ -> (
+              after = ""
+              || String.length after > 1
+                 && after.[0] = ':'
+                 &&
+                 let port_s = String.sub after 1 (String.length after - 1) in
+                 is_ascii_digits port_s
+                 &&
+                 match int_of_string_opt port_s with
+                 | Some p -> p >= 0 && p <= 65535
+                 | None -> false))
+
+(* URL fields are emitted unescaped on the wire, so reject control chars,
+   whitespace, raw [<]/[>], and raw brackets outside an IPv6 literal host. *)
+let http_url = function
+  | None -> None
+  | Some raw -> (
+      let s = String.trim raw in
+      let lower = String.lowercase_ascii s in
+      let auth_start =
+        if String.starts_with ~prefix:"https://" lower then Some 8
+        else if String.starts_with ~prefix:"http://" lower then Some 7
+        else None
+      in
+      match auth_start with
+      | None -> None
+      | Some start -> (
+          if has_disallowed_url_chars s then None
+          else
+            let n = String.length s in
+            let rec find_auth_end i =
+              if i >= n then n
+              else match s.[i] with '/' | '?' | '#' -> i | _ -> find_auth_end (i + 1)
+            in
+            let auth_end = find_auth_end start in
+            let auth = String.sub s start (auth_end - start) in
+            let rest = String.sub s auth_end (n - auth_end) in
+            if has_bracket rest then None
+            else
+              let userinfo_ok, hostport =
+                match String.rindex_opt auth '@' with
+                | Some at ->
+                    let userinfo = String.sub auth 0 at in
+                    ( not (has_bracket userinfo),
+                      String.sub auth (at + 1) (String.length auth - at - 1) )
+                | None -> (true, auth)
+              in
+              if not userinfo_ok then None
+              else
+                let brackets_ok =
+                  if String.length hostport > 0 && hostport.[0] = '[' then
+                    valid_ipv6_hostport hostport
+                  else not (has_bracket hostport)
+                in
+                if not brackets_ok then None
+                else
+                  let uri = Uri.of_string s in
+                  match (Uri.scheme uri, Uri.host uri) with
+                  | Some scheme, Some host
+                    when (let ls = String.lowercase_ascii scheme in
+                          ls = "http" || ls = "https")
+                         && host <> "" ->
+                      Some s
+                  | _ -> None))
+
+let parse_resolution raw =
+  let s = String.trim raw in
+  let n = String.length s in
+  let rec find_sep i =
+    if i >= n then None
+    else if s.[i] = 'x' || s.[i] = 'X' then Some (i, 1)
+    else if i + 1 < n && Char.code s.[i] = 0xc3 && Char.code s.[i + 1] = 0x97 then Some (i, 2)
+    else find_sep (i + 1)
+  in
+  match find_sep 0 with
+  | None -> None
+  | Some (idx, width) -> (
+      let left = String.trim (String.sub s 0 idx) in
+      let right = String.trim (String.sub s (idx + width) (n - idx - width)) in
+      if not (is_ascii_digits left && is_ascii_digits right) then None
+      else
+        match (int_of_string_opt left, int_of_string_opt right) with
+        | Some w, Some h when w >= 1 && h >= 1 -> Some (w, h)
+        | _ -> None)
 
 type hit = { result : Model.result; uncapped_chars : int option }
 
@@ -317,6 +452,7 @@ let http_search ~provider ~(net : Net.t) ~request ~cost_for ~parse ~notice ?stat
 
 module type S = sig
   val name : string
+  val supports_images : bool
   val search : search_query -> (outcome, error) result
   val aclose : unit -> unit
 end
@@ -324,6 +460,7 @@ end
 type t = (module S)
 
 let name (module P : S) = P.name
+let supports_images (module P : S) = P.supports_images
 let search (module P : S) q = P.search q
 let aclose (module P : S) = P.aclose ()
 

@@ -897,6 +897,7 @@ let an_adapter_is_built_at_its_rows_figures () =
       key = Some sentinel;
       entry = entry_of name;
       cost_for = Registry.cost_of row ~cost_per_1k:1.25;
+      image_cost_for = Registry.image_price row (entry_of name);
       snippet_chars = 400;
       text_chars = 2000;
       endpoint = ok (Registry.uri row (entry_of name));
@@ -1032,6 +1033,61 @@ let freeserp_probe_rejects_engine_fallback () =
     check (option string) "probe website" (Some Provider.project_url)
       (Uri.get_query_param uri "website"))
 
+let image_capability_parity () =
+  let providers = build_all () in
+  let registry_image =
+    Registry.rows
+    |> List.filter_map (fun (r : Registry.row) -> if r.supports_images then Some r.name else None)
+    |> List.sort String.compare
+  in
+  let adapter_image =
+    providers.Factory.built
+    |> List.filter_map (fun (name, p) -> if Provider.supports_images p then Some name else None)
+    |> List.sort String.compare
+  in
+  let config_image = List.sort String.compare Config.image_providers in
+  A.(
+    check (list string) "Config.image_providers == Registry supports_images" config_image
+      registry_image;
+    check (list string) "Config.image_providers == built adapter supports_images" config_image
+      adapter_image)
+
+let image_pricing_rules () =
+  List.iter
+    (fun (r : Registry.row) ->
+      let pc = entry () in
+      A.(
+        check (float 1e-9)
+          (r.name ^ " Same_as_web image_rate")
+          (Registry.rate r pc) (Registry.image_rate r pc);
+        check (float 1e-9)
+          (r.name ^ " Same_as_web image_price")
+          (Registry.price r pc 15) (Registry.image_price r pc 15)))
+    Registry.rows;
+  let base_row = row_of "serper" in
+  let mode_row =
+    {
+      base_row with
+      Registry.image_pricing =
+        Registry.Mode_rates { modes = [ ("fast", 2.0); ("deep", 5.0) ]; fallback_rate = 3.0 };
+    }
+  in
+  let pc_fast = { (entry ()) with Config.mode = "fast" } in
+  let pc_deep = { (entry ()) with Config.mode = "deep" } in
+  let pc_other = { (entry ()) with Config.mode = "custom" } in
+  let pc_override = { (entry ~cost:4.0 ()) with Config.mode = "fast" } in
+  A.(
+    check (float 1e-9) "Mode_rates fast" 2.0 (Registry.image_rate mode_row pc_fast);
+    check (float 1e-9) "Mode_rates deep" 5.0 (Registry.image_rate mode_row pc_deep);
+    check (float 1e-9) "Mode_rates fallback" 3.0 (Registry.image_rate mode_row pc_other);
+    check (float 1e-9) "Mode_rates cost_per_1k override" 4.0
+      (Registry.image_rate mode_row pc_override);
+    (* serper doubles past 10 results *)
+    check (float 1e-9) "Mode_rates price <=10" 0.002 (Registry.image_price mode_row pc_fast 10);
+    check (float 1e-9) "Mode_rates price >10" 0.004 (Registry.image_price mode_row pc_fast 11));
+  let free_mode_row = { mode_row with Registry.default_cost = None } in
+  A.(check (float 1e-9) "fixed-zero row stays 0.0" 0.0 (Registry.image_rate free_mode_row pc_deep))
+
 let () =
   (* A random generator is the caller's job, and a grant's TLS connector asks
      for one at construction: this suite holds the same caller-side wiring
@@ -1051,6 +1107,12 @@ let () =
             the_rows_price_their_names;
           A.test_case "the cost models are the published shapes" `Quick
             the_cost_models_are_the_published_shapes;
+          A.test_case "declarative image pricing rules" `Quick image_pricing_rules;
+        ] );
+      ( "image parity",
+        [
+          A.test_case "Config.image_providers == Registry == built adapters" `Quick
+            image_capability_parity;
         ] );
       ( "timeout",
         [

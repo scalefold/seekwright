@@ -16,6 +16,7 @@ exception Route_refused of string
 (** Why a ladder entry is or is not a candidate, decided before any dispatch. *)
 type rung_status =
   | Skip  (** tried already, or enabled-but-unbuilt: silent *)
+  | Incapable  (** built, but does not support the requested search type *)
   | Unpermitted
   | Open  (** health breaker open *)
   | Candidate
@@ -37,6 +38,10 @@ type search_table = {
   free : name list;  (** config.FREE_PROVIDERS: names that cannot bill *)
   free_order : name list;  (** config.FREE_PROVIDER_ORDER *)
   effective : name list;  (** enabled ∩ permitted (config.effective_providers) *)
+  image_default : name option;  (** [search] image_default *)
+  image_fallback : name list;  (** [search] image_fallback; empty reads as unset *)
+  image_capable : name list;  (** built adapters supporting image search *)
+  known_image_capable : name list;  (** providers supported for image search by this build *)
 }
 (** The search routing facts of one deployment, read off live engine state.
 
@@ -66,6 +71,8 @@ type fetch_table = {
     unrepresentable instead of a runtime comparison. *)
 type search_mode = Free
 
+type search_type = Web | Image
+
 val is_permitted : search_table -> name -> bool
 (** [is_permitted table name] is whether [name] may be dispatched to at all. Unset is permissive. *)
 
@@ -84,8 +91,9 @@ val free_candidates : search_table -> name list
     [search.free_fallback] when the operator set one — their order — else [FREE_PROVIDER_ORDER]. An
     empty [free_fallback] reads as unset. *)
 
-val free_walk : search_table -> name list
-(** The fallbacks the free routes walk, in order, every one of them free.
+val free_walk : ?search_type:search_type -> search_table -> name list
+(** The fallbacks the free routes walk, in order, every one of them free (and image-capable when
+    [search_type = Image]).
 
     Serves both [mode=Free] and an unnamed all-free search: one walk, so the two routes cannot drift
     apart.
@@ -94,19 +102,26 @@ val free_walk : search_table -> name list
     validation on purpose: "never dispatch outside the free set" is this mode's whole promise, so it
     is a condition in the code. *)
 
-val resolve_search : search_table -> ?mode:search_mode -> name option -> name
+val resolve_search :
+  search_table -> ?mode:search_mode -> ?search_type:search_type -> name option -> name
 (** Pick the provider to call, or raise [Route_refused] explaining why the request cannot be served.
 
     Nothing is inferred from the query. A named provider is terminal; an unnamed search takes
-    [default] and may be walked by the free route. [~mode:Free] resolves to the first fallback of
-    the free walk and never consults [default]: a paid default must not leak into a mode whose
-    promise is a ceiling of zero.
+    [default] (or [image_default] for [Image]) and may be walked by the free route. [~mode:Free]
+    resolves to the first fallback of the free walk and never consults [default]: a paid default
+    must not leak into a mode whose promise is a ceiling of zero.
 
     The allow-list is enforced after the enabled check and before the name is returned, so an
     unpermitted [default] is refused rather than silently served by the ladder configured behind it.
 *)
 
-val fallback_rungs : search_table -> ladder:name list -> tried:name -> gated:name list -> rung list
+val fallback_rungs :
+  ?search_type:search_type ->
+  search_table ->
+  ladder:name list ->
+  tried:name ->
+  gated:name list ->
+  rung list
 (** One [rung] per ladder entry, in ladder order, before any dispatch.
 
     [ladder] is the caller's argument, not the table's field, because the two free routes pass their

@@ -1794,6 +1794,48 @@ let config_path_cases =
    so a name that moves fails the same way in both trees. *)
 let cases name pairs = (name, List.map (fun (label, run) -> A.test_case label `Quick run) pairs)
 
+let image_config_cases =
+  [
+    ( "image_providers is empty in PR 1 and defaults are unset",
+      fun () ->
+        A.(
+          check strings "image_providers" [] Config.image_providers;
+          check (option string) "image_default" None Config.default.search.image_default;
+          check (option strings) "image_fallback" None Config.default.search.image_fallback) );
+    ( "empty image_fallback list loads cleanly",
+      fun () ->
+        let cfg = expect (load "[search]\nimage_fallback = []\n") in
+        A.(check (option strings) "empty list" (Some []) cfg.Config.search.image_fallback) );
+    ( "image_default rejects unknown and web-only providers",
+      fun () ->
+        refuses_with "search.image_default"
+          (load "[providers.serper]\nenabled = true\n[search]\nimage_default = \"nosuch\"\n");
+        refuses_with "search.image_default"
+          (load "[providers.serper]\nenabled = true\n[search]\nimage_default = \"serper\"\n");
+        refuses_with "search.image_default" (load "[search]\nimage_default = 42\n") );
+    ( "image_fallback rejects duplicates, unknown, web-only, and wrong types",
+      fun () ->
+        refuses_with "search.image_fallback"
+          (load
+             "[providers.serper]\n\
+              enabled = true\n\
+              [search]\n\
+              image_fallback = [\"serper\", \"serper\"]\n");
+        refuses_with "search.image_fallback"
+          (load "[providers.serper]\nenabled = true\n[search]\nimage_fallback = [\"nosuch\"]\n");
+        refuses_with "search.image_fallback"
+          (load "[providers.serper]\nenabled = true\n[search]\nimage_fallback = [\"serper\"]\n");
+        refuses_with "search.image_fallback" (load "[search]\nimage_fallback = \"serper\"\n") );
+    ( "reference-config.md documents image_default and image_fallback",
+      fun () ->
+        let example = documented_example () in
+        List.iter
+          (fun key ->
+            if not (contains ~haystack:example ~needle:(key ^ " = ")) then
+              A.failf "docs/reference-config.md omits [search] key %s" key)
+          [ "image_default"; "image_fallback" ] );
+  ]
+
 let () =
   A.run "config"
     ([
@@ -1894,6 +1936,7 @@ let () =
         cases "anysearch routing" anysearch_cases;
         cases "provider name scheme" name_scheme_cases;
         cases "search free fallback" search_free_fallback_cases;
+        cases "image search config" image_config_cases;
         cases "agent config" agent_cases;
         cases "safety config" safety_cases;
         ( "the scalar types",

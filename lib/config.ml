@@ -61,6 +61,8 @@ let keyless_providers = [ "exa:free"; "parallel:free"; "freeserp" ]
 
 let free_provider_order = keyless_providers @ [ "searxng"; "tinyfish" ]
 
+let image_providers = []
+
 let untested_providers = [ "deepseek"; "querit"; "search1api"; "serpapi"; "synthetic" ]
 
 let known_extractors = [ "stdlib" ]
@@ -209,6 +211,8 @@ type fetch_config = {
 type search_config = {
   fallback : string list option;
   free_fallback : string list option;
+  image_default : name option;
+  image_fallback : name list option;
   health_interval_seconds : float;
   health_failure_threshold : int;
   health_cooldown_seconds : float;
@@ -326,6 +330,8 @@ let default_search_config =
   {
     fallback = None;
     free_fallback = None;
+    image_default = None;
+    image_fallback = None;
     health_interval_seconds = 60.0;
     health_failure_threshold = 3;
     health_cooldown_seconds = 120.0;
@@ -625,9 +631,50 @@ let validate_fetch_section fetch =
   in
   validate_fetch_primary known_fetch_fallbacks fetch.primary
 
+let validate_search_image_default = function
+  | None -> Ok ()
+  | Some name ->
+      if not (List.mem name known_providers) then
+        Error
+          (Printf.sprintf "search.image_default names unknown provider %s%s; supported: %s"
+             (quote name) (renamed_hint [ name ]) (join known_providers))
+      else if not (List.mem name image_providers) then
+        let supported = if image_providers = [] then "none" else join image_providers in
+        Error
+          (Printf.sprintf
+             "search.image_default names %s, which does not support image search; image-capable \
+              providers: %s"
+             (quote name) supported)
+      else Ok ()
+
+let validate_search_image_fallback fallbacks =
+  if fallbacks = [] then Ok ()
+  else if has_duplicates fallbacks then
+    Error
+      "search.image_fallback names a provider more than once; each fallback gets one attempt per \
+       image search"
+  else
+    match unknown_in fallbacks known_providers with
+    | unknown when unknown <> [] ->
+        Error
+          (Printf.sprintf "search.image_fallback names unknown provider(s) %s%s; supported: %s"
+             (join unknown) (renamed_hint unknown) (join known_providers))
+    | _ -> (
+        match unknown_in fallbacks image_providers with
+        | [] -> Ok ()
+        | incapable ->
+            let supported = if image_providers = [] then "none" else join image_providers in
+            Error
+              (Printf.sprintf
+                 "search.image_fallback names %s, which does not support image search; \
+                  image-capable providers: %s"
+                 (join incapable) supported))
+
 let validate_search_section search =
   let* () = validate_search_fallbacks (Option.value ~default:[] search.fallback) in
-  validate_search_free_fallbacks (Option.value ~default:[] search.free_fallback)
+  let* () = validate_search_free_fallbacks (Option.value ~default:[] search.free_fallback) in
+  let* () = validate_search_image_default search.image_default in
+  validate_search_image_fallback (Option.value ~default:[] search.image_fallback)
 
 (* library_level and access_log are uvicorn-specific; non-default values are refused. *)
 let validate_logging_on_this_port logging =
@@ -728,6 +775,22 @@ let resolve ?(providers = []) ?default_provider ?permitted_providers
   in
   let* () =
     ladder_is_enabled "search.free_fallback" (Option.value ~default:[] search.free_fallback) enabled
+  in
+  let* () =
+    match search.image_default with
+    | None -> Ok ()
+    | Some name when List.mem name enabled -> Ok ()
+    | Some name ->
+        Error
+          (Printf.sprintf
+             "search.image_default names %s, which is not an enabled provider (enabled: %s)"
+             (quote name)
+             (join (if enabled = [] then [ "none" ] else enabled)))
+  in
+  let* () =
+    ladder_is_enabled "search.image_fallback"
+      (Option.value ~default:[] search.image_fallback)
+      enabled
   in
   let* permitted_providers =
     match permitted_providers with
@@ -1021,6 +1084,8 @@ let decode_search_config loc table =
   section loc table (fun get ->
       let* fallback = names_opt_field get loc "fallback" in
       let* free_fallback = names_opt_field get loc "free_fallback" in
+      let* image_default = string_opt_field get loc "image_default" in
+      let* image_fallback = names_opt_field get loc "image_fallback" in
       let* health_interval_seconds = float_field get loc "health_interval_seconds" 60.0 in
       let* health_failure_threshold = int_field get loc "health_failure_threshold" 3 in
       let* health_cooldown_seconds = float_field get loc "health_cooldown_seconds" 120.0 in
@@ -1028,6 +1093,8 @@ let decode_search_config loc table =
         {
           fallback;
           free_fallback;
+          image_default;
+          image_fallback;
           health_interval_seconds;
           health_failure_threshold;
           health_cooldown_seconds;

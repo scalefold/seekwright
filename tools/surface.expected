@@ -5,7 +5,7 @@ The body below the marker prints the frozen manifest in the format the freeze is
 written in. The golden `surface.expected` fails the build on any drift, journal
 fields included.
 
-3 MCP tools, 3 REST routes, 3 CLI verbs, 11 server flags, 18 provider names, 63 section config keys over 7 tables, 12 per-provider config keys, 4 operational routes, 37 usage-journal fields.
+3 MCP tools, 3 REST routes, 3 CLI verbs, 11 server flags, 18 provider names, 65 section config keys over 7 tables, 12 per-provider config keys, 4 operational routes, 37 usage-journal fields.
 
 <!-- surface:body -->
 
@@ -135,7 +135,7 @@ Registered by the same `custom_route` calls, not under `/api/v1/`:
 - `tavily`
 - `tinyfish`
 
-## Config sections (63 keys over 7 tables)
+## Config sections (65 keys over 7 tables)
 
 ### `[agent]` -- `AgentConfig` (11)
 
@@ -213,13 +213,15 @@ Registered by the same `custom_route` calls, not under `/api/v1/`:
 - `timeout_seconds`
 - `warn_threshold`
 
-### `[search]` -- `SearchConfig` (5)
+### `[search]` -- `SearchConfig` (7)
 
 - `fallback`
 - `free_fallback`
 - `health_cooldown_seconds`
 - `health_failure_threshold`
 - `health_interval_seconds`
+- `image_default`
+- `image_fallback`
 
 ### Per-provider keys -- `ProviderConfig` (12)
 

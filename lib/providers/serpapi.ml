@@ -66,6 +66,7 @@ let search ~cost_for ~snippet_chars ~key (net : Provider.Net.t) (q : Provider.se
 let make ~cost_for ?(snippet_chars = 500) ~key ~net () : Provider.t =
   (module struct
     let name = name
+    let supports_images = false
     let search = search ~cost_for ~snippet_chars ~key net
 
     (* Shared network grant; must not be closed by adapter instance. *)

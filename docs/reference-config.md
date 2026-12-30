@@ -136,6 +136,11 @@ fallback = ["linkup", "exa:free"]
 # name must be a provider that cannot bill, and one that can is a startup
 # error. Unset walks every enabled free provider, keyless ones first.
 free_fallback = ["exa:free", "searxng"]
+# Explicit default and fallback ladder for `search(search_type="image")`.
+# Every named provider must be enabled and support image search.
+# No providers in this build support image search yet, so leave these unset.
+# image_default = "<provider>"
+# image_fallback = []
 health_interval_seconds = 60.0   # periodic best-effort ping; 0.0 disables it
 health_failure_threshold = 3     # consecutive failures before a fallback is gated
 health_cooldown_seconds = 120.0  # how long a gated fallback stays out
