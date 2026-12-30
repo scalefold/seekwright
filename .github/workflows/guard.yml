@@ -1,0 +1,79 @@
+name: CI (Guard)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "guard/**"
+      - ".github/workflows/guard.yml"
+  pull_request:
+    paths:
+      - "guard/**"
+      - ".github/workflows/guard.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: install guard and run tests
+        working-directory: guard
+        run: |
+          set -eu
+          python3 -m venv .venv
+          .venv/bin/pip install --no-cache-dir -e ".[test]"
+          .venv/bin/pytest -v
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: read guard version
+        run: |
+          set -eu
+          version=$(tr -d '[:space:]' < guard/VERSION)
+          test -n "$version" || { echo "guard/VERSION is empty"; exit 1; }
+          echo "GUARD_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: build guard image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: guard
+          file: guard/Containerfile
+          load: true
+          tags: seekwright-guard:ci
+          build-args: |
+            GUARD_VERSION=${{ env.GUARD_VERSION }}
+            GUARD_REVISION=${{ github.sha }}
+
+      - name: verify non-root UID 10001 and /healthz smoke
+        run: |
+          set -eu
+          test "$(docker run --rm --entrypoint /bin/sh seekwright-guard:ci -c 'id -u')" = 10001
+          test "$(docker run --rm --entrypoint /bin/sh seekwright-guard:ci -c 'id -g')" = 10001
+
+          cid=$(docker run -d -p 127.0.0.1:18088:8080 seekwright-guard:ci)
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18088/healthz | grep -q '"ready":true'; then
+              exit 0
+            fi
+            sleep 0.2
+          done
+          docker logs "$cid" >&2
+          exit 1

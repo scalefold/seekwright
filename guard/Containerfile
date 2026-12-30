@@ -1,0 +1,38 @@
+# Self-contained prompt-injection guard sidecar image.
+# No model weights are baked into this image.
+
+FROM docker.io/library/python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+
+ARG GUARD_VERSION=0.1.0
+ARG GUARD_REVISION=dev
+
+LABEL org.opencontainers.image.title="seekwright-guard" \
+      org.opencontainers.image.description="Prompt-injection classification sidecar for seekwright" \
+      org.opencontainers.image.version="${GUARD_VERSION}" \
+      org.opencontainers.image.source="https://github.com/scalefold/seekwright" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.revision="${GUARD_REVISION}"
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+WORKDIR /srv/guard
+
+RUN groupadd --system --gid 10001 guard \
+    && useradd --system --uid 10001 --gid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin guard
+
+COPY VERSION pyproject.toml ./
+COPY app ./app
+
+RUN pip install --no-cache-dir . \
+    && chown -R 10001:10001 /srv/guard
+
+USER 10001:10001
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2)"]
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]
