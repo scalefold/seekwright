@@ -7,10 +7,15 @@ module Model = Seekwright.Model
 type fetch_case = Local | Metadata | Jina | Scrappa | Tavily | Linkup
 
 (** What one invocation selects: exactly one of these, never a set. *)
-type selector = Provider of Config.name | Fetch of fetch_case | Agent of Model.depth
+type selector =
+  | Provider of Config.name
+  | Images of Config.name
+  | Fetch of fetch_case
+  | Agent of Model.depth
 
 type query_spec = {
   query : string;
+  search_type : Model.search_type;
   max_results : int;
   include_domains : string list;
   exclude_domains : string list;
@@ -32,6 +37,8 @@ val name : selector -> string
 val parse : string -> (selector, string) result
 
 val provider_steps : Config.name -> step list
+
+val image_steps : Config.name -> step list
 
 val provider_config : Config.name -> (Config.provider_config, string) result
 

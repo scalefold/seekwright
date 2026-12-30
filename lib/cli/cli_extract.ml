@@ -56,6 +56,11 @@ let recency_of_string = function
   | "year" -> Some Model.Year
   | _ -> None
 
+let search_type_of_string = function
+  | "web" -> Some Model.Web
+  | "image" -> Some Model.Image
+  | _ -> None
+
 let safety_of_string = function
   | "off" -> Some Model.Safety_off
   | "warn" -> Some Model.Safety_warn
@@ -114,13 +119,21 @@ let search_body scanned =
         | None -> usage_error "--recency needs day, week, month or year")
     | None -> Ok None
   in
+  let* search_type =
+    match flag_one scanned "--search-type" with
+    | Some text -> (
+        match search_type_of_string text with
+        | Some st -> Ok (Some st)
+        | None -> usage_error "--search-type needs web or image")
+    | None -> Ok None
+  in
   let* safety = safety_flag scanned in
   let request : Model.search_request =
     {
       Model.query;
       provider = flag_one scanned "--provider";
       mode = None;
-      search_type = None;
+      search_type;
       max_results;
       include_domains;
       exclude_domains;

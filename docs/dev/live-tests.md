@@ -16,8 +16,16 @@ operator usage and recorded runs.
 dune build @install
 _build/install/default/bin/seekwright-live --list          # hermetic inventory
 SEEKWRIGHT_LIVE_TESTS=1 _build/install/default/bin/seekwright-live freeserp
+SEEKWRIGHT_LIVE_TESTS=1 _build/install/default/bin/seekwright-live images:parallel:free
 SEEKWRIGHT_LIVE_TESTS=1 _build/install/default/bin/seekwright-live fetch:local
 ```
+
+Image-capable providers also have dedicated `images:<provider>` selectors
+(`images:deepseek`, `images:parallel`, `images:parallel:free`, `images:scrappa`,
+`images:searxng`, `images:serpapi`, and `images:serper`). Each image case runs
+`search_type="image"` against that provider and checks non-empty results, valid
+`http(s)` `image_url` and `url`, non-empty `title`, optional `thumbnail_url`
+scheme, positive dimensions, and non-empty `source`.
 
 Exactly one case runs per invocation, and `SEEKWRIGHT_LIVE_TESTS=1` must be set;
 without it the process exits 2. There is no `all`, `*`, or empty selector, so

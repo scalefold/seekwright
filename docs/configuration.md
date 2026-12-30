@@ -130,6 +130,31 @@ that temporarily gates failing providers out of *fallbacks* only. Explicit
 (`enabled ∩ permitted`) and never fall back to another provider. Nothing infers
 a provider from the query.
 
+Seven providers support `search(search_type="image")`: `deepseek`, `parallel`,
+`parallel:free`, `scrappa`, `searxng`, `serpapi`, and `serper`. `[search]
+image_default` and `[search] image_fallback` configure dedicated image routing
+and are validated at startup: every named provider must be known, enabled, and
+image-capable, and `image_fallback` rejects duplicates. Routing for
+`search_type="image"` follows four rules:
+
+- An explicit `provider` must be enabled, permitted, and image-capable, and
+  never falls back.
+- An unnamed image search dispatches to `[search] image_default` when set, and
+  walks only `[search] image_fallback` on failure (never `[search] fallback`).
+- When `image_default` is unset, an unnamed image search uses `default_provider`
+  if it supports image search, refuses with the available image providers if
+  `default_provider` is web-only, or walks enabled free image providers on an
+  all-free deployment with no default. Fallbacks walk `image_fallback` when set,
+  otherwise skip web-only rungs in `fallback`.
+- `mode="free"` walks only permitted free image-capable providers
+  (`parallel:free` and `searxng`).
+
+For `parallel`, image search always sends an explicit upstream mode because the
+vendor defaults omitted modes to its higher tier: `fast` is the default at
+`$1.00` per 1k calls, and `[providers.parallel] mode = "advanced"` selects the
+`$5.00` per 1k tier. Setting `[providers.parallel] cost_per_1k` overrides the
+reported rate for both web and image searches.
+
 `[fetch] primary` and `[fetch] fallback` configure page fetching and fallback
 extraction. `[fetch] fallback` accepts `crawl4ai`, `jina`, `scrappa`, `tavily`,
 and `linkup`, each at most once, with at most one billable entry placed last.
@@ -265,7 +290,9 @@ validates `timeout_seconds` in `(0, 60]`,
 and `max_batch_size` in `[1, 64]`. `default_mode` accepts `off`, `warn`,
 `quarantine`, or `block`, `on_error` accepts `fail_open` or `fail_closed`, and
 `allow_caller_downgrade` controls whether callers may request a weaker mode than
-`default_mode`.
+`default_mode`. `[safety]` screens text metadata only (titles, snippets, page
+text, source labels, and answers); it performs no visual or NSFW image
+classification.
 
 ## Client verbs
 
@@ -288,7 +315,7 @@ opening a socket; an unreachable valid origin fails with a transport error and
 exits 1. Client timeouts sit above server timeouts so slow requests are cut
 short by the server or caller rather than the CLI.
 
-Client verb flags map directly to tool parameters (`--recency`,
+Client verb flags map directly to tool parameters (`--search-type`, `--recency`,
 `--include-domain`, `--exclude-domain`, `--language`,
 `--safe-search`/`--no-safe-search`, `--offset`, `--path`, `--structure`,
 `--extra-query`, `--depth`, `--safety`), plus `--json` and `--server`.

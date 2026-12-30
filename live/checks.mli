@@ -10,6 +10,8 @@ val expect : string -> bool -> string -> check
 
 val provider_step : name:string -> step:int -> Model.search_response -> check list
 
+val image_step : name:string -> step:int -> Model.search_response -> check list
+
 val fetch_url : string
 
 val verify_fetch : Cases.fetch_case -> Model.fetch_response -> check list

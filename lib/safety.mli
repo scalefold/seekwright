@@ -162,9 +162,12 @@ val screen_search :
   results:(Model.result * 'meta) list ->
   answer:string option ->
   'meta search_screened screen_outcome
-(** Screen lockstep search results and optional answer. [Safety_off] performs no network I/O and
-    returns inputs unchanged. Under {!Fail_open}, classifier failures return inputs unscreened with
-    a ["safety "] notice. [?usage] overrides any recorder passed to {!create}. *)
+(** Screen lockstep search results and optional answer using text metadata only ([title], [snippet],
+    [text], [source], and [answer]). Never downloads or classifies image pixels; callers needing
+    adult-content image filtering must pass [safe_search = Some true] and check [notice].
+    [Safety_off] performs no network I/O and returns inputs unchanged. Under {!Fail_open},
+    classifier failures return inputs unscreened with a ["safety "] notice. [?usage] overrides any
+    recorder passed to {!create}. *)
 
 type fetch_screened = {
   title : string option;

@@ -80,7 +80,7 @@ let inconclusive emit reason =
 let to_query (spec : Cases.query_spec) : Model.search_query =
   {
     query = spec.Cases.query;
-    search_type = Model.Web;
+    search_type = spec.Cases.search_type;
     max_results = spec.Cases.max_results;
     include_domains = spec.Cases.include_domains;
     exclude_domains = spec.Cases.exclude_domains;
@@ -95,6 +95,7 @@ let describe_step (spec : Cases.query_spec) =
     List.filter_map
       (fun (name, value) -> if value = "" then None else Some (name ^ "=" ^ value))
       [
+        ("search_type", match spec.Cases.search_type with Model.Web -> "" | Model.Image -> "image");
         ("include_domains", String.concat "," spec.Cases.include_domains);
         ("country", Option.value ~default:"" spec.Cases.country);
         ( "recency",
@@ -109,9 +110,8 @@ let describe_step (spec : Cases.query_spec) =
   Printf.sprintf "query %S, max_results %d%s" spec.Cases.query spec.Cases.max_results
     (match filters with [] -> "" | _ -> ", " ^ String.concat ", " filters)
 
-let run_provider_steps ~config ~(built : Factory.providers) ~name ~emit =
+let run_search_steps ~config ~(built : Factory.providers) ~name ~steps ~verify ~emit =
   let engine = Engine.Search.create config built.Factory.built ~log:no_log ~clock ~now () in
-  let steps = Cases.provider_steps name in
   let total = List.length steps in
   let rec go index collected = function
     | [] -> conclude emit collected
@@ -120,7 +120,7 @@ let run_provider_steps ~config ~(built : Factory.providers) ~name ~emit =
         emit ("          " ^ describe_step step.Cases.spec);
         match Engine.Search.search engine ~provider:name (to_query step.Cases.spec) with
         | Ok response ->
-            let checks = Checks.provider_step ~name ~step:index response in
+            let checks = verify ~name ~step:index response in
             print_checks emit checks;
             go (index + 1) (collected @ checks) rest
         | Error (Engine.Search.Failed message) | Error (Engine.Search.Blocked message) ->
@@ -139,8 +139,7 @@ let run_provider_steps ~config ~(built : Factory.providers) ~name ~emit =
   in
   go 0 [] steps
 
-let run_provider ~env ~sw ~name ~emit =
-  let selector = Cases.Provider name in
+let run_provider_case ~env ~sw ~selector ~name ~steps ~verify ~emit =
   emit_header emit selector;
   match Cases.build_status selector with
   | Cases.Deferred wave ->
@@ -177,13 +176,21 @@ let run_provider ~env ~sw ~name ~emit =
                                      "%s is enabled and configured, but this build did not \
                                       construct it"
                                      name)
-                            | Some _ -> run_provider_steps ~config ~built ~name ~emit)
+                            | Some _ -> run_search_steps ~config ~built ~name ~steps ~verify ~emit)
                       in
                       (* Every provider this build constructed is closed once,
                          after the case: the adapters' [aclose] is a no-op today,
                          but an MCP-backed one owns a session. *)
                       List.iter (fun (_, provider) -> Provider.aclose provider) built.Factory.built;
                       status))))
+
+let run_provider ~env ~sw ~name ~emit =
+  run_provider_case ~env ~sw ~selector:(Cases.Provider name) ~name
+    ~steps:(Cases.provider_steps name) ~verify:Checks.provider_step ~emit
+
+let run_images ~env ~sw ~name ~emit =
+  run_provider_case ~env ~sw ~selector:(Cases.Images name) ~name ~steps:(Cases.image_steps name)
+    ~verify:Checks.image_step ~emit
 
 let close_stack (local : Engine.Fetch.fetcher) (fallbacks : Engine.Fetch.fetcher list) =
   local.aclose ();
@@ -447,5 +454,6 @@ let run_agent ~env ~sw ~depth ~emit =
 let run ~env ~sw ~selector ~emit =
   match selector with
   | Cases.Provider name -> run_provider ~env ~sw ~name ~emit
+  | Cases.Images name -> run_images ~env ~sw ~name ~emit
   | Cases.Fetch case -> run_fetch ~env ~sw ~case ~emit
   | Cases.Agent depth -> run_agent ~env ~sw ~depth ~emit

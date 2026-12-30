@@ -55,15 +55,24 @@ Query text and page content appear in logs only when you enable
 to **stderr** and never to files opened by `seekwright`. Logs never emit
 tracebacks or secrets.
 
-When `[safety] enabled = true`, retrieved search snippets and fetched page text
+When `[safety] enabled = true`, retrieved search metadata and fetched page text
 are sent in bounded chunks to the operator-configured `[safety] endpoint` for
 classification (the self-hosted `guard` container on internal Docker networks
-when using `deploy/compose/compose.safety.yaml`). Model weights live on a host
-directory mounted read-only into the `guard` container; neither `seekwright` nor
-`guard` writes weights or request payloads to disk. Safety log events
-(`safety.verdict` and `safety.error`), tool notices, and guard service logs
-record only counts, scores, timings, and error classes; they never include
+when using `deploy/compose/compose.safety.yaml`). `[safety]` screens text
+metadata only (titles, snippets, page text, source labels, and answers). It
+never downloads or classifies image pixels and performs no visual or NSFW image
+filtering; use `safe_search=true` and check the response `notice` to see whether
+the chosen provider honored adult-content filtering. Model weights live on a
+host directory mounted read-only into the `guard` container; neither
+`seekwright` nor `guard` writes weights or request payloads to disk. Safety log
+events (`safety.verdict` and `safety.error`), tool notices, and guard service
+logs record only counts, scores, timings, and error classes; they never include
 payload text, tokens, or credentials by default.
+
+Image search results return image URLs and metadata rather than bytes. When
+`deepseek` image search returns a DeepSeek CDN thumbnail or falls back to a
+DeepSeek CDN image URL instead of an origin URL, those CDN URLs expire after 7
+days (the fallback case also adds a response `notice`).
 
 Text leaving the proxy inserts one zero-width space (`U+200B`) after the
 opening delimiter of model special-token literals so a scraped page cannot

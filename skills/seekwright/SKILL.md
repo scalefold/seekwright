@@ -45,6 +45,25 @@ anything here).
    Output is compact numbered hits (`[n] title`, URL, snippet/extract). Pass
    `--json` for the raw server payload.
 
+   For image discovery, pass `--search-type image` (REST/MCP field
+   `search_type="image"`). Seven providers support image search: `deepseek`,
+   `parallel`, `parallel:free`, `scrappa`, `searxng`, `serpapi`, and `serper`.
+   Results carry `image_url` alongside optional `thumbnail_url`, dimensions,
+   and `source`:
+
+   ```bash
+   python3 scripts/seekwright.py search "golden gate bridge" --search-type image --free
+   ```
+
+   Image search returns URLs and metadata only, never image bytes. To inspect
+   pixels, follow up with a second step calling `fetch` on the returned
+   `image_url` (requires `[fetch] allow_images = true` on the server; pass
+   `--json` to receive base64 image data):
+
+   ```bash
+   python3 scripts/seekwright.py fetch "https://example.org/photo.jpg" --json
+   ```
+
 2. **Fetch only what decides the answer.** Use `--match` for relevant passages
    instead of pulling the whole page, `--structure` to inspect a page/JSON/CSV
    shape first, `--path` to slice JSON/CSV, or `--offset` to continue a

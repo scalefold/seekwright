@@ -173,6 +173,61 @@ let test_human_search () =
         lines
   | _ -> Alcotest.fail "expected a rendered search"
 
+let test_human_image_search () =
+  let body =
+    {|{"query":"red panda","provider":"serper","results":[{"title":"Full","url":"https://example.org/full","image_url":"https://img.example.org/full.jpg","thumbnail_url":"https://img.example.org/thumb.jpg","width":1920,"height":1080,"source":"Example Gallery","snippet":"Caption line"},{"title":"Dims only","url":"https://example.org/dims","image_url":"https://img.example.org/dims.png","width":800,"height":600},{"title":"Source only","url":"https://example.org/src","image_url":"https://img.example.org/src.webp","width":800,"source":"Wikimedia"},{"title":"Partial dims only","url":"https://example.org/partial","image_url":"https://img.example.org/partial.jpg","height":600}]}|}
+  in
+  let answer = Ok (200, body) in
+  let result, calls =
+    run ~answer ~json:false ~argv:[ "red panda"; "--search-type"; "image" ] Client.Search
+  in
+  (match calls with
+  | [ (_, sent_body) ] -> (
+      match Yojson.Safe.from_string sent_body with
+      | `Assoc fields ->
+          Alcotest.(check (option string))
+            "request carries search_type=image" (Some "image")
+            (match List.assoc_opt "search_type" fields with
+            | Some (`String s) -> Some s
+            | _ -> None)
+      | _ -> Alcotest.fail "expected JSON object request")
+  | _ -> Alcotest.fail "expected exactly one request");
+  match result with
+  | Ok (Some text) ->
+      let lines = String.split_on_char '\n' text in
+      Alcotest.(check (list string))
+        "the human image layout"
+        [
+          "seekwright search";
+          "=================";
+          "query     red panda";
+          "provider  serper";
+          "results   4";
+          "";
+          "1. Full";
+          "   https://example.org/full";
+          "   image: https://img.example.org/full.jpg";
+          "   thumbnail: https://img.example.org/thumb.jpg";
+          "   info: 1920x1080 · Example Gallery";
+          "   Caption line";
+          "";
+          "2. Dims only";
+          "   https://example.org/dims";
+          "   image: https://img.example.org/dims.png";
+          "   info: 800x600";
+          "";
+          "3. Source only";
+          "   https://example.org/src";
+          "   image: https://img.example.org/src.webp";
+          "   info: Wikimedia";
+          "";
+          "4. Partial dims only";
+          "   https://example.org/partial";
+          "   image: https://img.example.org/partial.jpg";
+        ]
+        lines
+  | _ -> Alcotest.fail "expected a rendered image search"
+
 let test_json_echo_verbatim () =
   (* [--json] echoes the response text byte for byte, not a re-serialisation. *)
   let answer = Ok (200, search_json) in
@@ -268,6 +323,7 @@ let () =
       ( "rendering",
         [
           Alcotest.test_case "human search layout" `Quick test_human_search;
+          Alcotest.test_case "human image search layout" `Quick test_human_image_search;
           Alcotest.test_case "--json echoes verbatim" `Quick test_json_echo_verbatim;
           Alcotest.test_case "unparsable success exits 1" `Quick test_unparsable_success_exit_1;
           Alcotest.test_case "human fetch with matches" `Quick test_human_fetch_with_matches;

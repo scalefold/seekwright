@@ -52,6 +52,8 @@ report inconclusive instead of failed.
 - **Provider** — the eighteen frozen names, including the flavours
   `exa:free` and `parallel:free` (parsed before the namespace split, so a
   colon is a provider, not a fetch/agent prefix).
+- **Images** — `images:deepseek`, `images:parallel`, `images:parallel:free`,
+  `images:scrappa`, `images:searxng`, `images:serpapi`, `images:serper`.
 - **Fetch** — `fetch:local`, `fetch:metadata`, `fetch:jina`, `fetch:scrappa`,
   `fetch:tavily`, `fetch:linkup`.
 - **Agent** — `agent:brief`, `agent:report`.
@@ -124,7 +126,7 @@ flip the status: it proves nothing about the parser.
 ## Hermetic coverage
 
 `live/test_live_cases.ml` runs under `dune runtest` and dials nothing. It pins
-the inventory (eighteen providers, six fetch cases, two agent depths), the
+the inventory (eighteen providers, seven image cases, six fetch cases, two agent depths), the
 selector rules (no all-providers spelling, `exa:free` stays a provider), every
 per-adapter assertion against synthetic responses, the absent-key/no-secret
 paths, and the consistency between `Cases.live_status` and the registry row. The

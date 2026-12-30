@@ -72,8 +72,8 @@ curl -s http://127.0.0.1:8000/healthz
 
 | Tool | What it does |
 | --- | --- |
-| `search` | One query to one provider, normalized results with provider attribution. `mode="free"` restricts to providers that cannot bill. |
-| `fetch` | Extracts readable text from a URL (HTML, plain text, JSON, CSV; PDFs are refused). Supports `query`, `path`, `offset`, and `structure=true`. |
+| `search` | One query to one provider, normalized results with provider attribution. `mode="free"` restricts to providers that cannot bill. `search_type="image"` runs image search across 7 image-capable providers (`deepseek`, `parallel`, `parallel:free`, `scrappa`, `searxng`, `serpapi`, and `serper`, including keyless `parallel:free` and self-hosted `searxng`). |
+| `fetch` | Extracts readable text from a URL (HTML, plain text, JSON, CSV; PDFs are refused). Supports `query`, `path`, `offset`, and `structure=true`. With `[fetch] allow_images = true`, `fetch` also reads image bytes from an `image_url` returned by image search. |
 | `answer` | Fixed retrieval plan, one model call, and citations validated against fetched pages. Disabled until `[agent] enabled = true`. |
 
 ## Add providers or keys
@@ -104,6 +104,7 @@ Full config reference, provider list, and exit codes: [`docs/configuration.md`](
 - **Built-in CLI** (talks to a running `--http` server using `SEEKWRIGHT_API_KEY` if set):
   ```bash
   seekwright search "OCaml 5.3 released" --provider exa:free
+  seekwright search "golden gate bridge" --search-type image --provider parallel:free
   seekwright fetch https://example.com --query "status code"
   ```
 - **Agent skills** (for shell-only agents or remote servers without MCP):

@@ -99,6 +99,23 @@ def _print_search(data: dict[str, Any]) -> None:
         meta = f" ({' · '.join(meta_parts)})" if meta_parts else ""
         print(f"\n[{idx}] {title}{meta}")
         print(f"    {url}")
+        if item.get("image_url"):
+            print(f"    image: {item['image_url']}")
+        if item.get("thumbnail_url"):
+            print(f"    thumbnail: {item['thumbnail_url']}")
+        info_parts = []
+        width, height = item.get("width"), item.get("height")
+        if (
+            isinstance(width, int)
+            and not isinstance(width, bool)
+            and isinstance(height, int)
+            and not isinstance(height, bool)
+        ):
+            info_parts.append(f"{width}x{height}")
+        if item.get("source"):
+            info_parts.append(str(item["source"]))
+        if info_parts:
+            print(f"    info: {' · '.join(info_parts)}")
         body = item.get("snippet") or item.get("text")
         if body:
             for line in str(body).strip().splitlines():
@@ -168,8 +185,9 @@ def _build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("health", parents=[common], help="Probe GET /healthz")
 
-    p_search = sub.add_parser("search", parents=[common], help="Run a web search")
+    p_search = sub.add_parser("search", parents=[common], help="Run a web or image search")
     p_search.add_argument("query", help="Search query")
+    p_search.add_argument("--search-type", choices=["web", "image"], help="Search type: web (default) or image")
     p_search.add_argument("--max", dest="max_results", type=int, help="Max results (1-20)")
     p_search.add_argument("--free", action="store_true", help="Restrict to free providers (mode=free)")
     p_search.add_argument("--provider", help="Pin a specific provider")
@@ -225,6 +243,8 @@ def main(argv: list[str] | None = None) -> int:
             print("seekwright: --free and --provider cannot be combined", file=sys.stderr)
             return 2
         payload: dict[str, Any] = {"query": args.query}
+        if args.search_type:
+            payload["search_type"] = args.search_type
         if args.max_results is not None:
             payload["max_results"] = args.max_results
         if args.free:

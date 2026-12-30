@@ -48,6 +48,31 @@ let titles_are_present (response : Model.search_response) =
     (fun (result : Model.result) -> String.length result.Model.title > 0)
     response
 
+let image_urls_are_http (response : Model.search_response) =
+  every_result "every result carries an http(s) image_url"
+    (fun (result : Model.result) ->
+      match result.Model.image_url with Some u -> starts_with_http u | None -> false)
+    response
+
+let thumbnails_if_present_are_http (response : Model.search_response) =
+  every_result "any thumbnail_url is http(s)"
+    (fun (result : Model.result) ->
+      match result.Model.thumbnail_url with Some u -> starts_with_http u | None -> true)
+    response
+
+let dimensions_if_present_are_positive (response : Model.search_response) =
+  every_result "any reported width or height is positive"
+    (fun (result : Model.result) ->
+      let ok = function Some n -> n > 0 | None -> true in
+      ok result.Model.width && ok result.Model.height)
+    response
+
+let sources_if_present_are_nonempty (response : Model.search_response) =
+  every_result "any reported source is non-empty"
+    (fun (result : Model.result) ->
+      match result.Model.source with Some s -> String.length (String.trim s) > 0 | None -> true)
+    response
+
 let any_url_and_snippet (response : Model.search_response) =
   expect "at least one result carries a URL and a snippet"
     (List.exists
@@ -233,6 +258,33 @@ let provider_step ~name ~step (response : Model.search_response) =
           (Printf.sprintf
              "no assertion is ported for %s step %d: add the adapter's arm rather than a generic \
               check"
+             name step);
+      ]
+
+let image_base ~name (response : Model.search_response) =
+  [
+    named ~name response;
+    nonempty response;
+    image_urls_are_http response;
+    urls_are_http response;
+    titles_are_present response;
+    thumbnails_if_present_are_http response;
+    dimensions_if_present_are_positive response;
+    sources_if_present_are_nonempty response;
+    no_text response;
+  ]
+
+let image_step ~name ~step (response : Model.search_response) =
+  match (name, step) with
+  | ("parallel" | "parallel:free" | "scrappa" | "serpapi" | "serper"), 0 ->
+      image_base ~name response @ [ no_snippet response ]
+  | ("deepseek" | "searxng"), 0 -> image_base ~name response
+  | _ ->
+      [
+        expect "this image case has a ported assertion for the step" false
+          (Printf.sprintf
+             "no assertion is ported for images:%s step %d: add the adapter's arm rather than a \
+              generic check"
              name step);
       ]
 

@@ -18,7 +18,8 @@ let contains haystack needle =
 
 let names selectors = List.map Cases.name selectors
 
-let result ?snippet ?text ?(title = "A title") ?(url = "https://example.com/page") () =
+let result ?snippet ?text ?image_url ?thumbnail_url ?width ?height ?source ?(title = "A title")
+    ?(url = "https://example.com/page") () =
   {
     Model.title;
     url;
@@ -27,11 +28,11 @@ let result ?snippet ?text ?(title = "A title") ?(url = "https://example.com/page
     text_truncated = None;
     published_date = None;
     score = None;
-    image_url = None;
-    thumbnail_url = None;
-    width = None;
-    height = None;
-    source = None;
+    image_url;
+    thumbnail_url;
+    width;
+    height;
+    source;
   }
 
 let response ?(query = "q") ?(provider = "freeserp") ?(results = []) ?answer ?notice () =
@@ -75,7 +76,7 @@ let source =
 
 let test_every_case_has_one_selector () =
   let all = Cases.all in
-  A.(check int "18 providers + 6 fetch cases + 2 agent depths" 26 (List.length all));
+  A.(check int "18 providers + 7 image cases + 6 fetch cases + 2 agent depths" 33 (List.length all));
   A.(
     check int "no selector is listed twice" (List.length all)
       (List.length (List.sort_uniq String.compare (names all))));
@@ -86,7 +87,16 @@ let test_every_case_has_one_selector () =
           A.(check string "a provider parses back to itself" name parsed)
       | Ok _ -> A.failf "%s parsed as something other than a provider" name
       | Error message -> A.failf "%s did not parse: %s" name message)
-    Config.known_providers
+    Config.known_providers;
+  List.iter
+    (fun name ->
+      let spelling = "images:" ^ name in
+      match Cases.parse spelling with
+      | Ok (Cases.Images parsed) ->
+          A.(check string "an image case parses back to its provider" name parsed)
+      | Ok _ -> A.failf "%s parsed as something other than an image case" spelling
+      | Error message -> A.failf "%s did not parse: %s" spelling message)
+    Config.image_providers
 
 let test_fetch_and_agent_selectors () =
   let expect spelling expected =
@@ -94,6 +104,13 @@ let test_fetch_and_agent_selectors () =
     | Ok selector -> A.(check string "the selector" expected (Cases.name selector))
     | Error message -> A.failf "%s did not parse: %s" spelling message
   in
+  expect "images:deepseek" "images:deepseek";
+  expect "images:parallel" "images:parallel";
+  expect "images:parallel:free" "images:parallel:free";
+  expect "images:scrappa" "images:scrappa";
+  expect "images:searxng" "images:searxng";
+  expect "images:serpapi" "images:serpapi";
+  expect "images:serper" "images:serper";
   expect "fetch:local" "fetch:local";
   expect "fetch:metadata" "fetch:metadata";
   expect "fetch:jina" "fetch:jina";
@@ -103,7 +120,8 @@ let test_fetch_and_agent_selectors () =
   expect "agent:brief" "agent:brief";
   expect "agent:report" "agent:report";
   (* A flavoured provider name has a colon too, and must stay a provider. *)
-  expect "exa:free" "exa:free"
+  expect "exa:free" "exa:free";
+  expect "parallel:free" "parallel:free"
 
 let test_there_is_no_all_providers_mode () =
   let refused spelling =
@@ -125,6 +143,10 @@ let test_there_is_no_all_providers_mode () =
         check bool "the sweep spellings name the one-case rule" true
           (contains message "exactly one" || contains message "named")))
     [ ""; "all"; "*"; "every" ];
+  let message = refused "images:" in
+  A.(check bool "an empty image case names the namespace" true (contains message "image case"));
+  let message = refused "images:exa" in
+  A.(check bool "a web-only image case names the namespace" true (contains message "image case"));
   let message = refused "fetch:" in
   A.(check bool "an empty fetch case names the namespace" true (contains message "fetch case"));
   let message = refused "agent:deep" in
@@ -141,10 +163,38 @@ let test_every_provider_has_ported_steps () =
             check bool (name ^ "'s step has a query") true
               (String.length (String.trim step.Cases.spec.Cases.query) > 0));
           A.(
+            check bool
+              (name ^ "'s step uses web search")
+              true
+              (step.Cases.spec.Cases.search_type = Model.Web));
+          A.(
             check bool (name ^ "'s step has a label") true
               (String.length (String.trim step.Cases.label) > 0)))
         steps)
-    Config.known_providers
+    Config.known_providers;
+  List.iter
+    (fun name ->
+      let steps = Cases.image_steps name in
+      A.(check bool ("images:" ^ name ^ " has at least one step") true (steps <> []));
+      List.iter
+        (fun (step : Cases.step) ->
+          A.(
+            check bool
+              ("images:" ^ name ^ "'s step has a query")
+              true
+              (String.length (String.trim step.Cases.spec.Cases.query) > 0));
+          A.(
+            check bool
+              ("images:" ^ name ^ "'s step uses image search")
+              true
+              (step.Cases.spec.Cases.search_type = Model.Image));
+          A.(
+            check bool
+              ("images:" ^ name ^ "'s step has a label")
+              true
+              (String.length (String.trim step.Cases.label) > 0)))
+        steps)
+    Config.image_providers
 
 let test_build_status_follows_the_registry () =
   let expect selector expected =
@@ -175,6 +225,13 @@ let test_build_status_follows_the_registry () =
   expect (Cases.Fetch Cases.Linkup) "runnable";
   expect (Cases.Agent Model.Brief) "runnable";
   List.iter
+    (fun name ->
+      match Cases.build_status (Cases.Images name) with
+      | Cases.Runnable -> ()
+      | Cases.Deferred wave ->
+          Alcotest.failf "images:%s is deferred (%s) though the adapter is built" name wave)
+    Config.image_providers;
+  List.iter
     (fun case ->
       match Cases.build_status (Cases.Fetch case) with
       | Cases.Runnable -> ()
@@ -202,12 +259,19 @@ let test_cost_classes () =
       Cases.Provider "freeserp";
       Cases.Provider "anysearch";
       Cases.Provider "tinyfish";
+      Cases.Images "parallel:free";
+      Cases.Images "searxng";
+      Cases.Images "serpapi";
     ];
   List.iter billed
     [
       Cases.Provider "serper";
       Cases.Provider "exa";
       Cases.Provider "algolia";
+      Cases.Images "deepseek";
+      Cases.Images "parallel";
+      Cases.Images "scrappa";
+      Cases.Images "serper";
       Cases.Fetch Cases.Scrappa;
       Cases.Fetch Cases.Tavily;
       Cases.Agent Model.Brief;
@@ -246,7 +310,7 @@ let test_live_status_agrees_with_the_records () =
     match selector with
     | Cases.Provider name -> (
         match Registry.row name with Some row -> row.Registry.ocaml_live_tested | None -> false)
-    | Cases.Fetch _ | Cases.Agent _ ->
+    | Cases.Images _ | Cases.Fetch _ | Cases.Agent _ ->
         List.mem (Cases.name selector) Cases.recorded_non_provider_runs
   in
   let with_record = List.filter from_record Cases.all in
@@ -334,6 +398,103 @@ let test_a_step_with_no_ported_assertion_fails () =
     check bool "an unported name never passes vacuously" true
       (failures (Checks.provider_step ~name:"unknown" ~step:0 response) > 0))
 
+let test_image_assertions () =
+  let good_hit ?snippet () =
+    result ?snippet ~image_url:"https://img.example.org/bridge.jpg"
+      ~thumbnail_url:"https://img.example.org/thumb.jpg" ~width:1920 ~height:1080
+      ~source:"Example Gallery" ()
+  in
+  List.iter
+    (fun name ->
+      let good = response ~provider:name ~results:[ good_hit () ] () in
+      A.(
+        check int
+          ("images:" ^ name ^ " passes a valid image result")
+          0
+          (failures (Checks.image_step ~name ~step:0 good)));
+      let missing_image_url = response ~provider:name ~results:[ result () ] () in
+      A.(
+        check bool
+          ("images:" ^ name ^ " fails when image_url is missing")
+          true
+          (failures (Checks.image_step ~name ~step:0 missing_image_url) > 0));
+      let bad_image_url =
+        response ~provider:name ~results:[ result ~image_url:"ftp://img.example.org/a.jpg" () ] ()
+      in
+      A.(
+        check bool
+          ("images:" ^ name ^ " fails on non-http image_url")
+          true
+          (failures (Checks.image_step ~name ~step:0 bad_image_url) > 0));
+      let bad_thumb =
+        response ~provider:name
+          ~results:
+            [
+              result ~image_url:"https://img.example.org/a.jpg" ~thumbnail_url:"/image_proxy?id=1"
+                ();
+            ]
+          ()
+      in
+      A.(
+        check bool
+          ("images:" ^ name ^ " fails on non-http thumbnail_url")
+          true
+          (failures (Checks.image_step ~name ~step:0 bad_thumb) > 0));
+      let bad_dims =
+        response ~provider:name
+          ~results:[ result ~image_url:"https://img.example.org/a.jpg" ~width:0 ~height:100 () ]
+          ()
+      in
+      A.(
+        check bool
+          ("images:" ^ name ^ " fails on non-positive dimensions")
+          true
+          (failures (Checks.image_step ~name ~step:0 bad_dims) > 0));
+      let blank_source =
+        response ~provider:name
+          ~results:[ result ~image_url:"https://img.example.org/a.jpg" ~source:"   " () ]
+          ()
+      in
+      A.(
+        check bool
+          ("images:" ^ name ^ " fails on blank source")
+          true
+          (failures (Checks.image_step ~name ~step:0 blank_source) > 0));
+      let with_text =
+        response ~provider:name
+          ~results:[ result ~image_url:"https://img.example.org/a.jpg" ~text:"page" () ]
+          ()
+      in
+      A.(
+        check bool
+          ("images:" ^ name ^ " fails when text is populated")
+          true
+          (failures (Checks.image_step ~name ~step:0 with_text) > 0)))
+    Config.image_providers;
+  (* Non-snippet image adapters reject snippets; deepseek and searxng allow them. *)
+  List.iter
+    (fun name ->
+      let with_snippet = response ~provider:name ~results:[ good_hit ~snippet:"alt" () ] () in
+      A.(
+        check bool
+          ("images:" ^ name ^ " fails when snippet is populated")
+          true
+          (failures (Checks.image_step ~name ~step:0 with_snippet) > 0)))
+    [ "parallel"; "parallel:free"; "scrappa"; "serpapi"; "serper" ];
+  List.iter
+    (fun name ->
+      let with_snippet = response ~provider:name ~results:[ good_hit ~snippet:"alt" () ] () in
+      A.(
+        check int
+          ("images:" ^ name ^ " allows image snippet")
+          0
+          (failures (Checks.image_step ~name ~step:0 with_snippet))))
+    [ "deepseek"; "searxng" ];
+  let unported = response ~provider:"exa" ~results:[ good_hit () ] () in
+  A.(
+    check bool "an unported image case fails" true
+      (failures (Checks.image_step ~name:"exa" ~step:0 unported) > 0))
+
 let test_the_local_reader_shape () =
   A.(check int "a real page passes" 0 (failures (Checks.verify_fetch Cases.Local (page ()))));
   let stripped = page ~text:"nothing useful here" () in
@@ -376,6 +537,13 @@ let test_a_vendor_reader_returns_page_text_not_its_own_body () =
      not asserted — a reader may answer from its own snapshot, which is the
      oracle live suite's own reasoning for the same choice. *)
   List.iter
+    (fun name ->
+      match Cases.build_status (Cases.Images name) with
+      | Cases.Runnable -> ()
+      | Cases.Deferred wave ->
+          Alcotest.failf "images:%s is deferred (%s) though the adapter is built" name wave)
+    Config.image_providers;
+  List.iter
     (fun case ->
       let name = Cases.name (Cases.Fetch case) in
       A.(
@@ -406,6 +574,13 @@ let test_a_vendor_media_type_stays_inside_the_envelope () =
      two vendors hand back a body whose own media type would otherwise reach the
      caller as the page's. The other two do not assert it: the oracle's live test
      for them does not either, and an arm may not claim more than its oracle. *)
+  List.iter
+    (fun name ->
+      match Cases.build_status (Cases.Images name) with
+      | Cases.Runnable -> ()
+      | Cases.Deferred wave ->
+          Alcotest.failf "images:%s is deferred (%s) though the adapter is built" name wave)
+    Config.image_providers;
   List.iter
     (fun case ->
       let vendor_type = vendor_page ~content_type:(Some "application/json") () in
@@ -522,6 +697,7 @@ let () =
           A.test_case "a substituted provider is an unexpected call" `Quick
             test_a_substituted_provider_is_an_unexpected_call;
           A.test_case "an unported step fails" `Quick test_a_step_with_no_ported_assertion_fails;
+          A.test_case "image assertions pin image fields and metadata" `Quick test_image_assertions;
         ] );
       ( "fetch, agent and classification",
         [

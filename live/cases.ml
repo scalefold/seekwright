@@ -4,10 +4,15 @@ module Registry = Seekwright_factory.Registry
 
 type fetch_case = Local | Metadata | Jina | Scrappa | Tavily | Linkup
 
-type selector = Provider of Config.name | Fetch of fetch_case | Agent of Model.depth
+type selector =
+  | Provider of Config.name
+  | Images of Config.name
+  | Fetch of fetch_case
+  | Agent of Model.depth
 
 type query_spec = {
   query : string;
+  search_type : Model.search_type;
   max_results : int;
   include_domains : string list;
   exclude_domains : string list;
@@ -31,20 +36,23 @@ let fetch_case_name = function
 
 let fetch_cases = [ Local; Metadata; Jina; Scrappa; Tavily; Linkup ]
 
-(* Provider selectors first: provider tests take precedence over fetch cases. *)
+(* Provider selectors first: provider tests take precedence over image and fetch cases. *)
 let all =
   List.map (fun name -> Provider name) Config.known_providers
+  @ List.map (fun name -> Images name) Config.image_providers
   @ List.map (fun case -> Fetch case) fetch_cases
   @ [ Agent Model.Brief; Agent Model.Report ]
 
 let name = function
   | Provider provider -> provider
+  | Images provider -> "images:" ^ provider
   | Fetch case -> "fetch:" ^ fetch_case_name case
   | Agent Model.Brief -> "agent:brief"
   | Agent Model.Report -> "agent:report"
 
-let mk ?(max_results = 3) ?(include_domains = []) ?country ?recency query =
-  { query; max_results; include_domains; exclude_domains = []; country; recency }
+let mk ?(search_type = Model.Web) ?(max_results = 3) ?(include_domains = []) ?country ?recency query
+    =
+  { query; search_type; max_results; include_domains; exclude_domains = []; country; recency }
 
 let step label spec = { label; spec }
 
@@ -90,8 +98,14 @@ let provider_steps name =
   | "synthetic" -> [ step "search" (mk ~max_results:5 "python 3.14 release notes") ]
   | _ -> []
 
+let image_steps name =
+  if List.mem name Config.image_providers then
+    [ step "image search" (mk ~search_type:Model.Image ~max_results:5 "golden gate bridge") ]
+  else []
+
 let call_count = function
   | Provider name -> max 1 (List.length (provider_steps name))
+  | Images name -> max 1 (List.length (image_steps name))
   | Fetch _ -> 1
   | Agent _ -> 1
 
@@ -117,7 +131,7 @@ let provider_config name =
   | _ -> Ok base
 
 let build_status = function
-  | Provider name -> (
+  | Provider name | Images name -> (
       match Registry.row name with
       | Some row -> (
           match row.Registry.build with
@@ -129,8 +143,7 @@ let build_status = function
 
 let keyless row = not (List.mem Registry.Api_key row.Registry.requires)
 
-let price_note row =
-  let price = Registry.rate row Config.default_provider_config in
+let price_note_for ~price row =
   if price = 0.0 then "unbilled"
   else
     match row.Registry.cost_model with
@@ -147,6 +160,10 @@ let cost_class selector =
       match Registry.row name with
       | Some row when Registry.rate row Config.default_provider_config > 0.0 -> Billed
       | _ -> Unbilled)
+  | Images name -> (
+      match Registry.row name with
+      | Some row when Registry.image_rate row Config.default_provider_config > 0.0 -> Billed
+      | _ -> Unbilled)
   | Fetch (Scrappa | Tavily | Linkup) -> Billed
   | Fetch (Local | Metadata | Jina) -> Unbilled
   | Agent _ -> Billed
@@ -157,24 +174,32 @@ let calls_note selector =
 
 let free_tier_first = "the free tier is spent first, so a healthy run costs nothing"
 
+let provider_cost_prose ~price ~extra selector row =
+  let calls = calls_note selector in
+  if price = 0.0 then
+    if keyless row then Printf.sprintf "unbilled — keyless, %s" calls
+    else
+      Printf.sprintf
+        "unbilled — the vendor publishes no per-call price, but the key names whose quota; %s" calls
+  else
+    let note = price_note_for ~price row in
+    Printf.sprintf "billed at %s%s; %s" note extra calls
+
 let cost_prose selector =
   match selector with
   | Provider name -> (
       match Registry.row name with
       | None -> "unknown: this name has no registry row"
       | Some row ->
-          let calls = calls_note selector in
-          if Registry.rate row Config.default_provider_config = 0.0 then
-            if keyless row then Printf.sprintf "unbilled — keyless, %s" calls
-            else
-              Printf.sprintf
-                "unbilled — the vendor publishes no per-call price, but the key names whose quota; \
-                 %s"
-                calls
-          else
-            let note = price_note row in
-            let extra = if name = "exa" then "; " ^ free_tier_first else "" in
-            Printf.sprintf "billed at %s%s; %s" note extra calls)
+          let price = Registry.rate row Config.default_provider_config in
+          let extra = if name = "exa" then "; " ^ free_tier_first else "" in
+          provider_cost_prose ~price ~extra selector row)
+  | Images name -> (
+      match Registry.row name with
+      | None -> "unknown: this name has no registry row"
+      | Some row ->
+          let price = Registry.image_rate row Config.default_provider_config in
+          provider_cost_prose ~price ~extra:"" selector row)
   | Fetch (Scrappa | Tavily | Linkup) ->
       Printf.sprintf "billed — the vendor's per-call price applies; %s" (calls_note selector)
   | Fetch (Local | Metadata | Jina) -> Printf.sprintf "unbilled — %s" (calls_note selector)
@@ -185,7 +210,7 @@ let cost_prose selector =
 let fetch_api_key name = Config.api_key_env_var name
 
 let needs = function
-  | Provider name -> (
+  | Provider name | Images name -> (
       match Registry.row name with
       | None -> [ "nothing" ]
       | Some row ->
@@ -225,7 +250,7 @@ let endpoint_of_fallback name =
   | None -> "?"
 
 let route = function
-  | Provider name -> (
+  | Provider name | Images name -> (
       match Registry.row name with
       | None -> "?"
       | Some row -> (
@@ -245,7 +270,7 @@ let route = function
       | None -> "SEEKWRIGHT_AGENT_BASE_URL (unset)")
 
 let credential = function
-  | Provider name -> (
+  | Provider name | Images name -> (
       match Registry.row name with
       | Some row when keyless row -> "none (keyless: no account, no key, no card)"
       | _ -> Config.api_key_env_var name)
@@ -261,7 +286,7 @@ let live_status selector =
       match Registry.row name with
       | Some row when row.Registry.ocaml_live_tested -> `Tested
       | _ -> `Untested)
-  | Fetch _ | Agent _ ->
+  | Images _ | Fetch _ | Agent _ ->
       if List.mem (name selector) recorded_non_provider_runs then `Tested else `Untested
 
 let fetch_of_name = function
@@ -281,7 +306,10 @@ let parse raw =
     | Some split ->
         let namespace = String.sub spelling 0 split in
         let rest = String.sub spelling (split + 1) (String.length spelling - split - 1) in
-        if namespace = "fetch" then
+        if namespace = "images" then
+          if List.mem rest Config.image_providers then Ok (Images rest)
+          else Error (Printf.sprintf "no image case is named %S" rest)
+        else if namespace = "fetch" then
           match fetch_of_name rest with
           | Some case -> Ok (Fetch case)
           | None -> Error (Printf.sprintf "no fetch case is named %S" rest)
@@ -311,6 +339,8 @@ let usage =
       "";
       "A run needs SEEKWRIGHT_LIVE_TESTS=1. Exactly one case is accepted:";
       "  a provider name        freeserp, exa:free, anysearch, serper, …";
+      "  an image case          images:deepseek, images:parallel, images:parallel:free,";
+      "                         images:scrappa, images:searxng, images:serpapi, images:serper";
       "  a fetch case           fetch:local, fetch:metadata, fetch:jina,";
       "                         fetch:scrappa, fetch:tavily, fetch:linkup";
       "  an agent case          agent:brief, agent:report";

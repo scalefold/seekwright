@@ -22,7 +22,7 @@ let refuse_usage message =
   exit 2
 
 let list_lines () =
-  let header = Printf.sprintf "%-20s %-11s %-9s %-52s %s" "case" "build" "ocaml" "cost" "needs" in
+  let header = Printf.sprintf "%-22s %-11s %-9s %-52s %s" "case" "build" "ocaml" "cost" "needs" in
   let row selector =
     let build =
       match Cases.build_status selector with
@@ -32,7 +32,7 @@ let list_lines () =
     let ocaml =
       match Cases.live_status selector with `Tested -> "tested" | `Untested -> "untested"
     in
-    Printf.sprintf "%-20s %-11s %-9s %-52s %s" (Cases.name selector) build ocaml
+    Printf.sprintf "%-22s %-11s %-9s %-52s %s" (Cases.name selector) build ocaml
       (Cases.cost_prose selector)
       (String.concat ", " (Cases.needs selector))
   in

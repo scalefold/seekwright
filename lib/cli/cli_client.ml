@@ -39,6 +39,28 @@ let error_message status text =
           Printf.sprintf "HTTP %d%s" status
             (if String.trim text = "" then "" else ": " ^ String.trim text))
 
+let image_lines (result : Model.result) =
+  let dimensions =
+    match (result.Model.width, result.Model.height) with
+    | Some w, Some h -> Some (Printf.sprintf "%dx%d" w h)
+    | _ -> None
+  in
+  let source = match result.Model.source with Some s when s <> "" -> Some s | _ -> None in
+  let info =
+    match (dimensions, source) with
+    | Some dims, Some src -> [ Printf.sprintf "   info: %s · %s" dims src ]
+    | Some dims, None -> [ Printf.sprintf "   info: %s" dims ]
+    | None, Some src -> [ Printf.sprintf "   info: %s" src ]
+    | None, None -> []
+  in
+  (match result.Model.image_url with
+    | Some url when url <> "" -> [ Printf.sprintf "   image: %s" url ]
+    | _ -> [])
+  @ (match result.Model.thumbnail_url with
+    | Some url when url <> "" -> [ Printf.sprintf "   thumbnail: %s" url ]
+    | _ -> [])
+  @ info
+
 let human_lines response =
   match response with
   | R_search sresp -> (
@@ -60,6 +82,7 @@ let human_lines response =
               Printf.sprintf "%d. %s" (index + 1) result.Model.title;
               Printf.sprintf "   %s" result.Model.url;
             ]
+            @ image_lines result
             @
             match content with
             | Some text -> List.map (fun line -> "   " ^ line) (String.split_on_char '\n' text)

@@ -131,6 +131,7 @@ let test_search_unset_fields_absent () =
     (fun key -> Alcotest.(check bool) (key ^ " absent") false (has key body))
     [
       "provider";
+      "search_type";
       "include_domains";
       "exclude_domains";
       "recency";
@@ -138,6 +139,34 @@ let test_search_unset_fields_absent () =
       "safe_search";
       "safety";
     ]
+
+let test_search_type_values () =
+  List.iter
+    (fun value ->
+      let via_space = search "red panda" ~extra:[ "--search-type"; value ] in
+      Alcotest.(check string)
+        ("search_type " ^ value) value
+        (Option.value ~default:"" (str "search_type" via_space));
+      let via_eq = search "red panda" ~extra:[ "--search-type=" ^ value ] in
+      Alcotest.(check string)
+        ("--search-type=" ^ value ^ " matches --search-type " ^ value)
+        (Yojson.Safe.pretty_to_string via_space)
+        (Yojson.Safe.pretty_to_string via_eq))
+    [ "web"; "image" ]
+
+let test_bad_search_type () =
+  match Extract.scan_args [ "red panda"; "--search-type"; "video" ] with
+  | Error message -> Alcotest.(check string) "sentence" "--search-type needs web or image" message
+  | Ok scanned -> (
+      match Extract.search_body scanned with
+      | Error message ->
+          Alcotest.(check string) "sentence" "--search-type needs web or image" message
+      | Ok _ -> Alcotest.fail "a bogus search type was accepted")
+
+let test_search_type_needs_value () =
+  match Extract.scan_args [ "red panda"; "--search-type" ] with
+  | Error message -> Alcotest.(check string) "sentence" "--search-type needs a value" message
+  | Ok _ -> Alcotest.fail "a missing search-type value was accepted"
 
 let test_safety_flag_across_verbs () =
   List.iter
@@ -298,6 +327,7 @@ let () =
             test_search_safe_search_takes_no_value;
           Alcotest.test_case "search: repeated domain flags" `Quick test_search_domains_repeat;
           Alcotest.test_case "search: unset fields absent" `Quick test_search_unset_fields_absent;
+          Alcotest.test_case "search: --search-type values" `Quick test_search_type_values;
           Alcotest.test_case "search: recency values" `Quick test_search_recency_values;
           Alcotest.test_case "fetch: url only" `Quick test_fetch_minimal;
           Alcotest.test_case "fetch: every field" `Quick test_fetch_all_fields;
@@ -312,6 +342,8 @@ let () =
           Alcotest.test_case "needs a QUERY" `Quick test_needs_a_query;
           Alcotest.test_case "exactly one QUERY" `Quick test_exactly_one_query;
           Alcotest.test_case "bad recency" `Quick test_bad_recency;
+          Alcotest.test_case "bad search-type" `Quick test_bad_search_type;
+          Alcotest.test_case "search-type needs a value" `Quick test_search_type_needs_value;
           Alcotest.test_case "bad safety" `Quick test_bad_safety;
           Alcotest.test_case "bad max-results" `Quick test_bad_max_results;
           Alcotest.test_case "flag needs a value" `Quick test_flag_needs_value;
